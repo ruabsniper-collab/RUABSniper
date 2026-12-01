@@ -2,6 +2,14 @@ import type { Course, ProfessorRmpMatch, SectionWithCourse } from "../types/db";
 
 export type SearchScope = "all" | "subject" | "core";
 
+export function sortSectionsByRating(sections: SectionWithCourse[]): SectionWithCourse[] {
+  const score = (section: SectionWithCourse) => {
+    const rating = section.professorRating;
+    return rating && rating.confidence >= 0.72 && rating.match_method !== "none" && (rating.num_ratings ?? 0) > 0 ? rating.avg_rating ?? -1 : -1;
+  };
+  return [...sections].sort((a, b) => score(b) - score(a));
+}
+
 export function matchesCatalogFilters(course: Course, filters: { subjectCode?: string; coreCodes?: string[] }): boolean {
   if (filters.subjectCode && course.subject_code !== filters.subjectCode) return false;
   return !filters.coreCodes?.length || filters.coreCodes.some(code => course.core_codes.some(actual => actual.toLowerCase() === code.toLowerCase()));

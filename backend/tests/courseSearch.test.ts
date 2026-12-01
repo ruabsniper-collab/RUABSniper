@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { courseSearchFilter, matchesCourseSearch, matchesProfessorFilters } from "../../web/src/lib/courseSearch.js";
+import { courseSearchFilter, matchesCourseSearch, matchesProfessorFilters, sortSectionsByRating } from "../../web/src/lib/courseSearch.js";
 import type { Course, ProfessorRmpMatch, SectionWithCourse } from "../../web/src/types/db.js";
 
 const course = { subject_code: "119", subject_description: "Biological Sciences", course_number: "101", title: "GENERAL BIOLOGY", core_codes: ["NS", "WCd"] } as Course;
@@ -41,6 +41,14 @@ test("minimum score and count work together without letting a tiny five-star sam
   assert.equal(matchesProfessorFilters(section([rating(30, 4.2)]), { minRating: 4, minRatingCount: 10 }), true);
 });
 
+test("best-rated order keeps unrated and uncertain profiles last and does not mutate the original list", () => {
+  const row = (id: string, match: ProfessorRmpMatch | null) => ({ id, professorRating: match }) as SectionWithCourse;
+  const input = [row("unrated", null), row("good", rating(50, 4)), row("uncertain", rating(20, 5, 0.4)),
+    row("best", rating(40, 4.8)), row("no-reviews", rating(0, 5)), row("tied", rating(30, 4))];
+  assert.deepEqual(sortSectionsByRating(input).map(row => row.id), ["best", "good", "tied", "unrated", "uncertain", "no-reviews"]);
+  assert.equal(input[0].id, "unrated");
+});
+
 test("real search keeps alternate-listing core codes separate and applies rating count before results", async () => {
   const webRequire = createRequire(new URL("../../web/package.json", import.meta.url));
   const { createServer } = await import(pathToFileURL(webRequire.resolve("vite")).href);
@@ -67,7 +75,7 @@ test("real search keeps alternate-listing core codes separate and applies rating
     return new Response(JSON.stringify(data), { headers: { "content-type": "application/json" } });
   };
   try {
-    const { searchCourses } = await server.ssrLoadModule("/src/lib/courses.ts");
+    const { searchCourses, browseOpenSections } = await server.ssrLoadModule("/src/lib/courses.ts");
     const filters = { term: { year: 2027, code: 1 }, query: "hst", searchScope: "core", minRatingCount: 10 };
     const results = await searchCourses(filters, new AbortController().signal);
     assert.deepEqual(results.map((s: SectionWithCourse) => s.id), ["seminar"]);
@@ -85,5 +93,9 @@ test("real search keeps alternate-listing core codes separate and applies rating
     const exact = await searchCourses({ term: filters.term, query: "12345" }, new AbortController().signal);
     assert.equal(exact[0].id, "exact", "Existing exact-index search stays available");
     assert.equal((await searchCourses({ term: filters.term, query: "12345", subjectCode: "160" }, new AbortController().signal)).length, 0, "Exact-index search cannot bypass a chosen subject");
+    requests.length = 0;
+    await browseOpenSections(filters.term, new AbortController().signal, true);
+    assert.equal(requests.some(url => url.pathname.endsWith("/courses")), false, "Default rating sorting retains the bounded open-section browse path");
+    assert.equal(requests.find(url => url.pathname.endsWith("/sections"))?.searchParams.get("limit"), "24");
   } finally { globalThis.fetch = originalFetch; await server.close(); }
 });

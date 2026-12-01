@@ -118,7 +118,7 @@ export function SearchPage() {
     setError(null);
     try {
       const data = !hasAnyFilter
-        ? await browseOpenSections(term, request.signal)
+        ? await browseOpenSections(term, request.signal, sortByRating)
         : await searchCourses({
             term,
             query,

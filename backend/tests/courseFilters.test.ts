@@ -58,6 +58,10 @@ test("clicking core buttons and choosing a subject change independent filters wi
     const button = (nodes: any[], label: string) => nodes.find(node => node.type === "button" && (node.props["aria-label"] === label || node.props.children === label));
     let nodes = render();
     assert.equal(nodes.some(node => node.props?.id === "course-filter-panel"), false, "Detailed controls start collapsed");
+    assert.equal(DEFAULT_COURSE_FILTERS.sortByRating, true);
+    assert.equal(activeFilterCount(value), 0, "Sorting alone isn't a search constraint");
+    assert.ok(nodes.findIndex(node => node.props?.["aria-label"] === "Rate My Professors") < nodes.findIndex(node => node.props?.["aria-label"] === "Browse by subject and core"));
+    assert.ok(button(nodes, "4+"), "Minimum score can be changed without opening more filters");
     button(nodes, "NS: Natural Sciences").props.onClick();
     assert.deepEqual(value.coreCodes, ["NS"]); assert.equal(query, ""); assert.equal(activeFilterCount(value), 1);
     nodes = render(); assert.equal(button(nodes, "NS: Natural Sciences").props["aria-pressed"], true);
@@ -69,5 +73,7 @@ test("clicking core buttons and choosing a subject change independent filters wi
     assert.ok(countSelect); countSelect.props.onChange({ target: { value: "20" } }); assert.equal(value.minRatingCount, 20);
     query = "biology"; nodes = render(); button(nodes, "Reset all").props.onClick();
     assert.equal(activeFilterCount(value), 0); assert.equal(query, "biology", "Reset filters keeps the typed query");
+    nodes = render(); button(nodes, "4+").props.onClick();
+    assert.equal(value.minRating, 4); assert.equal(value.includeUnrated, false, "A minimum rating excludes unrated instructors");
   } finally { await server.close(); }
 });
