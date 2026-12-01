@@ -5,9 +5,8 @@ import { checkConflict, type ScheduleBlock } from "./schedule";
 import { militaryToMinutes } from "./time";
 import { listWatches } from "./watches";
 import { getAvailability, verifyAvailability } from "./availability";
-import { courseSearchFilter, matchesCatalogFilters, matchesCourseSearch, matchesProfessorFilters, type SearchScope } from "./courseSearch";
+import { courseSearchFilter, matchesCatalogFilters, matchesCourseSearch, matchesProfessorFilters, sortSectionsByRating, type SearchScope } from "./courseSearch";
 
-const MIN_CONFIDENT_MATCH = 0.72; // mirrors backend/lib/rmp.ts's "fuzzy" acceptance floor
 const COURSE_COLUMNS = "id,term_year,term_code,campus,subject_code,subject_description,course_number,title,credits,core_codes,updated_at,section_listings:raw->section_listings";
 
 function sectionWithCourse(section: Section, course: Course): SectionWithCourse {
@@ -228,23 +227,8 @@ export async function searchCourses(filters: SearchFilters, signal: AbortSignal)
     }));
   }
 
-  // Everything below reads s.professorRating, so it applies whether or not
-  // there were any instructors to look up (an empty match set just means
-  // every section behaves as "no confident match").
-  const hasConfidentMatch = (s: SectionWithCourse) =>
-    Boolean(s.professorRating && s.professorRating.confidence >= MIN_CONFIDENT_MATCH);
-
   sections = sections.filter(section => matchesProfessorFilters(section, filters));
-
-  if (filters.sortByRating) {
-    // Stable sort: highest rating first, unrated/no-match sections keep
-    // their relative order at the bottom rather than being shuffled.
-    sections = [...sections].sort((a, b) => {
-      const ra = hasConfidentMatch(a) ? (a.professorRating!.avg_rating ?? -1) : -1;
-      const rb = hasConfidentMatch(b) ? (b.professorRating!.avg_rating ?? -1) : -1;
-      return rb - ra;
-    });
-  }
+  if (filters.sortByRating) sections = sortSectionsByRating(sections);
 
   return verifyAvailability(sections, signal);
 }
@@ -261,7 +245,7 @@ export async function searchCourses(filters: SearchFilters, signal: AbortSignal)
  * thing actually actionable in a sniping app, and capped low enough
  * (`limit`) that this stays cheap regardless of how big the catalog gets.
  */
-export async function browseOpenSections(term: Term, signal: AbortSignal): Promise<SectionWithCourse[]> {
+export async function browseOpenSections(term: Term, signal: AbortSignal, sortByRating = false): Promise<SectionWithCourse[]> {
   const live = await getAvailability(term, signal);
   const candidates = [...live.openIndexes].slice(0, 200);
   if (candidates.length === 0) return [];
@@ -301,7 +285,7 @@ export async function browseOpenSections(term: Term, signal: AbortSignal): Promi
     }));
   }
 
-  return sections;
+  return sortByRating ? sortSectionsByRating(sections) : sections;
 }
 
 /** All sections for one course, with RMP ratings attached — used by CourseDetailPage. */
