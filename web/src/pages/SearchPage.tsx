@@ -45,7 +45,7 @@ export function SearchPage() {
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState<CourseFilterValues>(DEFAULT_COURSE_FILTERS);
   const { availability, subjectCode, coreCodes, minRating, minRatingCount, creditsFilter, includeUnrated, requireRmpMatch,
-    sortByRating, locations, filterDays, earliestStartText, latestEndText, hideConflicts, travelBuffer } = filters;
+    sortByRating, minGpa, sortByGpa, locations, filterDays, earliestStartText, latestEndText, hideConflicts, travelBuffer } = filters;
   const [catalogOptions, setCatalogOptions] = useState<CatalogOptions>({ subjects: [], cores: [] });
   const [optionsLoading, setOptionsLoading] = useState(true);
   const [optionsError, setOptionsError] = useState(false);
@@ -70,7 +70,7 @@ export function SearchPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const updateFilters = useCallback((patch: Partial<CourseFilterValues>) => {
-    if (patch.availability !== undefined) {
+    if (patch.availability !== undefined || patch.minGpa !== undefined || patch.sortByGpa !== undefined) {
       searchRequest.current?.abort();
       setResults([]);
       setLoading(true);
@@ -79,7 +79,7 @@ export function SearchPage() {
   }, []);
 
   const hasAnyFilter = query.trim() !== "" || activeFilterCount(filters) > 0;
-  const hasSearchConstraints = query.trim() !== "" || activeFilterCount(filters) > Number(availability !== "all");
+  const hasSearchConstraints = sortByGpa || query.trim() !== "" || activeFilterCount(filters) > Number(availability !== "all");
 
   const refreshWatches = useCallback(async () => {
     const watches = await listWatches();
@@ -139,6 +139,8 @@ export function SearchPage() {
             includeUnratedWhenFiltering: includeUnrated,
             requireRmpMatch,
             sortByRating,
+            minGpa: minGpa ?? undefined,
+            sortByGpa,
             locations: locations.length ? locations : undefined,
             hideScheduleConflicts: hideConflicts,
             mySchedule,

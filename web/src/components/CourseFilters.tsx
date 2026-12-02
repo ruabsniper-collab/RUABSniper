@@ -8,6 +8,7 @@ import { SearchIcon, SettingsIcon } from "./icons";
 
 export type CourseFilterValues = {
   availability: AvailabilityFilter;
+  minGpa: number | null; sortByGpa: boolean;
   subjectCode: string; coreCodes: string[]; minRating: number | null; minRatingCount: number;
   creditsFilter: number | null; includeUnrated: boolean; requireRmpMatch: boolean; sortByRating: boolean;
   locations: string[]; filterDays: string[]; earliestStartText: string; latestEndText: string;
@@ -15,12 +16,13 @@ export type CourseFilterValues = {
 };
 export const DEFAULT_COURSE_FILTERS: CourseFilterValues = {
   availability: "all",
+  minGpa: null, sortByGpa: false,
   subjectCode: "", coreCodes: [], minRating: null, minRatingCount: 0, creditsFilter: null,
   includeUnrated: false, requireRmpMatch: false, sortByRating: true, locations: [], filterDays: [],
   earliestStartText: "", latestEndText: "", hideConflicts: false, travelBuffer: 30,
 };
 export function activeFilterCount(v: CourseFilterValues): number {
-  return Number(v.availability !== "all") + Number(Boolean(v.subjectCode)) + v.coreCodes.length + Number(v.minRating != null) + Number(v.minRatingCount > 0) +
+  return Number(v.minGpa != null) + Number(v.availability !== "all") + Number(Boolean(v.subjectCode)) + v.coreCodes.length + Number(v.minRating != null) + Number(v.minRatingCount > 0) +
     Number(v.creditsFilter != null) + Number(v.requireRmpMatch) + Number(v.locations.length > 0) +
     Number(v.filterDays.length > 0) + Number(Boolean(v.earliestStartText || v.latestEndText)) + Number(v.hideConflicts);
 }
@@ -58,14 +60,20 @@ export function CourseFilters({ query, onQueryChange, value: v, onChange, option
       <div className="professor-quick-controls">
         <label><span>Rating count</span><select className="input" aria-label="Number of ratings" value={v.minRatingCount} onChange={e => onChange({ minRatingCount: Number(e.target.value) })}>
           <option value={0}>Any count</option>{[5, 10, 20, 50].map(n => <option key={n} value={n}>{n}+ ratings</option>)}</select></label>
-        <button className={`best-rated-toggle ${v.sortByRating ? "selected" : ""}`} aria-pressed={v.sortByRating} onClick={() => onChange({ sortByRating: !v.sortByRating })}>
-          <span aria-hidden="true">{v.sortByRating ? "✓" : "↕"}</span> Best rated first
-        </button>
+        <label><span>Sort by</span><select className="input" aria-label="Sort results" value={v.sortByGpa ? "gpa" : v.sortByRating ? "rating" : "default"}
+          onChange={e => onChange({ sortByGpa: e.target.value === "gpa", sortByRating: e.target.value === "rating" })}>
+          <option value="rating">Best RMP</option><option value="gpa">Highest GPA</option><option value="default">Course order</option>
+        </select></label>
       </div>
       {v.minRatingCount > 0 && <p className="filter-footnote">Each instructor needs at least {v.minRatingCount} ratings.</p>}
     </section>
 
     <section className="catalog-pickers" aria-label="Browse by subject and core">
+      <label className="gpa-filter-row"><span>Minimum course GPA</span><select className="input" aria-label="Minimum course GPA" value={v.minGpa ?? ""}
+        onChange={e => onChange({ minGpa: e.target.value === "" ? null : Number(e.target.value) })}>
+        <option value="">Any GPA</option>{[2, 2.5, 3, 3.5].map(gpa => <option key={gpa} value={gpa}>{gpa.toFixed(1)}+</option>)}
+      </select></label>
+      {(v.minGpa != null || v.sortByGpa) && <p className="gpa-filter-note">Historical SAS course grades, across all instructors.{v.minGpa != null ? " Courses without released grades are excluded." : " Courses without released grades appear last."}</p>}
       <fieldset className="section-status-filter"><legend>Sections</legend>
         <div className="section-status-options">{(["all", "open", "closed"] as const).map(status => <button key={status}
           aria-pressed={v.availability === status} className={v.availability === status ? "selected" : ""}

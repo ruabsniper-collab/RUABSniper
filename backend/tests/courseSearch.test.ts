@@ -161,3 +161,52 @@ test("status filters use Rutgers over cached flags, support exact-index searches
     assert.equal(unverified.every((s: SectionWithCourse) => s.open === null), true);
   } finally { globalThis.fetch = originalFetch; await server.close(); }
 });
+
+test("GPA ranking includes later catalog pages, bounds instructor queries, and combines exact-index, RMP and seat filters", async () => {
+  const webRequire = createRequire(new URL("../../web/package.json", import.meta.url));
+  const { createServer } = await import(pathToFileURL(webRequire.resolve("vite")).href);
+  const server = await createServer({ root: fileURLToPath(new URL("../../web/", import.meta.url)), logLevel: "error", server: { middlewareMode: true, hmr: false },
+    define: { "import.meta.env.VITE_SUPABASE_URL": JSON.stringify("https://example.test"), "import.meta.env.VITE_SUPABASE_ANON_KEY": JSON.stringify("test-key") } });
+  const originalFetch = globalThis.fetch;
+  const requests: URL[] = [];
+  const term = { year: 2027, code: 1 };
+  const makeCourse = (id: string, code: string | null, index: string) => ({ ...course, id, course_number: code?.split(":")[2] ?? "103", course_string: code,
+    sections: [{ id: index, index_number: index, course_id: id, term_year: 2027, term_code: 1, instructors: [`prof${index}`], meeting_times: [] }] });
+  const firstPage = Array.from({ length: 1000 }, (_, i) => makeCourse(`low${i}`, "01:119:101", String(11000 + i)));
+  const high = makeCourse("highest", "01:119:102", "20000");
+  const missing = makeCourse("missing", "11:119:103", "20001");
+  let withCount = true;
+  globalThis.fetch = async input => {
+    const url = new URL(String(input), "https://example.test"); requests.push(url);
+    let data: unknown;
+    if (url.pathname.endsWith("/summaries.json")) data = { "01:119:101": [2.5, 100], "01:119:102": [3.8, 200] };
+    else if (url.pathname.endsWith("/courses")) data = url.searchParams.get("offset") === "1000" ? [high, missing] : firstPage;
+    else if (url.pathname.endsWith("/sections")) data = [{ ...high.sections[0], courses: high }];
+    else if (url.pathname.endsWith("/professor_rmp_matches")) {
+      const names = url.searchParams.get("instructor_name")!.slice(4, -1).split(",");
+      assert.ok(names.length <= 100); assert.ok(String(url).length < 8000);
+      data = names.map(instructor_name => ({ ...rating(20, 4.5), instructor_name }));
+    } else if (url.pathname === "/api/availability") data = { openIndexes: ["20000"], checkedAt: new Date().toISOString() };
+    else throw new Error(`Unexpected request ${url}`);
+    return new Response(JSON.stringify(data), { headers: { "content-type": "application/json", ...(url.pathname.endsWith("/courses") && withCount ? { "content-range": `${url.searchParams.get("offset") ?? "0"}-1001/1002` } : {}) } });
+  };
+  try {
+    const { searchCourses } = await server.ssrLoadModule("/src/lib/courses.ts");
+    const run = (filters: Record<string, unknown>) => searchCourses({ term, ...filters }, new AbortController().signal);
+    const sorted = await run({ sortByGpa: true });
+    assert.equal(sorted[0].id, "20000", "The highest GPA can come after the first 1,000 courses");
+    assert.equal(sorted.at(-1).id, "20001", "Missing released grades appear last");
+    assert.equal(sorted.length, 1002);
+    assert.equal(requests.filter(url => url.pathname.endsWith("/courses")).length, 2);
+    assert.equal(requests.filter(url => url.pathname.endsWith("/professor_rmp_matches")).length, 11);
+    const matches = await run({ minGpa: 3, minRating: 4, minRatingCount: 10, availability: "open" });
+    assert.deepEqual(matches.map((s: SectionWithCourse) => s.id), ["20000"]);
+    assert.equal(requests.filter(url => url.pathname.endsWith("/courses")).length, 2, "GPA thresholds share the cached catalog scope");
+    assert.equal((await run({ minGpa: 3, availability: "closed" })).length, 0);
+    assert.equal((await run({ query: "20000", minGpa: 3 }))[0].id, "20000");
+    assert.equal((await run({ query: "20000", minGpa: 4 })).length, 0);
+    withCount = false;
+    const withoutCount = await run({ query: "biology", minGpa: 3, sortByGpa: true });
+    assert.deepEqual(withoutCount.map((s: SectionWithCourse) => s.id), ["20000"], "Pagination still works when count headers are unavailable");
+  } finally { globalThis.fetch = originalFetch; await server.close(); }
+});

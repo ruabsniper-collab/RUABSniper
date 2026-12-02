@@ -62,6 +62,16 @@ test("clicking core buttons and choosing a subject change independent filters wi
     assert.equal(activeFilterCount(value), 0, "Sorting alone isn't a search constraint");
     assert.ok(nodes.findIndex(node => node.props?.["aria-label"] === "Rate My Professors") < nodes.findIndex(node => node.props?.["aria-label"] === "Browse by subject and core"));
     assert.ok(button(nodes, "4+"), "Minimum score can be changed without opening more filters");
+    assert.equal(value.minGpa, null);
+    const select = (label: string) => render().find(node => node.type === "select" && node.props["aria-label"] === label);
+    select("Minimum course GPA").props.onChange({ target: { value: "3.5" } });
+    assert.equal(value.minGpa, 3.5); assert.equal(activeFilterCount(value), 1);
+    select("Sort results").props.onChange({ target: { value: "gpa" } });
+    assert.equal(value.sortByGpa, true); assert.equal(value.sortByRating, false);
+    select("Sort results").props.onChange({ target: { value: "rating" } });
+    assert.equal(value.sortByRating, true); assert.equal(value.sortByGpa, false);
+    select("Minimum course GPA").props.onChange({ target: { value: "" } });
+    assert.equal(activeFilterCount(value), 0);
     assert.equal(value.availability, "all");
     const statusButtons = () => render().filter(node => node.type === "button" && ["All", "Open", "Closed"].includes(node.props.children));
     for (const [label, status] of [["Open", "open"], ["Closed", "closed"], ["All", "all"]]) {
@@ -81,6 +91,7 @@ test("clicking core buttons and choosing a subject change independent filters wi
     assert.ok(countSelect); countSelect.props.onChange({ target: { value: "20" } }); assert.equal(value.minRatingCount, 20);
     query = "biology"; button(render(), "Closed").props.onClick(); nodes = render(); button(nodes, "Reset all").props.onClick();
     assert.equal(value.availability, "all");
+    assert.equal(value.minGpa, null); assert.equal(value.sortByGpa, false);
     assert.equal(activeFilterCount(value), 0); assert.equal(query, "biology", "Reset filters keeps the typed query");
     nodes = render(); button(nodes, "4+").props.onClick();
     assert.equal(value.minRating, 4); assert.equal(value.includeUnrated, false, "A minimum rating excludes unrated instructors");
