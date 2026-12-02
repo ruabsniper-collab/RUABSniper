@@ -68,6 +68,14 @@ def build(path: Path):
     destination.mkdir(parents=True, exist_ok=True)
     for subject, histories in subjects.items():
         (destination / f"{subject}.json").write_text(json.dumps(histories, separators=(",", ":")) + "\n", encoding="utf-8")
+    points = {"A": 4, "B+": 3.5, "B": 3, "C+": 2.5, "C": 2, "D": 1, "F": 0, "XF": 0}
+    summaries = {}
+    for course_code, terms in courses.items():
+        counts = [sum(term["counts"][i] for term in terms.values()) for i in range(len(GRADES))]
+        letter_grades = sum(counts[GRADES.index(grade)] for grade in points)
+        total_points = sum(counts[GRADES.index(grade)] * value for grade, value in points.items())
+        summaries[course_code] = [total_points / letter_grades if letter_grades else None, letter_grades]
+    (destination / "summaries.json").write_text(json.dumps(summaries, separators=(",", ":"), sort_keys=True) + "\n", encoding="utf-8")
     manifest = {"source": SOURCE, "download": DOWNLOAD, "sha256": digest, "releasedFileDate": "2026-08-03", "dataPath": "/data/grades/2026-08-03",
                 "grades": GRADES, "subjects": sorted(subjects), "units": sorted({key.split(":")[0] for key in courses}),
                 "courses": len(courses), "sectionTerms": len(seen), "gradeTotals": source_totals,

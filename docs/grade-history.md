@@ -25,6 +25,8 @@ Download the individual source workbook without modifying it. With Python and `o
 python backend/scripts/build-grade-history.py path/to/rutgers.xlsx
 ```
 
-The importer verifies the pinned source hash and columns, then writes versioned per-subject files under `web/public/data/grades/2026-08-03/` and a small source manifest under `web/src/data/`. Grade files load only when a course detail page is opened, so they add no grade-data download to search, registration, or notification handling. No database migration or new service is required.
+The importer verifies the pinned source hash and columns, then writes versioned per-subject files under `web/public/data/grades/2026-08-03/` and a small source manifest under `web/src/data/`. Full grade histories load only on course details. A separate 100 KB summary file supplies GPA badges and filters, shared across all cards with one cached request. Registration and notification routing do not wait for it. No database migration or new service is required.
+
+GPA searches paginate matching catalog rows instead of using the ordinary first-200-course bound. Public catalog details are cached for five minutes (up to four search scopes); current Rutgers availability is still fetched on each refresh. RMP lookups use batches of 100 instructor names with up to four requests at once. Unknown-grade courses are excluded by a minimum GPA, and placed last when only GPA sorting is enabled. GPA is a historical course-wide measure, separate from instructor RMP ratings.
 
 For a new released workbook, review its schema, coverage and counts before updating the pinned hash and versioned data path. The original workbook is retained locally under ignored build-cache storage; it is not required by the deployed app.

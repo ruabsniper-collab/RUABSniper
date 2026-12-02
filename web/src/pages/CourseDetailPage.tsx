@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useSeatRefresh } from "../lib/useSeatRefresh";
-import { useParams, useSearchParams } from "react-router-dom";
+import { useLocation, useParams, useSearchParams } from "react-router-dom";
 import { getCourseSections } from "../lib/courses";
 import { addWatch, listWatches, removeWatch } from "../lib/watches";
 import { maybePromptAfterAddingWatch } from "../lib/push";
@@ -19,6 +19,7 @@ function sectionLabel(section: SectionWithCourse): string {
 
 export function CourseDetailPage() {
   const { courseId = "" } = useParams();
+  const { hash } = useLocation();
   const [searchParams] = useSearchParams();
   const term: Term = { year: Number(searchParams.get("year")), code: Number(searchParams.get("code")) };
 
@@ -52,6 +53,11 @@ export function CourseDetailPage() {
     refresh();
   }, [refresh]);
   useSeatRefresh(refresh);
+
+  const hasGradeHistory = sections.length > 0;
+  useEffect(() => {
+    if (hash === "#grade-history" && hasGradeHistory) document.getElementById("grade-history")?.scrollIntoView({ block: "start" });
+  }, [courseId, hash, hasGradeHistory]);
 
   async function toggleWatch(section: SectionWithCourse) {
     const existingId = watchIdByIndex.get(section.index_number);
@@ -104,7 +110,7 @@ export function CourseDetailPage() {
           )}
         </div>
       )}
-      {gradeCodes.map(code => <GradeHistory key={code ?? "unknown-listing"} courseCode={code} />)}
+      <div id="grade-history">{gradeCodes.map(code => <GradeHistory key={code ?? "unknown-listing"} courseCode={code} />)}</div>
       {sections.map((item) => (
         <SectionRow
           key={item.id}

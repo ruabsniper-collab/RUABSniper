@@ -6,8 +6,11 @@ import { militaryToMinutes } from "./time";
 import { listWatches } from "./watches";
 import { filterByAvailability, getAvailability, verifyAvailability, type AvailabilityFilter } from "./availability";
 import { courseSearchFilter, matchesCatalogFilters, matchesCourseSearch, matchesProfessorFilters, sortSectionsByRating, type SearchScope } from "./courseSearch";
+import { filterAndSortByGpa, loadGradeSummaries } from "./gradeSummaries";
 
 const COURSE_COLUMNS = "id,term_year,term_code,campus,subject_code,subject_description,course_number,title,credits,core_codes,updated_at,course_string:raw->>courseString,section_listings:raw->section_listings";
+type CourseWithSections = Course & { sections: Section[] };
+const gradeCatalogCache = new Map<string, { expiresAt: number; courses: CourseWithSections[] }>();
 
 function sectionWithCourse(section: Section, course: Course): SectionWithCourse {
   const listing = course.section_listings?.[section.index_number];
@@ -49,6 +52,8 @@ export type SearchFilters = {
   coreCodes?: string[]; // any selected core, combined with subject and other filters
   minRating?: number; // 0-5, only applied to sections with a confident RMP match
   minRatingCount?: number;
+  minGpa?: number;
+  sortByGpa?: boolean;
   includeUnratedWhenFiltering?: boolean; // if minRating is set, whether "no confident match" still passes
   requireRmpMatch?: boolean; // drop any section whose professor has no confident RMP match at all
   sortByRating?: boolean; // highest-rated professor first; unrated/no-match sections sink to the bottom
@@ -139,6 +144,10 @@ function ratingsForInstructors(
 export async function searchCourses(filters: SearchFilters, signal: AbortSignal): Promise<SectionWithCourse[]> {
   const { term, query } = filters;
   const q = query?.trim();
+  const gradeMode = filters.minGpa != null || filters.sortByGpa;
+  const gradeSummaryRequest = gradeMode ? loadGradeSummaries() : null;
+  // Handle the promise immediately if the catalog request fails first.
+  void gradeSummaryRequest?.catch(() => {});
 
   let sections: SectionWithCourse[];
 
@@ -161,26 +170,56 @@ export async function searchCourses(filters: SearchFilters, signal: AbortSignal)
     if (sectionsErr) throw sectionsErr;
     sections = ((sectionRows ?? []) as (Section & { courses: Course })[]).map((row) => sectionWithCourse(row, row.courses));
   } else {
-    let courseQuery = supabase
-      .from("courses")
-      .select(`${COURSE_COLUMNS}, sections(*)`)
-      .eq("term_year", term.year)
-      .eq("term_code", term.code);
+    const buildCourseQuery = () => {
+      let courseQuery = supabase.from("courses").select(`${COURSE_COLUMNS}, sections(*)`, gradeMode ? { count: "exact" } : undefined)
+        .eq("term_year", term.year).eq("term_code", term.code);
+      if (filters.credits != null) courseQuery = courseQuery.or(`credits.eq.${filters.credits},raw->listing_credits.cs.[${filters.credits}]`);
+      if (filters.subjectCode) courseQuery = courseQuery.eq("subject_code", filters.subjectCode);
+      if (filters.coreCodes?.length) courseQuery = courseQuery.or(filters.coreCodes.map(code => courseSearchFilter(code, "core")).join(","));
+      if (q) courseQuery = courseQuery.or(courseSearchFilter(q, scope));
+      return courseQuery;
+    };
 
-    if (filters.credits != null) {
-      courseQuery = courseQuery.or(`credits.eq.${filters.credits},raw->listing_credits.cs.[${filters.credits}]`);
+    let courses: CourseWithSections[];
+    if (gradeMode) {
+      // GPA filtering/ranking must include matching courses beyond the old
+      // first-200 limit. Cache public catalog details briefly; seat status
+      // is still checked with Rutgers on every refresh below.
+      const key = JSON.stringify([term, q, scope, filters.credits, filters.subjectCode, filters.coreCodes]);
+      const cached = gradeCatalogCache.get(key);
+      if (cached && cached.expiresAt > Date.now()) courses = cached.courses;
+      else {
+        const first = await buildCourseQuery().order("id").range(0, 999).abortSignal(signal);
+        if (first.error) throw first.error;
+        courses = (first.data ?? []) as CourseWithSections[];
+        if (first.count != null) {
+          const offsets = Array.from({ length: Math.max(0, Math.ceil(first.count / 1000) - 1) }, (_, i) => (i + 1) * 1000);
+          for (let i = 0; i < offsets.length; i += 4) {
+            const pages = await Promise.all(offsets.slice(i, i + 4).map(async offset => {
+              const { data, error } = await buildCourseQuery().order("id").range(offset, offset + 999).abortSignal(signal);
+              if (error) throw error;
+              return (data ?? []) as CourseWithSections[];
+            }));
+            courses.push(...pages.flat());
+          }
+        } else if (courses.length === 1000) {
+          // Keep pagination correct if a compatible API omits count headers.
+          for (let offset = 1000; ; offset += 1000) {
+            const { data, error } = await buildCourseQuery().order("id").range(offset, offset + 999).abortSignal(signal);
+            if (error) throw error;
+            courses.push(...((data ?? []) as CourseWithSections[]));
+            if (!data || data.length < 1000) break;
+          }
+        }
+        signal.throwIfAborted();
+        if (gradeCatalogCache.size >= 4) gradeCatalogCache.delete(gradeCatalogCache.keys().next().value!);
+        gradeCatalogCache.set(key, { courses, expiresAt: Date.now() + 5 * 60_000 });
+      }
+    } else {
+      const { data, error } = await buildCourseQuery().limit(200).abortSignal(signal);
+      if (error) throw error;
+      courses = (data ?? []) as CourseWithSections[];
     }
-    if (filters.subjectCode) courseQuery = courseQuery.eq("subject_code", filters.subjectCode);
-    if (filters.coreCodes?.length) courseQuery = courseQuery.or(filters.coreCodes.map(code => courseSearchFilter(code, "core")).join(","));
-
-    if (q) {
-      courseQuery = courseQuery.or(courseSearchFilter(q, scope));
-    }
-
-    const { data, error } = await courseQuery.limit(200).abortSignal(signal);
-    if (error) throw error;
-
-    const courses = (data ?? []) as (Course & { sections: Section[] })[];
     sections = courses.flatMap((c) => (c.sections ?? []).map((s) => sectionWithCourse(s, c)));
   }
 
@@ -188,6 +227,8 @@ export async function searchCourses(filters: SearchFilters, signal: AbortSignal)
   sections = sections.filter(section => matchesCatalogFilters(section.courses, filters));
   if (q && !(scope === "all" && /^\d{4,6}$/.test(q)))
     sections = sections.filter(({ courses }) => matchesCourseSearch(courses, q, scope));
+  const gradeSummaries = gradeSummaryRequest ? await gradeSummaryRequest : null;
+  if (gradeSummaries) sections = filterAndSortByGpa(sections, gradeSummaries, filters.minGpa);
 
   if (filters.locations && filters.locations.length > 0) {
     sections = sections.filter((s) => matchesLocation(s, filters.locations!));
@@ -212,12 +253,18 @@ export async function searchCourses(filters: SearchFilters, signal: AbortSignal)
   for (const s of sections) for (const i of s.instructors) instructorNames.add(normalizeInstructorName(i));
 
   if (instructorNames.size > 0) {
-    const { data: ratings, error: ratingsErr } = await supabase
-      .from("professor_rmp_matches")
-      .select("*")
-      .in("instructor_name", [...instructorNames])
-      .abortSignal(signal);
-    if (ratingsErr) throw ratingsErr;
+    const names = [...instructorNames];
+    const ratings: ProfessorRmpMatch[] = [];
+    // Bound URL size and concurrent requests for broad GPA searches.
+    for (let offset = 0; offset < names.length; offset += 400) {
+      const pages = await Promise.all([0, 100, 200, 300].filter(start => offset + start < names.length).map(async start => {
+        const { data, error } = await supabase.from("professor_rmp_matches").select("*")
+          .in("instructor_name", names.slice(offset + start, offset + start + 100)).abortSignal(signal);
+        if (error) throw error;
+        return (data ?? []) as ProfessorRmpMatch[];
+      }));
+      ratings.push(...pages.flat());
+    }
 
     const ratingsByName = new Map<string, ProfessorRmpMatch>(
       (ratings ?? []).map((r) => [r.instructor_name as string, r as ProfessorRmpMatch]),
@@ -230,7 +277,8 @@ export async function searchCourses(filters: SearchFilters, signal: AbortSignal)
   }
 
   sections = sections.filter(section => matchesProfessorFilters(section, filters));
-  if (filters.sortByRating) sections = sortSectionsByRating(sections);
+  if (filters.sortByRating || filters.sortByGpa) sections = sortSectionsByRating(sections);
+  if (gradeSummaries && filters.sortByGpa) sections = filterAndSortByGpa(sections, gradeSummaries, undefined, true);
 
   return filterByAvailability(await verifyAvailability(sections, signal), filters.availability);
 }

@@ -5,6 +5,7 @@ import { ClockIcon, PersonIcon } from "./icons";
 import { DAY_LABELS, formatMilitaryTime } from "../lib/time";
 import { haptic } from "../lib/haptics";
 import { buildWebRegUrl } from "../lib/webReg";
+import { GradeBadge } from "./GradeBadge";
 
 // A campus of "ONLINE" with no day/time is asynchronous (no live meeting) —
 // see isAsyncMeeting()'s comment in lib/courses.ts for how that was verified.
@@ -75,6 +76,7 @@ export function SectionRow({
       <div className="section-facts">
         <span>Index {section.index_number}</span>
         {credits && <span>{credits}</span>}
+        <GradeBadge section={section} />
       </div>
       <p className="meta">
         {open !== null && section.availabilityCheckedAt
