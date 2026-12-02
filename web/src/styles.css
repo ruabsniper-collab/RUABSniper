@@ -780,6 +780,11 @@ button:focus-visible {
 }
 
 .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  text-decoration: none;
   font-family: var(--font-display);
   border: none;
   border-radius: 12px;

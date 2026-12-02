@@ -5,38 +5,25 @@ import { haptic } from "../lib/haptics";
 import { showToast } from "../lib/toast";
 import { getSectionByIndex } from "../lib/courses";
 import { getAvailability } from "../lib/availability";
-import { copyIndexAndOpenWebReg } from "../lib/webReg";
+import { buildWebRegUrl } from "../lib/webReg";
 import { creditsLabel, meetingSummary } from "../components/SectionRow";
 import { RatingBadge } from "../components/RatingBadge";
 import type { SectionWithCourse } from "../types/db";
 import type { Term } from "../lib/term";
 import { termLabel } from "../lib/term";
 
-// A website has no way to script a separate tab it opens on a different
-// origin — browsers block that as cross-origin scripting, confirmed live
-// against WebReg's own form (neither a GET-query pre-fill nor a same-tab
-// cross-origin POST worked; WebReg's session cookie isn't sent on either,
-// by design). Genuine autofill would need a browser extension -- tried
-// that too, but asking everyone using this app to install one just to
-// register is too much friction, so copy-index + open WebReg is the one
-// real path, for everyone, no exceptions.
+// Notification taps keep the exact-section page; Rutgers' registration URL
+// prefills the index without waiting for clipboard permissions or section data.
 export function RegisterPage() {
   const [searchParams] = useSearchParams();
   const indexNumber = searchParams.get("index") ?? "";
   const label = searchParams.get("label") ?? "";
-  // Present on any link generated after the term-threading fix (both
-  // SectionRow's "Open WebReg" button and the push-notification URL, see
-  // getSectionByIndex's comment) -- absent only on a notification someone
-  // left unread from before that shipped, in which case getSectionByIndex
-  // falls back to its own "most recent term" guess.
+  // Current notification URLs carry the exact term. Older notifications
+  // resolve their section first so we can use its actual semester.
   const yearParam = searchParams.get("year");
   const codeParam = searchParams.get("code");
-  // SectionRow's "Open WebReg" button now copies the index itself before
-  // navigating here (see its own comment) and flags that with ?copied=1 --
-  // start already showing "Copied!" instead of "Copy index" so the button
-  // doesn't lie about work that already happened one tap ago. Absent (and
-  // still copy-on-first-tap here) for the notification-tap path, where
-  // there's no earlier tap to have done it during.
+  // Preserve copied=1 for older notification/app links. Copying remains an
+  // optional fallback rather than part of the normal registration action.
   const [copied, setCopied] = useState(searchParams.get("copied") === "1");
   const [section, setSection] = useState<SectionWithCourse | null>(null);
   const open = useVerifiedOpen(section);
@@ -129,12 +116,9 @@ export function RegisterPage() {
     }
   }
 
-  function openWebReg() {
-    copyIndexAndOpenWebReg(indexNumber, () => {
-      setCopied(true);
-      haptic("tap");
-    }, () => showToast("Couldn't copy — the index is above"));
-  }
+  const requestedTerm = yearParam && codeParam ? { year: Number(yearParam), code: Number(codeParam) } : null;
+  const webRegUrl = buildWebRegUrl(indexNumber, requestedTerm) ??
+    buildWebRegUrl(indexNumber, section ? { year: section.term_year, code: section.term_code } : null);
 
   return (
     <div>
@@ -150,15 +134,17 @@ export function RegisterPage() {
         </span>
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 16 }}>
-        <button className="btn" style={{ minHeight: 52, fontSize: 16 }} onClick={openWebReg} disabled={!/^\d{1,6}$/.test(indexNumber)}>
-          Copy index & open WebReg →
-        </button>
+        {webRegUrl ? <a className="btn" style={{ minHeight: 52, fontSize: 16 }} href={webRegUrl} target="_blank" rel="noopener noreferrer" onClick={() => haptic("tap")}>
+          Open in WebReg →
+        </a> : <button className="btn" style={{ minHeight: 52, fontSize: 16 }} disabled>
+          {loading ? "Loading registration link…" : "Registration link unavailable"}
+        </button>}
         <button className="btn btn-secondary" onClick={copyIndex} disabled={!/^\d{1,6}$/.test(indexNumber)}>
           {copied ? "Copied!" : "Copy index only"}
         </button>
       </div>
       <p className="hint" style={{ marginTop: 12 }}>
-        Paste the index into WebReg’s quick-add box. Sign in to Rutgers if asked.
+        {webRegUrl ? "The index is filled in automatically. Sign in to Rutgers if asked, then click Register." : "Copy the index above if the registration link is unavailable."}
       </p>
       {open === false && <p className="hint">Rutgers currently reports this section closed. Availability can change again.</p>}
 

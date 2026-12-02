@@ -2,38 +2,23 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { copyIndexAndOpenWebReg } from "../../web/src/lib/webReg.js";
+import { buildWebRegUrl } from "../../web/src/lib/webReg.js";
 
-test("WebReg opens immediately while clipboard permission is still pending", async () => {
-  const calls: string[] = [];
-  let finishCopy!: () => void;
-  let copied = false;
-  Object.defineProperty(globalThis, "navigator", { configurable: true, value: {
-    clipboard: { writeText(index: string) { calls.push(`copy:${index}`); return new Promise<void>(resolve => { finishCopy = resolve; }); } },
-  } });
-  Object.defineProperty(globalThis, "window", { configurable: true, value: {
-    open(url: string) { calls.push(`open:${url}`); },
-  } });
-  copyIndexAndOpenWebReg("13913", () => { copied = true; }, () => assert.fail("Copy should succeed"));
-  assert.deepEqual(calls, ["copy:13913", "open:https://sims.rutgers.edu/webreg/"]);
-  assert.equal(copied, false);
-  finishCopy();
-  await Promise.resolve();
-  assert.equal(copied, true);
+test("WebReg links prefill the exact index and semester using Rutgers' published format", () => {
+  assert.equal(buildWebRegUrl("13916", { year: 2027, code: 1 }),
+    "https://sims.rutgers.edu/webreg/editSchedule.htm?login=cas&semesterSelection=12027&indexList=13916");
+  for (const code of [0, 1, 7, 9]) {
+    const url = new URL(buildWebRegUrl("00286", { year: 2027, code })!);
+    assert.equal(url.searchParams.get("semesterSelection"), `${code}2027`);
+    assert.equal(url.searchParams.get("indexList"), "00286", "Leading zeroes are part of the section index");
+    assert.equal(url.searchParams.get("login"), "cas");
+  }
 });
 
-test("clipboard failure still opens WebReg and exposes the manual-copy fallback", async () => {
-  for (const clipboard of [undefined, { writeText: () => Promise.reject(new Error("Denied")) }]) {
-    let opened = false;
-    let failed = false;
-    Object.defineProperty(globalThis, "navigator", { configurable: true, value: { clipboard } });
-    Object.defineProperty(globalThis, "window", { configurable: true, value: { open() { opened = true; } } });
-    copyIndexAndOpenWebReg("13913", () => assert.fail("Copy should fail"), () => { failed = true; });
-    assert.equal(opened, true);
-    await Promise.resolve();
-    assert.equal(failed, true);
-  }
-  delete (globalThis as any).window;
+test("missing or invalid section/term data never builds a misleading registration link", () => {
+  for (const index of ["", "12", "13913&indexList=99999", "abcde", "1234567"]) assert.equal(buildWebRegUrl(index, { year: 2027, code: 1 }), null);
+  for (const term of [null, undefined, { year: NaN, code: 1 }, { year: 27, code: 1 }, { year: 2027.5, code: 1 }, { year: 2027, code: 5 }])
+    assert.equal(buildWebRegUrl("13913", term), null);
 });
 
 test("exact-section controls render before course/seat data or unrelated tabs load", async () => {
@@ -52,8 +37,12 @@ test("exact-section controls render before course/seat data or unrelated tabs lo
           import { renderToString } from 'react-dom/server';
           import { MemoryRouter } from 'react-router-dom';
           import App from '/src/App.tsx';
+          import { SectionRow } from '/src/components/SectionRow.tsx';
           export function render(url) {
             return renderToString(React.createElement(MemoryRouter, { initialEntries: [url] }, React.createElement(App)));
+          }
+          export function renderSection(section) {
+            return renderToString(React.createElement(SectionRow, { section }));
           }
         `;
       },
@@ -67,13 +56,22 @@ test("exact-section controls render before course/seat data or unrelated tabs lo
   let requests = 0;
   globalThis.fetch = async () => { requests++; throw new Error("Unexpected network request before registration controls render"); };
   try {
-    const { render } = await server.ssrLoadModule("virtual:registration-render");
+    const { render, renderSection } = await server.ssrLoadModule("virtual:registration-render");
     const html = render("/register?index=13913&year=2027&code=1&label=Organic%20Chemistry%20section%2004");
     assert.match(html, /Index <!-- -->13913/);
     assert.match(html, /Organic Chemistry section 04/);
     assert.match(html, /Spring 2027/);
-    assert.match(html, /Copy index &amp; open WebReg/);
-    assert.ok(html.indexOf("Copy index &amp; open WebReg") < html.indexOf("skeleton-row"));
+    assert.match(html, /Open in WebReg/);
+    assert.match(html, /href="https:\/\/sims.rutgers.edu\/webreg\/editSchedule.htm\?login=cas&amp;semesterSelection=12027&amp;indexList=13913"/);
+    assert.ok(html.indexOf("Open in WebReg") < html.indexOf("skeleton-row"));
+    assert.match(html, /Copy index only/, "Manual copying remains available as a fallback");
+    assert.doesNotMatch(render("/register?index=13913"), /href="https:\/\/sims.rutgers.edu/,
+      "Older links wait for their actual semester rather than guessing one");
+    assert.match(render("/register?index=00286&year=2027&code=0"), /semesterSelection=02027&amp;indexList=00286/);
+    const card = renderSection({ index_number: "00286", term_year: 2027, term_code: 1, section_number: "01", open: true,
+      availabilityCheckedAt: new Date().toISOString(), instructors: [], meeting_times: [], courses: { subject_code: "015", course_number: "112", title: "Academic Mentoring", credits: 1 } });
+    assert.match(card, /href="https:\/\/sims.rutgers.edu\/webreg\/editSchedule.htm\?login=cas&amp;semesterSelection=12027&amp;indexList=00286"/);
+    assert.doesNotMatch(card, /href="\/register|Copy index/, "Course cards skip the intermediary registration screen");
     assert.doesNotMatch(html, /The server did not finish this Suspense boundary/);
     assert.equal(requests, 0);
   } finally {

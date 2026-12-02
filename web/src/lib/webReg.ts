@@ -1,12 +1,12 @@
-const WEBREG_URL = "https://sims.rutgers.edu/webreg/";
+import type { Term } from "./term";
 
-// Both operations begin inside the user's tap. Waiting for the clipboard
-// before opening WebReg can lose popup activation on Safari.
-export function copyIndexAndOpenWebReg(index: string, onCopied: () => void, onCopyFailed: () => void): void {
-  try {
-    void navigator.clipboard.writeText(index).then(onCopied, onCopyFailed);
-  } catch {
-    onCopyFailed();
-  }
-  window.open(WEBREG_URL, "_blank", "noopener,noreferrer");
+/** Rutgers' own registration links use term code + year, e.g. 12027 for Spring 2027. */
+export function buildWebRegUrl(index: string, term?: Term | null): string | null {
+  if (!/^\d{4,6}$/.test(index) || !term || !Number.isInteger(term.year) || term.year < 1000 || term.year > 9999 ||
+      ![0, 1, 7, 9].includes(term.code)) return null;
+  const url = new URL("https://sims.rutgers.edu/webreg/editSchedule.htm");
+  url.searchParams.set("login", "cas");
+  url.searchParams.set("semesterSelection", `${term.code}${term.year}`);
+  url.searchParams.set("indexList", index);
+  return url.href;
 }
