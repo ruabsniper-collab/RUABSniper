@@ -25,6 +25,10 @@ export async function getAvailability(term: Term, signal?: AbortSignal) {
   return { openIndexes: new Set<string>(data.openIndexes), checkedAt: data.checkedAt as string };
 }
 
+export function applyAvailability(sections: SectionWithCourse[], live: Awaited<ReturnType<typeof getAvailability>> | null): SectionWithCourse[] {
+  return sections.map(section => ({ ...section, open: live ? live.openIndexes.has(section.index_number) : null, availabilityCheckedAt: live?.checkedAt ?? null }));
+}
+
 export async function verifyAvailability(sections: SectionWithCourse[], signal?: AbortSignal): Promise<SectionWithCourse[]> {
   const terms = new Map<string, Term>();
   for (const section of sections) {

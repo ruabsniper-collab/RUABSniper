@@ -4,13 +4,14 @@ import type { Term } from "./term";
 import { checkConflict, type ScheduleBlock } from "./schedule";
 import { militaryToMinutes } from "./time";
 import { listWatches } from "./watches";
-import { filterByAvailability, getAvailability, verifyAvailability, type AvailabilityFilter } from "./availability";
+import { applyAvailability, filterByAvailability, getAvailability, verifyAvailability, type AvailabilityFilter } from "./availability";
 import { courseSearchFilter, matchesCatalogFilters, matchesCourseSearch, matchesProfessorFilters, sortSectionsByRating, type SearchScope } from "./courseSearch";
 import { filterAndSortByGpa, loadGradeSummaries } from "./gradeSummaries";
+import { loadProfessorRatings } from "./professorRatings";
 
 const COURSE_COLUMNS = "id,term_year,term_code,campus,subject_code,subject_description,course_number,title,credits,core_codes,updated_at,course_string:raw->>courseString,section_listings:raw->section_listings";
 type CourseWithSections = Course & { sections: Section[] };
-const gradeCatalogCache = new Map<string, { expiresAt: number; courses: CourseWithSections[] }>();
+const catalogCache = new Map<string, { expiresAt: number; courses: CourseWithSections[]; complete: boolean }>();
 
 function sectionWithCourse(section: Section, course: Course): SectionWithCourse {
   const listing = course.section_listings?.[section.index_number];
@@ -141,9 +142,20 @@ function ratingsForInstructors(
   return instructors.map((raw) => ratingsByName.get(normalizeInstructorName(raw)) ?? null);
 }
 
+async function attachRatings(sections: SectionWithCourse[], signal?: AbortSignal): Promise<SectionWithCourse[]> {
+  const names = sections.flatMap(section => section.instructors.map(normalizeInstructorName));
+  if (!names.length) return sections;
+  const ratings = await loadProfessorRatings(names, signal);
+  return sections.map(section => ({ ...section, professorRating: bestRatingFor(section.instructors, ratings),
+    professorRatings: ratingsForInstructors(section.instructors, ratings) }));
+}
+
 export async function searchCourses(filters: SearchFilters, signal: AbortSignal): Promise<SectionWithCourse[]> {
   const { term, query } = filters;
   const q = query?.trim();
+  // Seat checks are independent of catalog and RMP reads. Start them now,
+  // rather than making every search wait for one more network round trip.
+  const availabilityRequest = getAvailability(term, signal).catch(() => null);
   const gradeMode = filters.minGpa != null || filters.sortByGpa;
   const gradeSummaryRequest = gradeMode ? loadGradeSummaries() : null;
   // Handle the promise immediately if the catalog request fails first.
@@ -181,44 +193,44 @@ export async function searchCourses(filters: SearchFilters, signal: AbortSignal)
     };
 
     let courses: CourseWithSections[];
-    if (gradeMode) {
+    const key = JSON.stringify([term, q, scope, filters.credits, filters.subjectCode, filters.coreCodes]);
+    const cached = catalogCache.get(key);
+    if (cached && cached.expiresAt > Date.now() && (!gradeMode || cached.complete)) courses = cached.courses;
+    else if (gradeMode) {
       // GPA filtering/ranking must include matching courses beyond the old
       // first-200 limit. Cache public catalog details briefly; seat status
       // is still checked with Rutgers on every refresh below.
-      const key = JSON.stringify([term, q, scope, filters.credits, filters.subjectCode, filters.coreCodes]);
-      const cached = gradeCatalogCache.get(key);
-      if (cached && cached.expiresAt > Date.now()) courses = cached.courses;
-      else {
-        const first = await buildCourseQuery().order("id").range(0, 999).abortSignal(signal);
-        if (first.error) throw first.error;
-        courses = (first.data ?? []) as CourseWithSections[];
-        if (first.count != null) {
-          const offsets = Array.from({ length: Math.max(0, Math.ceil(first.count / 1000) - 1) }, (_, i) => (i + 1) * 1000);
-          for (let i = 0; i < offsets.length; i += 4) {
-            const pages = await Promise.all(offsets.slice(i, i + 4).map(async offset => {
-              const { data, error } = await buildCourseQuery().order("id").range(offset, offset + 999).abortSignal(signal);
-              if (error) throw error;
-              return (data ?? []) as CourseWithSections[];
-            }));
-            courses.push(...pages.flat());
-          }
-        } else if (courses.length === 1000) {
-          // Keep pagination correct if a compatible API omits count headers.
-          for (let offset = 1000; ; offset += 1000) {
+      const first = await buildCourseQuery().order("id").range(0, 999).abortSignal(signal);
+      if (first.error) throw first.error;
+      courses = (first.data ?? []) as CourseWithSections[];
+      if (first.count != null) {
+        const offsets = Array.from({ length: Math.max(0, Math.ceil(first.count / 1000) - 1) }, (_, i) => (i + 1) * 1000);
+        for (let i = 0; i < offsets.length; i += 4) {
+          const pages = await Promise.all(offsets.slice(i, i + 4).map(async offset => {
             const { data, error } = await buildCourseQuery().order("id").range(offset, offset + 999).abortSignal(signal);
             if (error) throw error;
-            courses.push(...((data ?? []) as CourseWithSections[]));
-            if (!data || data.length < 1000) break;
-          }
+            return (data ?? []) as CourseWithSections[];
+          }));
+          courses.push(...pages.flat());
         }
-        signal.throwIfAborted();
-        if (gradeCatalogCache.size >= 4) gradeCatalogCache.delete(gradeCatalogCache.keys().next().value!);
-        gradeCatalogCache.set(key, { courses, expiresAt: Date.now() + 5 * 60_000 });
+      } else if (courses.length === 1000) {
+        // Keep pagination correct if a compatible API omits count headers.
+        for (let offset = 1000; ; offset += 1000) {
+          const { data, error } = await buildCourseQuery().order("id").range(offset, offset + 999).abortSignal(signal);
+          if (error) throw error;
+          courses.push(...((data ?? []) as CourseWithSections[]));
+          if (!data || data.length < 1000) break;
+        }
       }
+      signal.throwIfAborted();
     } else {
       const { data, error } = await buildCourseQuery().limit(200).abortSignal(signal);
       if (error) throw error;
       courses = (data ?? []) as CourseWithSections[];
+    }
+    if (!signal.aborted && courses !== cached?.courses) {
+      if (catalogCache.size >= 4) catalogCache.delete(catalogCache.keys().next().value!);
+      catalogCache.set(key, { courses, complete: Boolean(gradeMode) || courses.length < 200, expiresAt: Date.now() + 5 * 60_000 });
     }
     sections = courses.flatMap((c) => (c.sections ?? []).map((s) => sectionWithCourse(s, c)));
   }
@@ -248,39 +260,15 @@ export async function searchCourses(filters: SearchFilters, signal: AbortSignal)
     });
   }
 
-  // Attach RMP ratings.
-  const instructorNames = new Set<string>();
-  for (const s of sections) for (const i of s.instructors) instructorNames.add(normalizeInstructorName(i));
-
-  if (instructorNames.size > 0) {
-    const names = [...instructorNames];
-    const ratings: ProfessorRmpMatch[] = [];
-    // Bound URL size and concurrent requests for broad GPA searches.
-    for (let offset = 0; offset < names.length; offset += 400) {
-      const pages = await Promise.all([0, 100, 200, 300].filter(start => offset + start < names.length).map(async start => {
-        const { data, error } = await supabase.from("professor_rmp_matches").select("*")
-          .in("instructor_name", names.slice(offset + start, offset + start + 100)).abortSignal(signal);
-        if (error) throw error;
-        return (data ?? []) as ProfessorRmpMatch[];
-      }));
-      ratings.push(...pages.flat());
-    }
-
-    const ratingsByName = new Map<string, ProfessorRmpMatch>(
-      (ratings ?? []).map((r) => [r.instructor_name as string, r as ProfessorRmpMatch]),
-    );
-    sections = sections.map((s) => ({
-      ...s,
-      professorRating: bestRatingFor(s.instructors, ratingsByName),
-      professorRatings: ratingsForInstructors(s.instructors, ratingsByName),
-    }));
-  }
+  sections = await attachRatings(sections, signal);
 
   sections = sections.filter(section => matchesProfessorFilters(section, filters));
   if (filters.sortByRating || filters.sortByGpa) sections = sortSectionsByRating(sections);
   if (gradeSummaries && filters.sortByGpa) sections = filterAndSortByGpa(sections, gradeSummaries, undefined, true);
 
-  return filterByAvailability(await verifyAvailability(sections, signal), filters.availability);
+  const live = await availabilityRequest;
+  signal.throwIfAborted();
+  return filterByAvailability(applyAvailability(sections, live), filters.availability);
 }
 
 /**
@@ -291,8 +279,10 @@ export async function searchCourses(filters: SearchFilters, signal: AbortSignal)
  * Only the 24 displayed candidates need professor lookups.
  */
 export async function browseSections(term: Term, signal: AbortSignal, sortByRating = false, availability: AvailabilityFilter = "all"): Promise<SectionWithCourse[]> {
-  const live = await getAvailability(term, signal);
-  const candidates = [...live.openIndexes].slice(0, 200);
+  const availabilityRequest = getAvailability(term, signal).catch(() => null);
+  const live = availability === "all" ? null : await availabilityRequest;
+  if (availability !== "all" && !live) { signal.throwIfAborted(); throw new Error("Could not verify seats with Rutgers"); }
+  const candidates = [...(live?.openIndexes ?? [])].slice(0, 200);
   if (availability === "open" && candidates.length === 0) return [];
   let sections: SectionWithCourse[] = [];
   const pageSize = availability === "closed" ? 100 : 24;
@@ -303,74 +293,36 @@ export async function browseSections(term: Term, signal: AbortSignal, sortByRati
     const { data: rows, error } = await query.range(offset, offset + pageSize - 1).abortSignal(signal);
     if (error) throw error;
     const verified = ((rows ?? []) as (Section & { courses: Course })[]).map(row => ({
-      ...sectionWithCourse(row, row.courses), open: live.openIndexes.has(row.index_number), availabilityCheckedAt: live.checkedAt,
+      ...sectionWithCourse(row, row.courses), open: live ? live.openIndexes.has(row.index_number) : null, availabilityCheckedAt: live?.checkedAt ?? null,
     }));
     sections.push(...filterByAvailability(verified, availability));
     if (!rows || rows.length < pageSize) break;
   }
   sections = sections.slice(0, 24);
 
-  const instructorNames = new Set<string>();
-  for (const s of sections) for (const i of s.instructors) instructorNames.add(normalizeInstructorName(i));
-
-  if (instructorNames.size > 0) {
-    const { data: ratings, error: ratingsErr } = await supabase
-      .from("professor_rmp_matches")
-      .select("*")
-      .in("instructor_name", [...instructorNames])
-      .abortSignal(signal);
-    if (ratingsErr) throw ratingsErr;
-    const ratingsByName = new Map<string, ProfessorRmpMatch>(
-      (ratings ?? []).map((r) => [r.instructor_name as string, r as ProfessorRmpMatch]),
-    );
-    sections = sections.map((s) => ({
-      ...s,
-      professorRating: bestRatingFor(s.instructors, ratingsByName),
-      professorRatings: ratingsForInstructors(s.instructors, ratingsByName),
-    }));
-  }
+  sections = await attachRatings(sections, signal);
+  const checked = await availabilityRequest;
+  signal.throwIfAborted();
+  sections = applyAvailability(sections, checked);
 
   return sortByRating ? sortSectionsByRating(sections) : sections;
 }
 
 /** All sections for one course, with RMP ratings attached — used by CourseDetailPage. */
 export async function getCourseSections(courseId: string): Promise<SectionWithCourse[]> {
-  const { data: course, error: courseErr } = await supabase
-    .from("courses")
-    .select(COURSE_COLUMNS)
-    .eq("id", courseId)
-    .single();
+  const [{ data: course, error: courseErr }, { data: sectionRows, error: sectionsErr }] = await Promise.all([
+    supabase.from("courses").select(COURSE_COLUMNS).eq("id", courseId).single(),
+    supabase.from("sections").select("*").eq("course_id", courseId).order("section_number", { ascending: true }),
+  ]);
   if (courseErr) throw courseErr;
-
-  const { data: sectionRows, error: sectionsErr } = await supabase
-    .from("sections")
-    .select("*")
-    .eq("course_id", courseId)
-    .order("section_number", { ascending: true });
   if (sectionsErr) throw sectionsErr;
 
   let sections: SectionWithCourse[] = (sectionRows ?? []).map((s) => sectionWithCourse(s as Section, course as Course));
 
-  const instructorNames = new Set<string>();
-  for (const s of sections) for (const i of s.instructors) instructorNames.add(normalizeInstructorName(i));
-
-  if (instructorNames.size > 0) {
-    const { data: ratings, error: ratingsErr } = await supabase
-      .from("professor_rmp_matches")
-      .select("*")
-      .in("instructor_name", [...instructorNames]);
-    if (ratingsErr) throw ratingsErr;
-    const ratingsByName = new Map<string, ProfessorRmpMatch>(
-      (ratings ?? []).map((r) => [r.instructor_name as string, r as ProfessorRmpMatch]),
-    );
-    sections = sections.map((s) => ({
-      ...s,
-      professorRating: bestRatingFor(s.instructors, ratingsByName),
-      professorRatings: ratingsForInstructors(s.instructors, ratingsByName),
-    }));
-  }
-
-  return verifyAvailability(sections);
+  const availabilityRequest = verifyAvailability(sections);
+  sections = await attachRatings(sections);
+  const verified = await availabilityRequest;
+  return sections.map((section, i) => ({ ...section, open: verified[i].open, availabilityCheckedAt: verified[i].availabilityCheckedAt }));
 }
 
 /**
@@ -403,23 +355,11 @@ export async function getSectionByIndex(indexNumber: string, term?: Term): Promi
   const row = data as Section & { courses: Course };
   let section: SectionWithCourse = sectionWithCourse(row, row.courses);
 
-  if (section.instructors.length > 0) {
-    const { data: ratings, error: ratingsErr } = await supabase
-      .from("professor_rmp_matches")
-      .select("*")
-      .in("instructor_name", section.instructors.map(normalizeInstructorName));
-    if (ratingsErr) throw ratingsErr;
-    const ratingsByName = new Map<string, ProfessorRmpMatch>(
-      (ratings ?? []).map((r) => [r.instructor_name as string, r as ProfessorRmpMatch]),
-    );
-    section = {
-      ...section,
-      professorRating: bestRatingFor(section.instructors, ratingsByName),
-      professorRatings: ratingsForInstructors(section.instructors, ratingsByName),
-    };
-  }
+  const availabilityRequest = verifyAvailability([section]);
+  [section] = await attachRatings([section]);
+  const [verified] = await availabilityRequest;
+  return { ...section, open: verified.open, availabilityCheckedAt: verified.availabilityCheckedAt };
 
-  return (await verifyAvailability([section]))[0];
 }
 
 export type WatchedSection = { watch: Watch; section: SectionWithCourse | null };
@@ -462,26 +402,10 @@ export async function getWatchedSections(): Promise<WatchedSection[]> {
     );
   }
 
-  const instructorNames = new Set<string>();
-  for (const s of sections) for (const i of s.instructors) instructorNames.add(normalizeInstructorName(i));
-
-  if (instructorNames.size > 0) {
-    const { data: ratings, error } = await supabase
-      .from("professor_rmp_matches")
-      .select("*")
-      .in("instructor_name", [...instructorNames]);
-    if (error) throw error;
-    const ratingsByName = new Map<string, ProfessorRmpMatch>(
-      (ratings ?? []).map((r) => [r.instructor_name as string, r as ProfessorRmpMatch]),
-    );
-    sections = sections.map((s) => ({
-      ...s,
-      professorRating: bestRatingFor(s.instructors, ratingsByName),
-      professorRatings: ratingsForInstructors(s.instructors, ratingsByName),
-    }));
-  }
-
-  sections = await verifyAvailability(sections);
+  const availabilityRequest = verifyAvailability(sections);
+  sections = await attachRatings(sections);
+  const verified = await availabilityRequest;
+  sections = sections.map((section, i) => ({ ...section, open: verified[i].open, availabilityCheckedAt: verified[i].availabilityCheckedAt }));
   const sectionByKey = new Map(sections.map((s) => [`${s.term_year}:${s.term_code}:${s.index_number}`, s]));
   return watches.map((w) => ({
     watch: w,

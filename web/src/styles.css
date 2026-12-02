@@ -436,7 +436,10 @@ h3 {
 .gpa-filter-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(90px, 42%); align-items: center; gap: 12px; padding-bottom: 16px; margin-bottom: 16px; border-bottom: 1px solid var(--border); font-size: 13px; font-weight: 600; }
 .gpa-filter-row .input { min-width: 0; font-size: 16px; }
 .gpa-filter-note { margin: -5px 0 16px; color: var(--muted); font-size: 11px; line-height: 1.5; }
-.section-facts .gpa-badge { display: inline-flex; align-items: center; gap: 7px; margin-left: auto; padding: 5px 8px; border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border)); border-radius: 8px; color: var(--accent); background: var(--accent-bg); text-decoration: none; font-size: 11px; }
+.section-facts .gpa-badge { display: inline-flex; align-items: center; gap: 7px; margin-left: auto; padding: 5px 8px; border: 1px solid color-mix(in srgb, var(--gpa-color, var(--muted)) 35%, var(--border)); border-radius: 8px; color: var(--gpa-color, var(--muted)); background: var(--gpa-bg, transparent); text-decoration: none; font-size: 11px; }
+.gpa-high { --gpa-color: var(--green); --gpa-bg: var(--green-bg); }
+.gpa-mid { --gpa-color: var(--yellow); --gpa-bg: var(--yellow-bg); }
+.gpa-low { --gpa-color: var(--red); --gpa-bg: var(--red-bg); }
 .gpa-badge strong { font-size: 12px; font-weight: 650; }
 .gpa-badge > span { color: var(--muted); }
 .section-facts .gpa-badge.gpa-missing { color: var(--muted); border-color: var(--border); background: transparent; }

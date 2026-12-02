@@ -26,14 +26,29 @@ export async function getCatalogOptions(term: Term, signal: AbortSignal): Promis
   const cached = cache.get(key);
   if (cached && cached.expires > Date.now()) return cached.options;
   const rows: OptionRow[] = [];
-  for (let offset = 0; ; offset += 1000) {
-    const { data, error } = await supabase.from("courses")
-      .select("subject_code,subject_description,core_codes,core_details:raw->coreCodes,section_listings:raw->section_listings")
+  const page = (offset: number) => supabase.from("courses")
+      .select("subject_code,subject_description,core_codes,core_details:raw->coreCodes,section_listings:raw->section_listings", { count: "exact" })
       .eq("term_year", term.year).eq("term_code", term.code).eq("campus", "NB")
       .order("id").range(offset, offset + 999).abortSignal(signal);
-    if (error) throw error;
-    rows.push(...((data ?? []) as OptionRow[]));
-    if (!data || data.length < 1000) break;
+  const first = await page(0);
+  if (first.error) throw first.error;
+  rows.push(...((first.data ?? []) as OptionRow[]));
+  if (first.count != null) {
+    const offsets = Array.from({ length: Math.max(0, Math.ceil(first.count / 1000) - 1) }, (_, i) => (i + 1) * 1000);
+    for (let i = 0; i < offsets.length; i += 4) {
+      const pages = await Promise.all(offsets.slice(i, i + 4).map(async offset => {
+        const result = await page(offset);
+        if (result.error) throw result.error;
+        return (result.data ?? []) as OptionRow[];
+      }));
+      rows.push(...pages.flat());
+    }
+  } else {
+    for (let offset = 1000; rows.length === offset; offset += 1000) {
+      const result = await page(offset);
+      if (result.error) throw result.error;
+      rows.push(...((result.data ?? []) as OptionRow[]));
+    }
   }
   signal.throwIfAborted();
   const options = buildCatalogOptions(rows);
