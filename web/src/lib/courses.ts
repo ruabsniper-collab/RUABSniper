@@ -4,7 +4,7 @@ import type { Term } from "./term";
 import { checkConflict, type ScheduleBlock } from "./schedule";
 import { militaryToMinutes } from "./time";
 import { listWatches } from "./watches";
-import { getAvailability, verifyAvailability } from "./availability";
+import { filterByAvailability, getAvailability, verifyAvailability, type AvailabilityFilter } from "./availability";
 import { courseSearchFilter, matchesCatalogFilters, matchesCourseSearch, matchesProfessorFilters, sortSectionsByRating, type SearchScope } from "./courseSearch";
 
 const COURSE_COLUMNS = "id,term_year,term_code,campus,subject_code,subject_description,course_number,title,credits,core_codes,updated_at,section_listings:raw->section_listings";
@@ -41,6 +41,7 @@ export const CREDITS_OPTIONS: number[] = [0, 1, 1.5, 2, 2.5, 3, 4, 6];
 
 export type SearchFilters = {
   term: Term;
+  availability?: AvailabilityFilter;
   query?: string; // free text: title, subject name, subject/course number, or a core code
   searchScope?: SearchScope;
   subjectCode?: string;
@@ -230,40 +231,35 @@ export async function searchCourses(filters: SearchFilters, signal: AbortSignal)
   sections = sections.filter(section => matchesProfessorFilters(section, filters));
   if (filters.sortByRating) sections = sortSectionsByRating(sections);
 
-  return verifyAvailability(sections, signal);
+  return filterByAvailability(await verifyAvailability(sections, signal), filters.availability);
 }
 
 /**
- * A bounded, useful default for Search's empty state -- some currently
- * open sections for the term, shown before anyone's typed or tapped a
- * filter. Replaces two worse defaults tried in this same spot: the
- * original unfiltered catalog dump (up to 200 courses' worth of sections,
- * most of it repetitive placeholder "independent study" entries, real
- * Supabase reads on every cold load) turned out to be missed once removed
- * -- but a bare "type to search" prompt with nothing to look at wasn't a
- * good trade either. Open sections specifically, since that's the one
- * thing actually actionable in a sniping app, and capped low enough
- * (`limit`) that this stays cheap regardless of how big the catalog gets.
+ * A bounded default for Search's empty state, including the chosen
+ * availability. Status always
+ * comes from Rutgers, never the cached database flag. Closed browsing
+ * advances through bounded pages until it has enough verified matches.
+ * Only the 24 displayed candidates need professor lookups.
  */
-export async function browseOpenSections(term: Term, signal: AbortSignal, sortByRating = false): Promise<SectionWithCourse[]> {
+export async function browseSections(term: Term, signal: AbortSignal, sortByRating = false, availability: AvailabilityFilter = "all"): Promise<SectionWithCourse[]> {
   const live = await getAvailability(term, signal);
   const candidates = [...live.openIndexes].slice(0, 200);
-  if (candidates.length === 0) return [];
-  const { data: sectionRows, error } = await supabase
-    .from("sections")
-    .select(`*, courses(${COURSE_COLUMNS})`)
-    .eq("term_year", term.year)
-    .eq("term_code", term.code)
-    .in("index_number", candidates)
-    .limit(24)
-    .abortSignal(signal);
-  if (error) throw error;
-
-  let sections: SectionWithCourse[] = ((sectionRows ?? []) as (Section & { courses: Course })[]).map((row) => ({
-    ...sectionWithCourse(row, row.courses),
-    open: true,
-    availabilityCheckedAt: live.checkedAt,
-  }));
+  if (availability === "open" && candidates.length === 0) return [];
+  let sections: SectionWithCourse[] = [];
+  const pageSize = availability === "closed" ? 100 : 24;
+  for (let offset = 0; sections.length < 24; offset += pageSize) {
+    let query = supabase.from("sections").select(`*, courses(${COURSE_COLUMNS})`)
+      .eq("term_year", term.year).eq("term_code", term.code).order("id");
+    if (availability === "open") query = query.in("index_number", candidates);
+    const { data: rows, error } = await query.range(offset, offset + pageSize - 1).abortSignal(signal);
+    if (error) throw error;
+    const verified = ((rows ?? []) as (Section & { courses: Course })[]).map(row => ({
+      ...sectionWithCourse(row, row.courses), open: live.openIndexes.has(row.index_number), availabilityCheckedAt: live.checkedAt,
+    }));
+    sections.push(...filterByAvailability(verified, availability));
+    if (!rows || rows.length < pageSize) break;
+  }
+  sections = sections.slice(0, 24);
 
   const instructorNames = new Set<string>();
   for (const s of sections) for (const i of s.instructors) instructorNames.add(normalizeInstructorName(i));

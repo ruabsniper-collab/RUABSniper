@@ -1,6 +1,16 @@
 import type { SectionWithCourse } from "../types/db";
 import type { Term } from "./term";
 
+export type AvailabilityFilter = "all" | "open" | "closed";
+
+export function filterByAvailability(sections: SectionWithCourse[], status: AvailabilityFilter = "all"): SectionWithCourse[] {
+  if (status === "all") return sections;
+  // Unknown status is neither open nor closed. Don't turn a Rutgers outage
+  // into an empty result that looks like every section is full.
+  if (sections.some(section => section.open === null)) throw new Error("Could not verify seats with Rutgers. Try again to filter by availability.");
+  return sections.filter(section => section.open === (status === "open"));
+}
+
 export async function getAvailability(term: Term, signal?: AbortSignal) {
   const response = await fetch(`/api/availability?year=${term.year}&term=${term.code}`, {
     signal,

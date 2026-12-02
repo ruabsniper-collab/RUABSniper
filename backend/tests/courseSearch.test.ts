@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { courseSearchFilter, matchesCourseSearch, matchesProfessorFilters, sortSectionsByRating } from "../../web/src/lib/courseSearch.js";
 import type { Course, ProfessorRmpMatch, SectionWithCourse } from "../../web/src/types/db.js";
+import { filterByAvailability } from "../../web/src/lib/availability.js";
 
 const course = { subject_code: "119", subject_description: "Biological Sciences", course_number: "101", title: "GENERAL BIOLOGY", core_codes: ["NS", "WCd"] } as Course;
 const rating = (num_ratings: number | null, avg_rating = 4.5, confidence = 1) => ({ num_ratings, avg_rating, confidence, match_method: "exact" }) as ProfessorRmpMatch;
@@ -49,6 +50,17 @@ test("best-rated order keeps unrated and uncertain profiles last and does not mu
   assert.equal(input[0].id, "unrated");
 });
 
+test("availability filtering keeps unknown statuses out of open and closed results", () => {
+  const rows = [true, false].map((open, id) => ({ id: String(id), open })) as SectionWithCourse[];
+  assert.equal(filterByAvailability(rows, "all"), rows);
+  assert.deepEqual(filterByAvailability(rows, "open").map(s => s.open), [true]);
+  assert.deepEqual(filterByAvailability(rows, "closed").map(s => s.open), [false]);
+  const unknown = [...rows, { open: null } as SectionWithCourse];
+  assert.equal(filterByAvailability(unknown, "all").length, 3);
+  assert.throws(() => filterByAvailability(unknown, "closed"), /Could not verify seats/);
+  assert.throws(() => filterByAvailability(unknown, "open"), /Could not verify seats/);
+});
+
 test("real search keeps alternate-listing core codes separate and applies rating count before results", async () => {
   const webRequire = createRequire(new URL("../../web/package.json", import.meta.url));
   const { createServer } = await import(pathToFileURL(webRequire.resolve("vite")).href);
@@ -75,7 +87,7 @@ test("real search keeps alternate-listing core codes separate and applies rating
     return new Response(JSON.stringify(data), { headers: { "content-type": "application/json" } });
   };
   try {
-    const { searchCourses, browseOpenSections } = await server.ssrLoadModule("/src/lib/courses.ts");
+    const { searchCourses, browseSections } = await server.ssrLoadModule("/src/lib/courses.ts");
     const filters = { term: { year: 2027, code: 1 }, query: "hst", searchScope: "core", minRatingCount: 10 };
     const results = await searchCourses(filters, new AbortController().signal);
     assert.deepEqual(results.map((s: SectionWithCourse) => s.id), ["seminar"]);
@@ -94,8 +106,57 @@ test("real search keeps alternate-listing core codes separate and applies rating
     assert.equal(exact[0].id, "exact", "Existing exact-index search stays available");
     assert.equal((await searchCourses({ term: filters.term, query: "12345", subjectCode: "160" }, new AbortController().signal)).length, 0, "Exact-index search cannot bypass a chosen subject");
     requests.length = 0;
-    await browseOpenSections(filters.term, new AbortController().signal, true);
+    await browseSections(filters.term, new AbortController().signal, true, "open");
     assert.equal(requests.some(url => url.pathname.endsWith("/courses")), false, "Default rating sorting retains the bounded open-section browse path");
     assert.equal(requests.find(url => url.pathname.endsWith("/sections"))?.searchParams.get("limit"), "24");
+  } finally { globalThis.fetch = originalFetch; await server.close(); }
+});
+
+test("status filters use Rutgers over cached flags, support exact-index searches, and page past open sections when browsing closed", async () => {
+  const webRequire = createRequire(new URL("../../web/package.json", import.meta.url));
+  const { createServer } = await import(pathToFileURL(webRequire.resolve("vite")).href);
+  const server = await createServer({ root: fileURLToPath(new URL("../../web/", import.meta.url)), logLevel: "error", server: { middlewareMode: true, hmr: false },
+    define: { "import.meta.env.VITE_SUPABASE_URL": JSON.stringify("https://example.test"), "import.meta.env.VITE_SUPABASE_ANON_KEY": JSON.stringify("test-key") } });
+  const originalFetch = globalThis.fetch;
+  const requests: URL[] = [];
+  const term = { year: 2027, code: 1 };
+  const row = (id: string, open: boolean) => ({ id, index_number: id, open, ...{ term_year: term.year, term_code: term.code }, instructors: [], meeting_times: [], courses: course });
+  const firstPage = Array.from({ length: 100 }, (_, i) => row(String(10000 + i), false));
+  const lastPage = [row("20000", true), row("20001", true)];
+  let unavailable = false;
+  globalThis.fetch = async input => {
+    const url = new URL(String(input), "https://example.test"); requests.push(url);
+    let data: unknown;
+    if (url.pathname === "/api/availability") {
+      if (unavailable) return new Response("offline", { status: 503 });
+      data = { openIndexes: firstPage.map(s => s.index_number), checkedAt: new Date().toISOString() };
+    } else if (url.pathname.endsWith("/courses")) {
+      data = [{ ...course, sections: [row("10000", false), ...lastPage] }];
+    } else if (url.pathname.endsWith("/sections")) {
+      const exact = url.searchParams.get("index_number");
+      data = exact?.startsWith("eq.") ? [row(exact.slice(3), true)] : url.searchParams.get("offset") === "100" ? lastPage : firstPage;
+    } else throw new Error(`Unexpected request ${url}`);
+    return new Response(JSON.stringify(data), { headers: { "content-type": "application/json" } });
+  };
+  try {
+    const { searchCourses, browseSections } = await server.ssrLoadModule("/src/lib/courses.ts");
+    const search = (availability: string, query?: string) => searchCourses({ term, availability, query }, new AbortController().signal);
+    assert.deepEqual((await search("open")).map((s: SectionWithCourse) => s.index_number), ["10000"]);
+    assert.deepEqual((await search("closed")).map((s: SectionWithCourse) => s.index_number), ["20000", "20001"]);
+    assert.equal((await search("all")).length, 3);
+    assert.equal((await search("open", "20000")).length, 0);
+    assert.equal((await search("closed", "20000"))[0].open, false);
+    requests.length = 0;
+    const closed = await browseSections(term, new AbortController().signal, true, "closed");
+    assert.deepEqual(closed.map((s: SectionWithCourse) => s.index_number), ["20000", "20001"]);
+    assert.equal(requests.filter(url => url.pathname.endsWith("/sections")).length, 2);
+    assert.equal(requests.find(url => url.searchParams.get("offset") === "100")?.searchParams.get("order"), "id.asc");
+    const all = await browseSections(term, new AbortController().signal);
+    assert.equal(all.length, 24, "Default browse stays bounded");
+    assert.equal(all.every((s: SectionWithCourse) => s.open === true), true, "Cached closed flags are overridden");
+    unavailable = true;
+    await assert.rejects(search("closed"), /Could not verify seats/);
+    const unverified = await search("all");
+    assert.equal(unverified.every((s: SectionWithCourse) => s.open === null), true);
   } finally { globalThis.fetch = originalFetch; await server.close(); }
 });

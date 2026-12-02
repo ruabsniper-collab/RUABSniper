@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSeatRefresh } from "../lib/useSeatRefresh";
 import { useLocation, useNavigate } from "react-router-dom";
-import { browseOpenSections, searchCourses } from "../lib/courses";
+import { browseSections, searchCourses } from "../lib/courses";
 import { guessCurrentTerm, loadTermPreference, saveTermPreference, termKey, termLabel, termOptions, type Term } from "../lib/term";
 import { addWatch, listWatches, removeWatch } from "../lib/watches";
 import {
@@ -44,13 +44,12 @@ export function SearchPage() {
   const [term, setTerm] = useState<Term>(() => loadTermPreference() ?? guessCurrentTerm());
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState<CourseFilterValues>(DEFAULT_COURSE_FILTERS);
-  const { subjectCode, coreCodes, minRating, minRatingCount, creditsFilter, includeUnrated, requireRmpMatch,
+  const { availability, subjectCode, coreCodes, minRating, minRatingCount, creditsFilter, includeUnrated, requireRmpMatch,
     sortByRating, locations, filterDays, earliestStartText, latestEndText, hideConflicts, travelBuffer } = filters;
   const [catalogOptions, setCatalogOptions] = useState<CatalogOptions>({ subjects: [], cores: [] });
   const [optionsLoading, setOptionsLoading] = useState(true);
   const [optionsError, setOptionsError] = useState(false);
   const [optionsAttempt, setOptionsAttempt] = useState(0);
-  const updateFilters = useCallback((patch: Partial<CourseFilterValues>) => setFilters(previous => ({ ...previous, ...patch })), []);
   useEffect(() => {
     const request = new AbortController();
     setOptionsLoading(true); setOptionsError(false);
@@ -70,8 +69,17 @@ export function SearchPage() {
   const [watchIdByIndex, setWatchIdByIndex] = useState<Map<string, string>>(new Map());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const updateFilters = useCallback((patch: Partial<CourseFilterValues>) => {
+    if (patch.availability !== undefined) {
+      searchRequest.current?.abort();
+      setResults([]);
+      setLoading(true);
+    }
+    setFilters(previous => ({ ...previous, ...patch }));
+  }, []);
 
   const hasAnyFilter = query.trim() !== "" || activeFilterCount(filters) > 0;
+  const hasSearchConstraints = query.trim() !== "" || activeFilterCount(filters) > Number(availability !== "all");
 
   const refreshWatches = useCallback(async () => {
     const watches = await listWatches();
@@ -117,10 +125,11 @@ export function SearchPage() {
     setLoading(true);
     setError(null);
     try {
-      const data = !hasAnyFilter
-        ? await browseOpenSections(term, request.signal, sortByRating)
+      const data = !hasSearchConstraints
+        ? await browseSections(term, request.signal, sortByRating, availability)
         : await searchCourses({
             term,
+            availability,
             query,
             subjectCode: subjectCode || undefined,
             coreCodes: coreCodes.length ? coreCodes : undefined,
@@ -147,7 +156,7 @@ export function SearchPage() {
     } finally {
       if (!request.signal.aborted) setLoading(false);
     }
-  }, [hasAnyFilter, term, query, filters, mySchedule]);
+  }, [hasSearchConstraints, term, query, filters, mySchedule]);
 
   useEffect(() => {
     setVisibleCount(SECTION_BATCH_SIZE);
@@ -238,7 +247,7 @@ export function SearchPage() {
       <section className="search-results" aria-label="Course results" aria-busy={loading}>
         {results.length > 0 && (
           <div className="search-results-header">
-            <h2>{hasAnyFilter ? "Search results" : "Open sections"}</h2>
+            <h2>{hasSearchConstraints ? "Search results" : availability === "open" ? "Open sections" : availability === "closed" ? "Closed sections" : "All sections"}</h2>
             <span className="pill search-result-count">
               {results.length > visibleCount ? `${visibleCount} of ` : ""}
               {results.length} {results.length === 1 ? "section" : "sections"}
@@ -261,7 +270,7 @@ export function SearchPage() {
         )}
         {!loading && !error && !hasAnyFilter && results.length === 0 && (
           <EmptyState icon="search">
-            No open sections to show yet for {termLabel(term)}. Type a course name, subject, core code, or
+            No sections to show yet for {termLabel(term)}. Type a course name, subject, core code, or
             index number above — or tap a core code or choose a subject.
           </EmptyState>
         )}

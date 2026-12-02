@@ -3,21 +3,24 @@ import { CREDITS_OPTIONS, LOCATION_OPTIONS } from "../lib/courses";
 import { DAY_LABELS } from "../lib/time";
 import type { CatalogOptions } from "../lib/catalogOptions";
 import type { ScheduleSet } from "../lib/schedule";
+import type { AvailabilityFilter } from "../lib/availability";
 import { SearchIcon, SettingsIcon } from "./icons";
 
 export type CourseFilterValues = {
+  availability: AvailabilityFilter;
   subjectCode: string; coreCodes: string[]; minRating: number | null; minRatingCount: number;
   creditsFilter: number | null; includeUnrated: boolean; requireRmpMatch: boolean; sortByRating: boolean;
   locations: string[]; filterDays: string[]; earliestStartText: string; latestEndText: string;
   hideConflicts: boolean; travelBuffer: number;
 };
 export const DEFAULT_COURSE_FILTERS: CourseFilterValues = {
+  availability: "all",
   subjectCode: "", coreCodes: [], minRating: null, minRatingCount: 0, creditsFilter: null,
   includeUnrated: false, requireRmpMatch: false, sortByRating: true, locations: [], filterDays: [],
   earliestStartText: "", latestEndText: "", hideConflicts: false, travelBuffer: 30,
 };
 export function activeFilterCount(v: CourseFilterValues): number {
-  return Number(Boolean(v.subjectCode)) + v.coreCodes.length + Number(v.minRating != null) + Number(v.minRatingCount > 0) +
+  return Number(v.availability !== "all") + Number(Boolean(v.subjectCode)) + v.coreCodes.length + Number(v.minRating != null) + Number(v.minRatingCount > 0) +
     Number(v.creditsFilter != null) + Number(v.requireRmpMatch) + Number(v.locations.length > 0) +
     Number(v.filterDays.length > 0) + Number(Boolean(v.earliestStartText || v.latestEndText)) + Number(v.hideConflicts);
 }
@@ -63,6 +66,11 @@ export function CourseFilters({ query, onQueryChange, value: v, onChange, option
     </section>
 
     <section className="catalog-pickers" aria-label="Browse by subject and core">
+      <fieldset className="section-status-filter"><legend>Sections</legend>
+        <div className="section-status-options">{(["all", "open", "closed"] as const).map(status => <button key={status}
+          aria-pressed={v.availability === status} className={v.availability === status ? "selected" : ""}
+          onClick={() => onChange({ availability: status })}>{status === "all" ? "All" : status === "open" ? "Open" : "Closed"}</button>)}</div>
+      </fieldset>
       <label className="subject-picker"><span>Subject</span>
         <select className="input" aria-label="Subject" value={v.subjectCode} disabled={optionsLoading} onChange={e => onChange({ subjectCode: e.target.value })}>
           <option value="">{optionsLoading ? "Loading subjects…" : "All subjects"}</option>

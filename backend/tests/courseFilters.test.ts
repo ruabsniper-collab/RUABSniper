@@ -62,6 +62,14 @@ test("clicking core buttons and choosing a subject change independent filters wi
     assert.equal(activeFilterCount(value), 0, "Sorting alone isn't a search constraint");
     assert.ok(nodes.findIndex(node => node.props?.["aria-label"] === "Rate My Professors") < nodes.findIndex(node => node.props?.["aria-label"] === "Browse by subject and core"));
     assert.ok(button(nodes, "4+"), "Minimum score can be changed without opening more filters");
+    assert.equal(value.availability, "all");
+    const statusButtons = () => render().filter(node => node.type === "button" && ["All", "Open", "Closed"].includes(node.props.children));
+    for (const [label, status] of [["Open", "open"], ["Closed", "closed"], ["All", "all"]]) {
+      statusButtons().find(node => node.props.children === label).props.onClick();
+      assert.equal(value.availability, status);
+      assert.equal(activeFilterCount(value), status === "all" ? 0 : 1);
+      assert.equal(statusButtons().find(node => node.props.children === label).props["aria-pressed"], true);
+    }
     button(nodes, "NS: Natural Sciences").props.onClick();
     assert.deepEqual(value.coreCodes, ["NS"]); assert.equal(query, ""); assert.equal(activeFilterCount(value), 1);
     nodes = render(); assert.equal(button(nodes, "NS: Natural Sciences").props["aria-pressed"], true);
@@ -71,7 +79,8 @@ test("clicking core buttons and choosing a subject change independent filters wi
     expanded = true; nodes = render(); assert.equal(nodes.some(node => node.props?.id === "course-filter-panel"), expanded);
     const countSelect = nodes.find(node => node.type === "select" && node.props.children?.some?.((child: any) => child?.props?.children === "Any count"));
     assert.ok(countSelect); countSelect.props.onChange({ target: { value: "20" } }); assert.equal(value.minRatingCount, 20);
-    query = "biology"; nodes = render(); button(nodes, "Reset all").props.onClick();
+    query = "biology"; button(render(), "Closed").props.onClick(); nodes = render(); button(nodes, "Reset all").props.onClick();
+    assert.equal(value.availability, "all");
     assert.equal(activeFilterCount(value), 0); assert.equal(query, "biology", "Reset filters keeps the typed query");
     nodes = render(); button(nodes, "4+").props.onClick();
     assert.equal(value.minRating, 4); assert.equal(value.includeUnrated, false, "A minimum rating excludes unrated instructors");
