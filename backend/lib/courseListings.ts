@@ -1,6 +1,6 @@
 import type { SocCourse } from "./soc.js";
 
-type Listing = { title: string; credits: number | null; core_codes: string[] };
+type Listing = { title: string; credits: number | null; core_codes: string[]; course_string: string | null };
 
 export function parseCredits(value: SocCourse["credits"]): number | null {
   if (value == null || String(value).trim() === "") return null;
@@ -26,6 +26,7 @@ export function mergeCourseListings(rawCourses: SocCourse[]) {
         seen.add(index);
         if (course === group[0]) continue;
         sectionListings[index] = {
+          course_string: typeof course.courseString === "string" ? course.courseString : null,
           title: course.title,
           credits: parseCredits(course.credits),
           core_codes: (course.coreCodes ?? []).map((code) => code.coreCode).filter((code): code is string => Boolean(code)),
