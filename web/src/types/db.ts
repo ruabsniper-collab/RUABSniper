@@ -19,11 +19,12 @@ export type Course = {
   subject_code: string;
   subject_description: string | null;
   course_number: string;
+  course_string?: string | null;
   title: string;
   credits: number | null;
   core_codes: string[];
   updated_at: string;
-  section_listings?: Record<string, { title: string; credits: number | null; core_codes: string[] }> | null;
+  section_listings?: Record<string, { title: string; credits: number | null; core_codes: string[]; course_string?: string | null }> | null;
 };
 
 export type Section = {

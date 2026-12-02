@@ -76,7 +76,7 @@ test("real search keeps alternate-listing core codes separate and applies rating
     const url = new URL(String(input), "https://example.test");
     requests.push(url);
     let data: unknown;
-    if (url.pathname.endsWith("/courses")) data = [{ ...course, id: "course", term_year: 2027, term_code: 1, core_codes: [],
+    if (url.pathname.endsWith("/courses")) data = [{ ...course, course_string: "01:119:101", id: "course", term_year: 2027, term_code: 1, core_codes: [],
       section_listings: { "12345": { title: "HISTORY SEMINAR", credits: 3, core_codes: ["HST"] } },
       sections: [{ id: "lecture", index_number: "12344", instructors: ["Prof"], meeting_times: [] }, { id: "seminar", index_number: "12345", instructors: ["Prof"], meeting_times: [] }],
     }];
@@ -92,6 +92,7 @@ test("real search keeps alternate-listing core codes separate and applies rating
     const results = await searchCourses(filters, new AbortController().signal);
     assert.deepEqual(results.map((s: SectionWithCourse) => s.id), ["seminar"]);
     assert.equal(results[0].courses.title, "HISTORY SEMINAR");
+    assert.equal(results[0].courses.course_string, null, "An old alternate listing must not inherit another listing's grade identity");
     assert.ok(requests.some(url => url.searchParams.get("or")?.includes("raw->>section_listings")));
     assert.equal((await searchCourses({ ...filters, minRatingCount: 20 }, new AbortController().signal)).length, 0);
     requests.length = 0;

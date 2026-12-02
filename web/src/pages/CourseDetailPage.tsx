@@ -10,6 +10,8 @@ import { haptic } from "../lib/haptics";
 import { showToast } from "../lib/toast";
 import type { SectionWithCourse } from "../types/db";
 import type { Term } from "../lib/term";
+import { GradeHistory } from "../components/GradeHistory";
+import { gradeCourseCode } from "../lib/gradeHistory";
 
 function sectionLabel(section: SectionWithCourse): string {
   return `${section.courses.subject_code}:${section.courses.course_number} sec ${section.section_number}`;
@@ -75,6 +77,7 @@ export function CourseDetailPage() {
   }
 
   const multipleListings = new Set(sections.map((section) => section.courses.title)).size > 1;
+  const gradeCodes = [...new Set(sections.map(section => gradeCourseCode(section.courses)))];
 
   return (
     <div>
@@ -101,6 +104,7 @@ export function CourseDetailPage() {
           )}
         </div>
       )}
+      {gradeCodes.map(code => <GradeHistory key={code ?? "unknown-listing"} courseCode={code} />)}
       {sections.map((item) => (
         <SectionRow
           key={item.id}

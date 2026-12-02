@@ -7,10 +7,11 @@ import { listWatches } from "./watches";
 import { filterByAvailability, getAvailability, verifyAvailability, type AvailabilityFilter } from "./availability";
 import { courseSearchFilter, matchesCatalogFilters, matchesCourseSearch, matchesProfessorFilters, sortSectionsByRating, type SearchScope } from "./courseSearch";
 
-const COURSE_COLUMNS = "id,term_year,term_code,campus,subject_code,subject_description,course_number,title,credits,core_codes,updated_at,section_listings:raw->section_listings";
+const COURSE_COLUMNS = "id,term_year,term_code,campus,subject_code,subject_description,course_number,title,credits,core_codes,updated_at,course_string:raw->>courseString,section_listings:raw->section_listings";
 
 function sectionWithCourse(section: Section, course: Course): SectionWithCourse {
-  return { ...section, courses: { ...course, ...course.section_listings?.[section.index_number] } };
+  const listing = course.section_listings?.[section.index_number];
+  return { ...section, courses: { ...course, ...listing, course_string: listing ? listing.course_string ?? null : course.course_string } };
 }
 
 // Real values SOC uses for meeting_times[].campus on the NB campus (verified

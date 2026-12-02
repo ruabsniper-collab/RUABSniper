@@ -1,0 +1,53 @@
+import manifest from "../data/grade-history-manifest.json";
+import type { Course } from "../types/db";
+import type { Term } from "./term";
+
+export const GRADE_SOURCE = manifest;
+export type GradeTerm = Term & { counts: number[]; sections: number };
+export type GradeHistory = { courseCode: string; terms: GradeTerm[] };
+const cache = new Map<string, Record<string, GradeTerm[]>>();
+const POINTS: Record<string, number> = { A: 4, "B+": 3.5, B: 3, "C+": 2.5, C: 2, D: 1, F: 0, XF: 0 };
+const DISPLAY_GRADES = ["A", "B+", "B", "C+", "C", "D", "F"];
+
+export function gradeCourseCode(course: Pick<Course, "course_string" | "subject_code" | "course_number">): string | null {
+  const code = course.course_string;
+  const parts = code?.match(/^(\d{2}):(\d{3}):(\d{3})$/);
+  return parts && parts[2] === course.subject_code && parts[3] === course.course_number ? code! : null;
+}
+
+export async function getGradeHistory(courseCode: string, signal?: AbortSignal): Promise<GradeHistory | null> {
+  const parts = courseCode.match(/^(\d{2}):(\d{3}):(\d{3})$/);
+  if (!parts || !manifest.units.includes(parts[1]) || !manifest.subjects.includes(parts[2])) return null;
+  const subject = parts[2];
+  let data = cache.get(subject);
+  if (!data) {
+    const response = await fetch(`${manifest.dataPath}/${subject}.json`, { signal });
+    if (!response.ok) throw new Error("Couldn't load grade history");
+    data = await response.json() as Record<string, GradeTerm[]>;
+    if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Invalid grade history");
+    cache.set(subject, data);
+  }
+  const terms = data[courseCode];
+  if (terms === undefined) return null;
+  if (!Array.isArray(terms) || !terms.every(term => Number.isInteger(term.year) && [0, 1, 7, 9].includes(term.code) &&
+      Array.isArray(term.counts) && term.counts.length === manifest.grades.length && term.counts.every(count => Number.isSafeInteger(count) && count >= 0))) {
+    cache.delete(subject);
+    throw new Error("Invalid grade history");
+  }
+  return { courseCode, terms };
+}
+
+export function summarizeGrades(terms: GradeTerm[]) {
+  const counts: Record<string, number> = Object.fromEntries(manifest.grades.map(grade => [grade, 0]));
+  for (const term of terms) term.counts.forEach((count, i) => { counts[manifest.grades[i]] += count; });
+  const letterGrades = Object.keys(POINTS).reduce((sum, grade) => sum + counts[grade], 0);
+  const points = Object.entries(POINTS).reduce((sum, [grade, value]) => sum + counts[grade] * value, 0);
+  const reportedGrades = Object.values(counts).reduce((sum, count) => sum + count, 0);
+  return {
+    letterGrades, reportedGrades, otherGrades: reportedGrades - letterGrades, withdrawals: counts.W,
+    gpa: letterGrades ? points / letterGrades : null,
+    aRate: letterGrades ? counts.A / letterGrades : null,
+    distribution: DISPLAY_GRADES.map(grade => ({ grade, count: counts[grade] + (grade === "F" ? counts.XF : 0),
+      percent: letterGrades ? (counts[grade] + (grade === "F" ? counts.XF : 0)) / letterGrades : 0 })),
+  };
+}
