@@ -6,6 +6,15 @@ const cache = new Map<string, { expires: number; rating: ProfessorRmpMatch | nul
 let completeUntil = 0;
 const COLUMNS = "instructor_name,rmp_legacy_id,rmp_first_name,rmp_last_name,rmp_department,avg_rating,num_ratings,would_take_again_percent,difficulty,profile_url,confidence,match_method,updated_at";
 
+export function seedProfessorRatings(ratings: ProfessorRmpMatch[], expires: number) {
+  if (expires <= Date.now()) return;
+  for (const rating of ratings) {
+    const existing = cache.get(rating.instructor_name);
+    if (!existing || existing.expires < expires) cache.set(rating.instructor_name, { rating, expires });
+  }
+  completeUntil = Math.max(completeUntil, expires);
+}
+
 /** Public RMP metadata changes slowly; seats are never stored in this cache. */
 export async function loadProfessorRatings(names: string[], signal?: AbortSignal): Promise<Map<string, ProfessorRmpMatch>> {
   signal?.throwIfAborted();

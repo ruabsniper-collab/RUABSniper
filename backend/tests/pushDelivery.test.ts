@@ -25,6 +25,11 @@ let expired = new Set<string>();
 let sends: string[] = [];
 let onConfirmationWait: (() => void) | undefined;
 let beforeClose: (() => void) | undefined;
+let holdPush: { device: string; gate: Promise<void> } | undefined;
+let holdTerm: { code: number; gate: Promise<void> } | undefined;
+let holdClaim: (() => Promise<void>) | undefined;
+let onSend: ((device: string) => void) | undefined;
+let onLookup: ((kind: string) => void) | undefined;
 
 // Advance the confirmation window without waiting in wall-clock time.
 // Other timers (including library timers) retain their real behavior.
@@ -47,12 +52,16 @@ function matches(row: Watch | { device_id: string }, url: URL): boolean {
 globalThis.fetch = async (input, options = {}) => {
   const url = new URL(String(input));
   const json = (value: unknown) => new Response(JSON.stringify(value), { headers: { "content-type": "application/json" } });
-  if (url.hostname === "sis.rutgers.edu") return json([...open]);
+  if (url.hostname === "sis.rutgers.edu") {
+    if (holdTerm?.code === Number(url.searchParams.get("term"))) await holdTerm.gate;
+    return json([...open]);
+  }
   assert.equal(url.hostname, "example.test", "No real network requests allowed");
   const table = url.pathname.split("/").at(-1);
   const method = options.method ?? "GET";
   if (table === "watches" && method === "GET") return json(watches.filter(w => matches(w, url)));
   if (table === "watches" && method === "PATCH") {
+    if (holdClaim) await holdClaim();
     const update = JSON.parse(String(options.body));
     if (update.last_status === false) beforeClose?.();
     const matched = watches.filter(w => matches(w, url));
@@ -60,6 +69,7 @@ globalThis.fetch = async (input, options = {}) => {
     return url.searchParams.has("select") ? json(matched.map(w => ({ id: w.id }))) : new Response(null, { status: 204 });
   }
   if (table === "push_subscriptions") {
+    onLookup?.("subscription");
     const devices = [...subscriptions].filter(device_id => matches({ device_id }, url));
     if (method === "DELETE") {
       devices.forEach(d => subscriptions.delete(d));
@@ -67,7 +77,7 @@ globalThis.fetch = async (input, options = {}) => {
     }
     return json(devices.map(d => ({ endpoint: `https://push.example.test/${d}`, p256dh: "test", auth: "test" })));
   }
-  if (table === "sections") return json([{ section_number: "04", courses: { subject_code: "160", course_number: "307", title: "ORGANIC CHEMISTRY" } }]);
+  if (table === "sections") { onLookup?.("label"); return json([{ section_number: "04", courses: { subject_code: "160", course_number: "307", title: "ORGANIC CHEMISTRY" } }]); }
   throw new Error(`Unhandled test request: ${method} ${table}`);
 };
 
@@ -79,10 +89,12 @@ async function fakeSend(subscription: webpush.PushSubscription, payload?: string
   assert.equal(destination.pathname, "/register");
   assert.equal(destination.searchParams.get("index"), watches.find(w => w.device_id === device)?.index_number);
   assert.equal(destination.searchParams.get("year"), "2027");
-  assert.equal(destination.searchParams.get("code"), "1");
+  assert.equal(destination.searchParams.get("code"), String(watches.find(w => w.device_id === device)?.term_code));
   assert.equal(options?.urgency, "high");
   assert.equal(options?.timeout, 10_000);
   sends.push(device);
+  onSend?.(device);
+  if (holdPush?.device === device) await holdPush.gate;
   if (expired.has(device)) throw Object.assign(new Error("Expired"), { statusCode: 410 });
   if (failOnce.delete(device)) throw Object.assign(new Error("Unavailable"), { statusCode: 503 });
   return { statusCode: 201, headers: {}, body: "" };
@@ -108,6 +120,7 @@ function setup(prefix: string, count = 1) {
   open = new Set(watches.map(w => w.index_number));
   failOnce = new Set(); expired = new Set(); sends = [];
   onConfirmationWait = undefined; beforeClose = undefined;
+  holdPush = undefined; holdTerm = undefined; holdClaim = undefined; onSend = undefined; onLookup = undefined;
 }
 
 async function closeSustained(mode: "worker" | "fallback") {
@@ -116,6 +129,48 @@ async function closeSustained(mode: "worker" | "fallback") {
 }
 
 for (const mode of ["worker", "fallback"] as const) {
+  test(`${mode}: a slow push recipient cannot delay another opening`, async () => {
+    setup(`${mode}-parallel`, 2);
+    let release!: () => void, second!: () => void;
+    holdPush = { device: watches[0].device_id, gate: new Promise<void>(resolve => { release = resolve; }) };
+    const secondSent = new Promise<void>(resolve => { second = resolve; });
+    onSend = device => { if (device === watches[1].device_id) second(); };
+    const running = run(mode);
+    try {
+      await Promise.race([secondSent, new Promise((_, reject) => realSetTimeout(() => reject(new Error("Second alert waited behind the first")), 1000))]);
+      assert.equal(sends.length, 2);
+    } finally { release(); await running; }
+  });
+
+  test(`${mode}: a slow semester feed cannot delay an alert for another semester`, async () => {
+    setup(`${mode}-terms`, 2); watches[1].term_code = 9;
+    let release!: () => void, first!: () => void;
+    holdTerm = { code: 9, gate: new Promise<void>(resolve => { release = resolve; }) };
+    const firstSent = new Promise<void>(resolve => { first = resolve; });
+    onSend = device => { if (device === watches[0].device_id) first(); };
+    const running = run(mode);
+    try {
+      await Promise.race([firstSent, new Promise((_, reject) => realSetTimeout(() => reject(new Error("Fast semester waited for slow feed")), 1000))]);
+      assert.deepEqual(sends, [watches[0].device_id]);
+    } finally { release(); await running; }
+  });
+
+  test(`${mode}: label and subscription lookups overlap the claim, but sending waits for the claim`, async () => {
+    setup(`${mode}-lookups`);
+    let release!: () => void, ready!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const lookedUp = new Promise<void>(resolve => { ready = resolve; });
+    const seen = new Set<string>();
+    holdClaim = () => gate;
+    onLookup = kind => { seen.add(kind); if (seen.size === 2) ready(); };
+    const running = run(mode);
+    try {
+      await Promise.race([lookedUp, new Promise((_, reject) => realSetTimeout(() => reject(new Error("Lookups waited for claim")), 1000))]);
+      assert.equal(sends.length, 0, "Never notify without the atomic claim");
+    } finally { release(); await running; }
+    assert.equal(sends.length, 1);
+  });
+
   test(`${mode}: failed push stays open, retries once after backoff, and other devices still receive alerts`, async () => {
     setup(`${mode}-retry`, 2);
     const device = watches[0].device_id;

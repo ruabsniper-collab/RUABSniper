@@ -11,9 +11,10 @@
 
 import { supabaseAdmin } from "./supabaseAdmin.js";
 import { fetchOpenIndexes } from "./soc.js";
-import { canRetryPush, sendPushToDevice } from "./webPush.js";
+import { canRetryPush, preparePushSubscription, sendPushToDevice } from "./webPush.js";
 import { termKey, type Term } from "./term.js";
 import { CloseConfirmationState } from "../../web/server/closeConfirmation.js";
+import { forEachConcurrent } from "../../web/server/concurrent.js";
 
 const closeConfirmations = new CloseConfirmationState();
 
@@ -71,35 +72,21 @@ export async function pollOnce(): Promise<PollResult> {
   for (const w of watches)
     termsToCheck.set(termKey({ year: w.term_year, code: w.term_code }), { year: w.term_year, code: w.term_code });
 
-  const openByTerm = new Map<string, Set<string>>();
   const termsChecked: PollResult["termsChecked"] = [];
   const termErrors: PollResult["termErrors"] = [];
-  await Promise.all([...termsToCheck.values()].map(async (term) => {
-    try {
-      const openSet = await fetchOpenIndexes(term);
-      openByTerm.set(termKey(term), openSet);
-      termsChecked.push({ term, openCount: openSet.size });
-    } catch (err) {
-      termErrors.push({ term, message: err instanceof Error ? err.message : String(err) });
-    }
-  }));
 
   let opened = 0;
   let closedAgain = 0;
   const openedLabels: string[] = [];
 
-  for (const w of watches) {
-    const key = termKey({ year: w.term_year, code: w.term_code });
-    const openSet = openByTerm.get(key);
-    if (!openSet) continue; // that term's fetch failed this run; leave the watch untouched
-
+  async function processWatch(w: WatchRow, openSet: Set<string>) {
     const isOpenNow = openSet.has(w.index_number);
     const confirmedClosed = closeConfirmations.observe(w.id, isOpenNow, w.last_status, w.notified_at);
 
     if (isOpenNow && (!w.last_status || w.notified_at === null)) {
       // Open + null notified_at means a previous delivery failed. Back off
       // that device without slowing feed checks or other devices' alerts.
-      if (w.last_status && !canRetryPush(w.device_id)) continue;
+      if (w.last_status && !canRetryPush(w.device_id)) return;
       // closed -> open: notify just this watch's device, right away.
       //
       // This UPDATE ... WHERE last_status = false is the atomic claim on
@@ -124,11 +111,12 @@ export async function pollOnce(): Promise<PollResult> {
         .eq("device_id", w.device_id)
         .eq("last_status", w.last_status);
       claim = w.notified_at === null ? claim.is("notified_at", null) : claim.eq("notified_at", w.notified_at);
-      const { data: claimed, error: claimErr } = await claim.select("id");
+      const [{ data: claimed, error: claimErr }, label, subscription] = await Promise.all([
+        claim.select("id"), sectionLabel(w.term_year, w.term_code, w.index_number).catch(() => `index ${w.index_number}`), preparePushSubscription(w.device_id),
+      ]);
       if (claimErr) throw claimErr;
       if (claimed && claimed.length > 0) {
         if (!w.last_status) opened++;
-        const label = await sectionLabel(w.term_year, w.term_code, w.index_number);
         if (!w.last_status) openedLabels.push(`${label} (device ${w.device_id})`);
         const delivery = await sendPushToDevice(w.device_id, {
           title: "A seat opened up!",
@@ -139,7 +127,7 @@ export async function pollOnce(): Promise<PollResult> {
           // why that guess is a real risk once more than one term is
           // active at once (now normal, since Search added a term picker).
           url: `/register?index=${w.index_number}&label=${encodeURIComponent(label)}&year=${w.term_year}&code=${w.term_code}`,
-        });
+        }, subscription);
         if (delivery === "retry") {
           // Release only this attempt's claim. Retain the truthful OPEN
           // status, and let the next eligible cycle retry while still open.
@@ -160,6 +148,18 @@ export async function pollOnce(): Promise<PollResult> {
       closedAgain += closed?.length ?? 0;
     }
   }
+
+  await forEachConcurrent([...termsToCheck.values()], async term => {
+    let openSet: Set<string>;
+    try {
+      openSet = await fetchOpenIndexes(term);
+      termsChecked.push({ term, openCount: openSet.size });
+    } catch (err) {
+      termErrors.push({ term, message: err instanceof Error ? err.message : String(err) });
+      return;
+    }
+    await forEachConcurrent(watches.filter(w => w.term_year === term.year && w.term_code === term.code), w => processWatch(w, openSet));
+  }, 4);
 
   return { checked: watches.length, opened, closedAgain, openedLabels, termsChecked, termErrors };
 }

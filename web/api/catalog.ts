@@ -1,0 +1,57 @@
+import { createClient } from "@supabase/supabase-js";
+import { CATALOG_COLUMNS, RATING_COLUMNS, packCatalog } from "../server/catalogSnapshot.ts";
+import type { Course, Section, ProfessorRmpMatch } from "../src/types/db.ts";
+
+type Request = { method?: string; query: Record<string, string | string[] | undefined> };
+type Response = { setHeader(name: string, value: string): void; status(code: number): { json(value: unknown): void } };
+
+export function createCatalogHandler(env: Record<string, string | undefined>) {
+  return async function handler(req: Request, res: Response) {
+    const year = Number(req.query.year), code = Number(req.query.term);
+    res.setHeader("Cache-Control", "no-store");
+    if (req.method && req.method !== "GET") { res.status(405).json({ error: "Method not allowed" }); return; }
+    if (!Number.isInteger(year) || year < 2000 || year > 2100 || ![0, 1, 7, 9].includes(code)) { res.status(400).json({ error: "Invalid semester" }); return; }
+    const url = env.SUPABASE_URL ?? env.VITE_SUPABASE_URL;
+    const key = env.VITE_SUPABASE_ANON_KEY ?? env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!url || !key) { res.status(503).json({ error: "Catalog unavailable" }); return; }
+    try {
+      const client = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+      const signal = AbortSignal.timeout(20_000);
+      async function pages(table: "courses" | "professor_rmp_matches", columns: string) {
+        const page = (offset: number) => {
+          let query = client.from(table).select(columns, { count: "exact" }).order(table === "courses" ? "id" : "instructor_name").range(offset, offset + 999).abortSignal(signal);
+          if (table === "courses") query = query.eq("term_year", year).eq("term_code", code).eq("campus", "NB");
+          return query;
+        };
+        const first = await page(0);
+        if (first.error) throw first.error;
+        const rows = [...(first.data ?? [])];
+        if (first.count != null) {
+          const offsets = Array.from({ length: Math.max(0, Math.ceil(first.count / 1000) - 1) }, (_, i) => (i + 1) * 1000);
+          for (let i = 0; i < offsets.length; i += 4) {
+            const next = await Promise.all(offsets.slice(i, i + 4).map(async offset => {
+              const result = await page(offset); if (result.error) throw result.error; return result.data ?? [];
+            }));
+            rows.push(...next.flat());
+          }
+        } else {
+          for (let offset = 1000; rows.length === offset; offset += 1000) {
+            const result = await page(offset); if (result.error) throw result.error; rows.push(...(result.data ?? []));
+          }
+        }
+        return rows;
+      }
+      const [courses, ratings] = await Promise.all([pages("courses", CATALOG_COLUMNS), pages("professor_rmp_matches", RATING_COLUMNS)]);
+      const body = packCatalog(year, code, courses as unknown as (Course & { sections: Section[] })[], ratings as unknown as ProfessorRmpMatch[]);
+      // Only public catalog/RMP metadata is cached. This endpoint contains
+      // no watches, subscriptions, credentials, or open/closed seat flags.
+      res.setHeader("Cache-Control", "public, max-age=0, s-maxage=300, stale-while-revalidate=60");
+      res.status(200).json(body);
+    } catch (error) {
+      console.error("[catalog] snapshot failed:", error instanceof Error ? error.message : (error as { message?: string })?.message ?? "Unknown error");
+      res.status(502).json({ error: "Couldn't load the catalog. Try again." });
+    }
+  };
+}
+
+export default createCatalogHandler(process.env);

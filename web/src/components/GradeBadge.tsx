@@ -20,7 +20,11 @@ export function GradeBadge({ section }: { section: SectionWithCourse }) {
   }, [code]);
   if (failed) return <span className="gpa-badge gpa-missing">GPA unavailable</span>;
   if (summary === undefined) return <span className="gpa-badge gpa-missing">GPA …</span>;
-  if (summary?.[0] == null || summary[1] === 0) return <span className="gpa-badge gpa-missing" title="No released letter-grade history for this exact course listing">GPA —</span>;
+  if (summary?.[0] == null || summary[1] === 0) return <Link className="gpa-badge gpa-missing"
+    to={`/course/${section.course_id}?year=${section.term_year}&code=${section.term_code}#grade-history`} onClick={e => e.stopPropagation()}
+    title={summary ? "This course's released records contain no GPA-bearing letter grades" : code && !code.startsWith("01:") ? "This course's school is outside the SAS grade release used here. Tap for other grade records." : "No released grade records for this exact course. Tap for coverage details."}>
+    {summary ? "No letter grades" : "GPA not in release"}
+  </Link>;
   const count = summary[1].toLocaleString("en-US");
   const compact = gradeCountFormat.format(summary[1]);
   const tone = summary[0] >= 3 ? "high" : summary[0] >= 2 ? "mid" : "low";

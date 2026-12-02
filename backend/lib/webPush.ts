@@ -32,18 +32,22 @@ function ensureConfigured(): boolean {
 }
 
 export type PushPayload = { title: string; body: string; url?: string };
+export type PushSubscriptionLookup = { data: { endpoint: string; p256dh: string; auth: string } | null; error: unknown };
+
+export async function preparePushSubscription(deviceId: string): Promise<PushSubscriptionLookup> {
+  try {
+    const { data, error } = await supabaseAdmin.from("push_subscriptions").select("endpoint, p256dh, auth").eq("device_id", deviceId).maybeSingle();
+    return { data: data as PushSubscriptionLookup["data"], error };
+  } catch (error) { return { data: null, error }; }
+}
 
 /** Sends one push message to whatever subscription (if any) this device_id has registered. */
-export async function sendPushToDevice(deviceId: string, payload: PushPayload): Promise<PushDeliveryResult> {
+export async function sendPushToDevice(deviceId: string, payload: PushPayload, prepared?: PushSubscriptionLookup): Promise<PushDeliveryResult> {
   if (!retries.canAttempt(deviceId)) return "retry";
   try {
     if (!ensureConfigured()) return retries.failed(deviceId);
 
-    const { data, error } = await supabaseAdmin
-      .from("push_subscriptions")
-      .select("endpoint, p256dh, auth")
-      .eq("device_id", deviceId)
-      .maybeSingle();
+    const { data, error } = prepared ?? await preparePushSubscription(deviceId);
 
     if (error) {
       console.error(`[webPush] failed to look up subscription for ${deviceId}:`, error);
