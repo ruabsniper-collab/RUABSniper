@@ -8,6 +8,7 @@ import { applyAvailability, filterByAvailability, getAvailability, verifyAvailab
 import { courseSearchFilter, matchesCatalogFilters, matchesCourseSearch, matchesProfessorFilters, sortSectionsByRating, type SearchScope } from "./courseSearch";
 import { filterAndSortByGpa, loadGradeSummaries } from "./gradeSummaries";
 import { loadProfessorRatings } from "./professorRatings";
+import { cachedCatalogSnapshot } from "./catalogSnapshot";
 
 const COURSE_COLUMNS = "id,term_year,term_code,campus,subject_code,subject_description,course_number,title,credits,core_codes,updated_at,course_string:raw->>courseString,section_listings:raw->section_listings";
 type CourseWithSections = Course & { sections: Section[] };
@@ -164,7 +165,11 @@ export async function searchCourses(filters: SearchFilters, signal: AbortSignal)
   let sections: SectionWithCourse[];
 
   const scope = filters.searchScope ?? "all";
-  if (scope === "all" && q && /^\d{4,6}$/.test(q)) {
+  const snapshot = cachedCatalogSnapshot(term);
+  if (snapshot) {
+    sections = snapshot.flatMap(course => course.sections.map(section => sectionWithCourse(section, course)));
+    if (scope === "all" && q && /^\d{4,6}$/.test(q)) sections = sections.filter(section => section.index_number === q);
+  } else if (scope === "all" && q && /^\d{4,6}$/.test(q)) {
     // Looks like an index number (real ones run 4-6 digits -- e.g. 17843,
     // 21069) rather than a 1-3 digit subject/course number below. Index
     // numbers live on *sections*, not courses, so the courses-table query
@@ -280,6 +285,15 @@ export async function searchCourses(filters: SearchFilters, signal: AbortSignal)
  */
 export async function browseSections(term: Term, signal: AbortSignal, sortByRating = false, availability: AvailabilityFilter = "all"): Promise<SectionWithCourse[]> {
   const availabilityRequest = getAvailability(term, signal).catch(() => null);
+  const snapshot = cachedCatalogSnapshot(term);
+  if (snapshot) {
+    const live = await availabilityRequest;
+    signal.throwIfAborted();
+    let sections = snapshot.flatMap(course => course.sections.map(section => sectionWithCourse(section, course))).sort((a, b) => a.id.localeCompare(b.id));
+    sections = filterByAvailability(applyAvailability(sections, live), availability).slice(0, 24);
+    sections = await attachRatings(sections, signal);
+    return sortByRating ? sortSectionsByRating(sections) : sections;
+  }
   const live = availability === "all" ? null : await availabilityRequest;
   if (availability !== "all" && !live) { signal.throwIfAborted(); throw new Error("Could not verify seats with Rutgers"); }
   const candidates = [...(live?.openIndexes ?? [])].slice(0, 200);

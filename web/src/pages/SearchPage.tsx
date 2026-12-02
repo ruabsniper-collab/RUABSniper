@@ -23,6 +23,7 @@ import { usePullToRefresh } from "../lib/usePullToRefresh";
 import type { SectionWithCourse } from "../types/db";
 import { CourseFilters, DEFAULT_COURSE_FILTERS, activeFilterCount, type CourseFilterValues } from "../components/CourseFilters";
 import { getCatalogOptions, type CatalogOptions } from "../lib/catalogOptions";
+import { warmCatalogSnapshot } from "../lib/catalogSnapshot";
 
 function sectionLabel(section: SectionWithCourse): string {
   return `${section.courses.subject_code}:${section.courses.course_number} sec ${section.section_number}`;
@@ -44,6 +45,18 @@ export function SearchPage() {
   const [term, setTerm] = useState<Term>(() => loadTermPreference() ?? guessCurrentTerm());
   const [query, setQuery] = useState("");
   const [filters, setFilters] = useState<CourseFilterValues>(DEFAULT_COURSE_FILTERS);
+  const [catalogVersion, setCatalogVersion] = useState(0);
+  useEffect(() => {
+    let active = true;
+    const warm = (force = false) => {
+      void warmCatalogSnapshot(term, force).then(() => { if (active) setCatalogVersion(value => value + 1); }).catch(() => {});
+    };
+    const timer = setTimeout(() => warm(), 500);
+    const interval = setInterval(() => { if (document.visibilityState === "visible") warm(true); }, 4 * 60_000);
+    const onVisible = () => { if (document.visibilityState === "visible") warm(); };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => { active = false; clearTimeout(timer); clearInterval(interval); document.removeEventListener("visibilitychange", onVisible); };
+  }, [term]);
   const { availability, subjectCode, coreCodes, minRating, minRatingCount, creditsFilter, includeUnrated, requireRmpMatch,
     sortByRating, minGpa, sortByGpa, locations, filterDays, earliestStartText, latestEndText, hideConflicts, travelBuffer } = filters;
   const [catalogOptions, setCatalogOptions] = useState<CatalogOptions>({ subjects: [], cores: [] });
@@ -167,7 +180,7 @@ export function SearchPage() {
       clearTimeout(handle);
       searchRequest.current?.abort();
     };
-  }, [query, runSearch]);
+  }, [query, runSearch, catalogVersion]);
   useSeatRefresh(runSearch, pathname === "/");
 
   const { pull, refreshing, threshold } = usePullToRefresh(

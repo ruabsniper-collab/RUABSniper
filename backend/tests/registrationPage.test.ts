@@ -42,7 +42,7 @@ test("exact-section controls render before course/seat data or unrelated tabs lo
             return renderToString(React.createElement(MemoryRouter, { initialEntries: [url] }, React.createElement(App)));
           }
           export function renderSection(section) {
-            return renderToString(React.createElement(SectionRow, { section }));
+            return renderToString(React.createElement(MemoryRouter, null, React.createElement(SectionRow, { section })));
           }
         `;
       },

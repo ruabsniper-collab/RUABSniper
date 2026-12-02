@@ -21,10 +21,14 @@ export function GradeHistory({ courseCode }: { courseCode: string | null }) {
   }, [courseCode, attempt]);
   const selectedTerms = history?.terms.filter(term => selection === "all" || termKey(term) === selection) ?? [];
   const summary = summarizeGrades(selectedTerms);
+  const outsideRelease = Boolean(courseCode && !GRADE_SOURCE.units.includes(courseCode.slice(0, 2)));
+  const otherGradesUrl = courseCode ? `https://myclassgrades.com/school/rutgers/subject/${encodeURIComponent(courseCode.slice(0, 6))}` : "https://myclassgrades.com/school/rutgers";
   return <section className="grade-history" aria-label={`Grade history${courseCode ? ` for ${courseCode}` : ""}`} aria-busy={loading}>
     <div className="grade-history-heading"><div><h2>Grade history</h2><p>{courseCode ? `${courseCode} · ` : ""}All instructors</p></div><span className="grade-history-badge">Official records</span></div>
     {loading ? <p className="hint" role="status">Loading past grades…</p> : failed ? <p className="hint" role="status">Couldn't load past grades. <button className="filter-reset" onClick={() => setAttempt(value => value + 1)}>Try again</button></p> : !history ?
-      <p className="hint">Grade history isn't available for this listing. This release covers School of Arts and Sciences courses from {termLabel(GRADE_SOURCE.firstTerm)} through {termLabel(GRADE_SOURCE.lastTerm)}.</p> : <>
+      <div><p className="hint">{outsideRelease ? `School ${courseCode!.slice(0, 2)} isn't included in the grade release used here.` : "The released records don't include grades for this exact course listing."} Our imported records cover School of Arts and Sciences courses from {termLabel(GRADE_SOURCE.firstTerm)} through {termLabel(GRADE_SOURCE.lastTerm)}. Missing records do not mean a zero GPA.</p>
+        <a className="grade-source" href={otherGradesUrl} target="_blank" rel="noopener noreferrer">Check this subject on My Class Grades ↗</a>
+      </div> : <>
       <label className="grade-term-picker"><span>Semester</span><select className="input" aria-label={`Grade history semester for ${courseCode}`} value={selection} onChange={e => setSelection(e.target.value)}>
         <option value="all">All available semesters</option>{history.terms.map(term => <option key={termKey(term)} value={termKey(term)}>{termLabel(term)}</option>)}
       </select></label>

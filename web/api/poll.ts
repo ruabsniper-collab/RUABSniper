@@ -25,6 +25,7 @@
 import { createClient } from "@supabase/supabase-js";
 import webpush from "web-push";
 import { PushRetryState, type PushDeliveryResult } from "../server/pushRetry.js";
+import { forEachConcurrent } from "../server/concurrent.js";
 
 const pushRetries = new PushRetryState();
 
@@ -97,18 +98,20 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const pushConfigured = Boolean(vapidPublicKey && vapidPrivateKey && vapidSubject);
   if (pushConfigured) webpush.setVapidDetails(vapidSubject!, vapidPublicKey!, vapidPrivateKey!);
 
-  async function sendPushToDevice(deviceId: string, payload: { title: string; body: string; url: string }): Promise<PushDeliveryResult> {
+  async function prepareSubscription(deviceId: string) {
+    try {
+      return await supabaseAdmin.from("push_subscriptions").select("endpoint, p256dh, auth").eq("device_id", deviceId).maybeSingle();
+    } catch (error) { return { data: null, error }; }
+  }
+
+  async function sendPushToDevice(deviceId: string, payload: { title: string; body: string; url: string }, prepared?: Awaited<ReturnType<typeof prepareSubscription>>): Promise<PushDeliveryResult> {
     if (!pushRetries.canAttempt(deviceId)) return "retry";
     try {
       if (!pushConfigured) {
         console.warn("[poll] VAPID_* not set — skipping push send");
         return pushRetries.failed(deviceId);
       }
-      const { data, error } = await supabaseAdmin
-        .from("push_subscriptions")
-        .select("endpoint, p256dh, auth")
-        .eq("device_id", deviceId)
-        .maybeSingle();
+      const { data, error } = prepared ?? await prepareSubscription(deviceId);
       if (error) {
         console.error(`[poll] failed to look up subscription for ${deviceId}:`, error);
         return pushRetries.failed(deviceId);
@@ -171,28 +174,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const termsToCheck = new Map<string, Term>();
   for (const w of watches) termsToCheck.set(termKey({ year: w.term_year, code: w.term_code }), { year: w.term_year, code: w.term_code });
 
-  const openByTerm = new Map<string, Set<string>>();
   const termErrors: string[] = [];
-  for (const term of termsToCheck.values()) {
-    try {
-      openByTerm.set(termKey(term), await fetchOpenIndexes(term));
-    } catch (err) {
-      termErrors.push(`${termLabel(term)}: ${err instanceof Error ? err.message : String(err)}`);
-    }
-  }
 
   let opened = 0;
   let closedAgain = 0;
   const closingCandidates: WatchRow[] = [];
 
-  for (const w of watches) {
-    const openSet = openByTerm.get(termKey({ year: w.term_year, code: w.term_code }));
-    if (!openSet) continue; // that term's fetch failed this run; leave the watch untouched
-
+  async function processWatch(w: WatchRow, openSet: Set<string>) {
     const isOpenNow = openSet.has(w.index_number);
 
     if (isOpenNow && (!w.last_status || w.notified_at === null)) {
-      if (w.last_status && !pushRetries.canAttempt(w.device_id)) continue;
+      if (w.last_status && !pushRetries.canAttempt(w.device_id)) return;
       // Atomic claim via UPDATE ... WHERE last_status = false -- this
       // duplicates backend/lib/pollOnce.ts's own version of the same guard
       // (see its comment for the full story: this endpoint and
@@ -207,14 +199,15 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         .eq("device_id", w.device_id)
         .eq("last_status", w.last_status);
       claim = w.notified_at === null ? claim.is("notified_at", null) : claim.eq("notified_at", w.notified_at);
-      const { data: claimed, error: claimErr } = await claim.select("id");
+      const [{ data: claimed, error: claimErr }, label, subscription] = await Promise.all([
+        claim.select("id"), sectionLabel(w.term_year, w.term_code, w.index_number).catch(() => `index ${w.index_number}`), prepareSubscription(w.device_id),
+      ]);
       if (claimErr) {
         console.error(`[poll] failed to claim watch ${w.id}:`, claimErr);
-        continue;
+        return;
       }
       if (claimed && claimed.length > 0) {
         if (!w.last_status) opened++;
-        const label = await sectionLabel(w.term_year, w.term_code, w.index_number);
         const delivery = await sendPushToDevice(w.device_id, {
           title: "A seat opened up!",
           body: label,
@@ -223,7 +216,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           // backend/lib/pollOnce.ts's copy of this same fix, see its
           // comment. Keep both in sync if this logic ever changes.
           url: `/register?index=${w.index_number}&label=${encodeURIComponent(label)}&year=${w.term_year}&code=${w.term_code}`,
-        });
+        }, subscription);
         if (delivery === "retry") {
           const { error } = await supabaseAdmin.from("watches")
             .update({ notified_at: null })
@@ -235,6 +228,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       closingCandidates.push(w);
     }
   }
+
+  await forEachConcurrent([...termsToCheck.values()], async term => {
+    let openSet: Set<string>;
+    try { openSet = await fetchOpenIndexes(term); }
+    catch (err) { termErrors.push(`${termLabel(term)}: ${err instanceof Error ? err.message : String(err)}`); return; }
+    await forEachConcurrent(watches.filter(w => w.term_year === term.year && w.term_code === term.code), w => processWatch(w, openSet));
+  }, 4);
 
   // Serverless instances may be new on every invocation. Confirm closures
   // within this request rather than relying on memory surviving cold starts.
