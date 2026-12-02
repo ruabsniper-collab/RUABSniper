@@ -61,6 +61,84 @@ test("availability filtering keeps unknown statuses out of open and closed resul
   assert.throws(() => filterByAvailability(unknown, "open"), /Could not verify seats/);
 });
 
+test("catalog loading overlaps seat checks and cached searches still fetch fresh seats", async () => {
+  const webRequire = createRequire(new URL("../../web/package.json", import.meta.url));
+  const { createServer } = await import(pathToFileURL(webRequire.resolve("vite")).href);
+  const server = await createServer({ root: fileURLToPath(new URL("../../web/", import.meta.url)), logLevel: "error", server: { middlewareMode: true, hmr: false },
+    define: { "import.meta.env.VITE_SUPABASE_URL": JSON.stringify("https://example.test"), "import.meta.env.VITE_SUPABASE_ANON_KEY": JSON.stringify("test-key") } });
+  const originalFetch = globalThis.fetch;
+  let releaseSeats!: (value: Response) => void;
+  let startedSeats = 0, catalogReads = 0;
+  let catalogStarted!: () => void;
+  const started = new Promise<void>(resolve => { catalogStarted = resolve; });
+  let holdSeats = true;
+  globalThis.fetch = async input => {
+    const url = new URL(String(input), "https://example.test");
+    if (url.pathname === "/api/availability") {
+      startedSeats++;
+      if (holdSeats) return new Promise<Response>(resolve => { releaseSeats = resolve; });
+      return new Response(JSON.stringify({ openIndexes: [], checkedAt: new Date().toISOString() }));
+    }
+    assert.ok(url.pathname.endsWith("/courses"));
+    assert.equal(startedSeats, 1, "Seat request starts before the catalog finishes");
+    catalogReads++; catalogStarted();
+    return new Response(JSON.stringify([{ ...course, id: "course", sections: [{ id: "s", index_number: "12345", term_year: 2027, term_code: 1, instructors: [], meeting_times: [], open: false }] }]));
+  };
+  try {
+    const { searchCourses } = await server.ssrLoadModule("/src/lib/courses.ts");
+    const filters = { term: { year: 2027, code: 1 }, query: "biology", availability: "open" };
+    const first = searchCourses(filters, new AbortController().signal);
+    await started;
+    releaseSeats(new Response(JSON.stringify({ openIndexes: ["12345"], checkedAt: new Date().toISOString() })));
+    assert.equal((await first)[0].open, true);
+    holdSeats = false;
+    assert.equal((await searchCourses(filters, new AbortController().signal)).length, 0, "Closed seats must not remain open from a cached result");
+    assert.equal(catalogReads, 1);
+    assert.equal(startedSeats, 2);
+  } finally { globalThis.fetch = originalFetch; await server.close(); }
+});
+
+test("RMP metadata caches only complete successful requests, expires, and retries failed or aborted pages", async () => {
+  const webRequire = createRequire(new URL("../../web/package.json", import.meta.url));
+  const { createServer } = await import(pathToFileURL(webRequire.resolve("vite")).href);
+  const server = await createServer({ root: fileURLToPath(new URL("../../web/", import.meta.url)), logLevel: "error", server: { middlewareMode: true, hmr: false },
+    define: { "import.meta.env.VITE_SUPABASE_URL": JSON.stringify("https://example.test"), "import.meta.env.VITE_SUPABASE_ANON_KEY": JSON.stringify("test-key") } });
+  const originalFetch = globalThis.fetch, originalNow = Date.now;
+  let now = originalNow(), requests = 0, failLater = true, omitCount = false;
+  Date.now = () => now;
+  const names = Array.from({ length: 1001 }, (_, i) => `prof${String(i).padStart(4, "0")}`);
+  let abort: AbortController | null = null;
+  globalThis.fetch = async input => {
+    const url = new URL(String(input)); requests++;
+    const offset = Number(url.searchParams.get("offset") ?? 0);
+    if (offset > 0 && failLater) return new Response(JSON.stringify({ message: "offline" }), { status: 400 });
+    if (abort) abort.abort();
+    return new Response(JSON.stringify(names.slice(offset, offset + 1000).map(instructor_name => ({ ...rating(20), instructor_name }))),
+      { headers: omitCount ? {} : { "content-range": `${offset}-${Math.min(1000, offset + 999)}/1001` } });
+  };
+  try {
+    const { loadProfessorRatings } = await server.ssrLoadModule("/src/lib/professorRatings.ts");
+    await assert.rejects(loadProfessorRatings(names), { message: "offline" });
+    failLater = false;
+    const loaded = await loadProfessorRatings(names);
+    assert.equal(loaded.size, 1001);
+    assert.equal(requests, 4, "A failed later page must not cache a partial directory");
+    await loadProfessorRatings([names[0], "missing"]);
+    assert.equal(requests, 4, "A complete directory also remembers absent profiles");
+    now += 10 * 60_000 + 1;
+    omitCount = true;
+    assert.equal((await loadProfessorRatings(names)).size, 1001, "Missing count headers use safe sequential paging");
+    assert.equal(requests, 6);
+    now += 10 * 60_000 + 1;
+    abort = new AbortController();
+    await assert.rejects(loadProfessorRatings(names, abort.signal));
+    abort = null;
+    const beforeRetry = requests;
+    assert.equal((await loadProfessorRatings(names)).size, 1001);
+    assert.equal(requests, beforeRetry + 2, "Aborted reads must not populate the metadata cache");
+  } finally { globalThis.fetch = originalFetch; Date.now = originalNow; await server.close(); }
+});
+
 test("real search keeps alternate-listing core codes separate and applies rating count before results", async () => {
   const webRequire = createRequire(new URL("../../web/package.json", import.meta.url));
   const { createServer } = await import(pathToFileURL(webRequire.resolve("vite")).href);
@@ -180,31 +258,36 @@ test("GPA ranking includes later catalog pages, bounds instructor queries, and c
     const url = new URL(String(input), "https://example.test"); requests.push(url);
     let data: unknown;
     if (url.pathname.endsWith("/summaries.json")) data = { "01:119:101": [2.5, 100], "01:119:102": [3.8, 200] };
-    else if (url.pathname.endsWith("/courses")) data = url.searchParams.get("offset") === "1000" ? [high, missing] : firstPage;
+    else if (url.pathname.endsWith("/courses")) data = url.searchParams.get("offset") === "1000" ? [high, missing] : firstPage.slice(0, Number(url.searchParams.get("limit") ?? 1000));
     else if (url.pathname.endsWith("/sections")) data = [{ ...high.sections[0], courses: high }];
     else if (url.pathname.endsWith("/professor_rmp_matches")) {
-      const names = url.searchParams.get("instructor_name")!.slice(4, -1).split(",");
-      assert.ok(names.length <= 100); assert.ok(String(url).length < 8000);
+      const requested = url.searchParams.get("instructor_name");
+      const names = requested ? requested.slice(4, -1).split(",") :
+        [...firstPage, high, missing].slice(Number(url.searchParams.get("offset")), Number(url.searchParams.get("offset")) + 1000).map(c => `prof${c.sections[0].index_number}`);
+      if (requested) assert.ok(names.length <= 100);
+      assert.ok(String(url).length < 8000);
       data = names.map(instructor_name => ({ ...rating(20, 4.5), instructor_name }));
     } else if (url.pathname === "/api/availability") data = { openIndexes: ["20000"], checkedAt: new Date().toISOString() };
     else throw new Error(`Unexpected request ${url}`);
-    return new Response(JSON.stringify(data), { headers: { "content-type": "application/json", ...(url.pathname.endsWith("/courses") && withCount ? { "content-range": `${url.searchParams.get("offset") ?? "0"}-1001/1002` } : {}) } });
+    return new Response(JSON.stringify(data), { headers: { "content-type": "application/json", ...((url.pathname.endsWith("/courses") || url.pathname.endsWith("/professor_rmp_matches")) && withCount ? { "content-range": `${url.searchParams.get("offset") ?? "0"}-1001/1002` } : {}) } });
   };
   try {
     const { searchCourses } = await server.ssrLoadModule("/src/lib/courses.ts");
     const run = (filters: Record<string, unknown>) => searchCourses({ term, ...filters }, new AbortController().signal);
+    assert.equal((await run({})).length, 200, "Ordinary searches retain their bounded initial request");
     const sorted = await run({ sortByGpa: true });
     assert.equal(sorted[0].id, "20000", "The highest GPA can come after the first 1,000 courses");
     assert.equal(sorted.at(-1).id, "20001", "Missing released grades appear last");
     assert.equal(sorted.length, 1002);
-    assert.equal(requests.filter(url => url.pathname.endsWith("/courses")).length, 2);
-    assert.equal(requests.filter(url => url.pathname.endsWith("/professor_rmp_matches")).length, 11);
+    assert.equal(requests.filter(url => url.pathname.endsWith("/courses")).length, 3, "A truncated ordinary cache cannot satisfy exhaustive GPA ranking");
+    assert.equal(requests.filter(url => url.pathname.endsWith("/professor_rmp_matches")).length, 4, "Broad searches load RMP pages instead of eleven name batches, after two ordinary batches");
     const matches = await run({ minGpa: 3, minRating: 4, minRatingCount: 10, availability: "open" });
     assert.deepEqual(matches.map((s: SectionWithCourse) => s.id), ["20000"]);
-    assert.equal(requests.filter(url => url.pathname.endsWith("/courses")).length, 2, "GPA thresholds share the cached catalog scope");
+    assert.equal(requests.filter(url => url.pathname.endsWith("/courses")).length, 3, "GPA thresholds share the cached catalog scope");
     assert.equal((await run({ minGpa: 3, availability: "closed" })).length, 0);
     assert.equal((await run({ query: "20000", minGpa: 3 }))[0].id, "20000");
     assert.equal((await run({ query: "20000", minGpa: 4 })).length, 0);
+    assert.equal(requests.filter(url => url.pathname.endsWith("/professor_rmp_matches")).length, 4, "Rating filters, exact lookups and refreshes share cached RMP data");
     withCount = false;
     const withoutCount = await run({ query: "biology", minGpa: 3, sortByGpa: true });
     assert.deepEqual(withoutCount.map((s: SectionWithCourse) => s.id), ["20000"], "Pagination still works when count headers are unavailable");

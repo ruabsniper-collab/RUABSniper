@@ -16,7 +16,9 @@ test("catalog choices cover all pages and cache only successful term-specific re
     assert.equal(url.hostname, "example.test");
     const first = { subject_code: "119", subject_description: "Biological Sciences", core_codes: ["NS"], core_details: [{ coreCode: "NS", coreCodeDescription: "Natural Sciences" }] };
     const second = { subject_code: "640", subject_description: "Mathematics", core_codes: ["QQ"], section_listings: { "12345": { core_codes: ["WCd"] } } };
-    return new Response(JSON.stringify(url.searchParams.get("offset") === "0" ? Array(1000).fill(first) : [second]), { headers: { "content-type": "application/json" } });
+    return new Response(JSON.stringify(url.searchParams.get("offset") === "0" ? Array(1000).fill(first) : [second]), {
+      headers: { "content-type": "application/json", ...(url.searchParams.get("term_code") === "eq.1" ? { "content-range": `${url.searchParams.get("offset") ?? "0"}-1000/1001` } : {}) },
+    });
   };
   try {
     const { getCatalogOptions, buildCatalogOptions } = await server.ssrLoadModule("/src/lib/catalogOptions.ts");
