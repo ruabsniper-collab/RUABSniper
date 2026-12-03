@@ -6,6 +6,7 @@ import { PushRetryState } from "../../web/server/pushRetry.js";
 import { CloseConfirmationState } from "../../web/server/closeConfirmation.js";
 import { pollDelay, retryAfterDelay } from "../lib/pollTiming.js";
 import { AlertTiming } from "../../web/server/alertTiming.js";
+import { SectionLabelCache, type SectionLabelKey } from "../lib/sectionLabels.js";
 
 // All traffic is intercepted. These tests never read .env or send real pushes.
 process.env.SUPABASE_URL = "https://example.test";
@@ -37,6 +38,8 @@ let onFeed: ((term: number) => void) | undefined;
 let failWatchRead = false;
 let failFeed = false;
 let feedRetryAfter: string | undefined;
+let delays = { label: 0, claim: 0, subscription: 0, push: 0 };
+let listingTitles: Record<string, string> = {};
 
 // Advance the confirmation window without waiting in wall-clock time.
 // Other timers (including library timers) retain their real behavior.
@@ -70,6 +73,7 @@ globalThis.fetch = async (input, options = {}) => {
   const method = options.method ?? "GET";
   if (table === "watches" && method === "GET") { await holdWatches; return failWatchRead ? new Response(JSON.stringify({ message: "Unavailable" }), { status: 503 }) : json(watches.filter(w => matches(w, url))); }
   if (table === "watches" && method === "PATCH") {
+    if (delays.claim) await new Promise(resolve => realSetTimeout(resolve, delays.claim));
     if (holdClaim) await holdClaim();
     const update = JSON.parse(String(options.body));
     if (update.last_status === false) beforeClose?.();
@@ -79,6 +83,7 @@ globalThis.fetch = async (input, options = {}) => {
   }
   if (table === "push_subscriptions") {
     onLookup?.("subscription");
+    if (delays.subscription) await new Promise(resolve => realSetTimeout(resolve, delays.subscription));
     const devices = [...subscriptions].filter(device_id => matches({ device_id }, url));
     if (method === "DELETE") {
       devices.forEach(d => subscriptions.delete(d));
@@ -86,7 +91,14 @@ globalThis.fetch = async (input, options = {}) => {
     }
     return json(devices.map(d => ({ endpoint: `https://push.example.test/${d}`, p256dh: "test", auth: "test" })));
   }
-  if (table === "sections") { onLookup?.("label"); return json([{ section_number: "04", courses: { subject_code: "160", course_number: "307", title: "ORGANIC CHEMISTRY" } }]); }
+  if (table === "sections") {
+    onLookup?.("label");
+    if (delays.label) await new Promise(resolve => realSetTimeout(resolve, delays.label));
+    const filter = url.searchParams.get("index_number") ?? "eq.13913";
+    const indexes = filter.startsWith("in.(") ? filter.slice(4, -1).split(",").map(index => index.replaceAll('"', "")) : [filter.slice(3)];
+    return json(indexes.map(index => ({ index_number: index, section_number: "04", courses: { subject_code: "160", course_number: "307", title: "ORGANIC CHEMISTRY",
+      section_listings: Object.fromEntries(Object.entries(listingTitles).map(([index, title]) => [index, { title }])) } })));
+  }
   throw new Error(`Unhandled test request: ${method} ${table}`);
 };
 
@@ -106,12 +118,13 @@ async function fakeSend(subscription: webpush.PushSubscription, payload?: string
   if (holdPush && [holdPush.device].flat().includes(device)) await holdPush.gate;
   if (expired.has(device)) throw Object.assign(new Error("Expired"), { statusCode: 410 });
   if (failOnce.delete(device)) throw Object.assign(new Error("Unavailable"), { statusCode: 503 });
+  if (delays.push) await new Promise(resolve => realSetTimeout(resolve, delays.push));
   return { statusCode: 201, headers: {}, body: "" };
 }
 webpush.sendNotification = fakeSend;
 const webPushCopy = createRequire(new URL("../../web/package.json", import.meta.url))("web-push") as typeof webpush;
 webPushCopy.sendNotification = fakeSend;
-const { pollOnce } = await import("../lib/pollOnce.js");
+const { pollOnce, createWorkerLabelCache } = await import("../lib/pollOnce.js");
 const { default: pollApi } = await import("../../web/api/poll.js");
 
 async function run(mode: "worker" | "fallback") {
@@ -133,6 +146,7 @@ function setup(prefix: string, count = 1) {
   holdWatches = undefined; onFeed = undefined;
   failWatchRead = false; failFeed = false;
   feedRetryAfter = undefined;
+  delays = { label: 0, claim: 0, subscription: 0, push: 0 }; listingTitles = {};
 }
 
 async function closeSustained(mode: "worker" | "fallback") {
@@ -337,6 +351,112 @@ test("worker and fallback racing on the same opening send only one push", async 
   setup("cross-runtime");
   await Promise.all([run("worker"), run("fallback")]);
   assert.equal(sends.length, 1);
+});
+
+test("public label cache keeps semesters distinct, expires, throttles failed warming and discards removed watches", async () => {
+  let now = 0, reads = 0, fail = false;
+  const spring = { year: 2027, code: 1, index: "13913" };
+  const fall = { ...spring, code: 9 };
+  const cache = new SectionLabelCache(async keys => {
+    reads++;
+    if (fail) throw new Error("metadata offline");
+    return keys.map(key => ({ ...key, label: key.code === 1 ? "Spring lecture" : "Fall laboratory" }));
+  }, () => now);
+  cache.warm([spring, spring, fall]); await cache.idle();
+  assert.equal(reads, 1);
+  assert.equal(cache.get(spring), "Spring lecture"); assert.equal(cache.get(fall), "Fall laboratory");
+  cache.warm([spring, fall]); await cache.idle(); assert.equal(reads, 1);
+  now = 300_001; assert.equal(cache.get(spring), undefined, "Expired public titles cannot be served");
+  fail = true; cache.warm([spring, fall]); await cache.idle(); assert.equal(reads, 2);
+  cache.warm([spring, fall]); await cache.idle(); assert.equal(reads, 2, "Warming failures do not hammer the database");
+  now += 5_001; fail = false; cache.warm([spring]); await cache.idle();
+  assert.equal(cache.get(spring), "Spring lecture"); assert.equal(cache.get(fall), undefined);
+  cache.warm([]); assert.equal(cache.get(spring), undefined);
+});
+
+test("cached labels remove the opening's label read while preserving alternate titles and fresh subscription checks", async () => {
+  setup("warm-label"); listingTitles = { "13913": "PHYSICS LECTURE" };
+  const cache = createWorkerLabelCache();
+  cache.warm([{ year: 2027, code: 1, index: "13913" }]); await cache.idle();
+  let labels = 0, subscriptionsRead = 0;
+  onLookup = kind => { if (kind === "label") labels++; else subscriptionsRead++; };
+  await pollOnce({ labelCache: cache });
+  assert.equal(labels, 0, "No course-name network request on the warm dispatch path");
+  assert.equal(subscriptionsRead, 1);
+  assert.equal(sends.length, 1);
+  const label = cache.get({ year: 2027, code: 1, index: "13913" });
+  assert.match(label!, /PHYSICS LECTURE/); assert.doesNotMatch(label!, /LAB|ORGANIC/);
+  watches[0].last_status = false; watches[0].notified_at = null; subscriptions.clear();
+  await pollOnce({ labelCache: cache });
+  assert.equal(subscriptionsRead, 2); assert.equal(sends.length, 1, "Cached public metadata cannot retain a removed phone subscription");
+  await cache.idle();
+});
+
+test("background title warming does not block checking and does not retain a removed key after completing", async () => {
+  setup("nonblocking-warm"); open.clear();
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const cache = new SectionLabelCache(async keys => { await gate; return keys.map(key => ({ ...key, label: "Lecture" })); });
+  try {
+    await Promise.race([pollOnce({ labelCache: cache }), new Promise((_, reject) => realSetTimeout(() => reject(new Error("Metadata warming held up polling")), 1000))]);
+    assert.equal(sends.length, 0);
+    cache.warm([]);
+  } finally { release(); await cache.idle(); }
+  assert.equal(cache.get({ year: 2027, code: 1, index: "13913" }), undefined);
+});
+
+test("cached labels still require the atomic claim when worker and fallback race", async () => {
+  setup("warm-claim-race");
+  const cache = createWorkerLabelCache();
+  cache.warm([{ year: 2027, code: 1, index: "13913" }]); await cache.idle();
+  await Promise.all([pollOnce({ labelCache: cache }), run("fallback")]);
+  assert.equal(sends.length, 1);
+});
+
+test("background label reads use batches of at most 100 and at most two concurrent requests", async () => {
+  setup("label-batches");
+  const originalFetch = globalThis.fetch;
+  let active = 0, maxActive = 0;
+  const sizes: number[] = [];
+  globalThis.fetch = async (input, options) => {
+    const url = new URL(String(input));
+    if (!url.pathname.endsWith("/sections")) return originalFetch(input, options);
+    sizes.push(url.searchParams.get("index_number")!.slice(4, -1).split(",").length);
+    active++; maxActive = Math.max(maxActive, active);
+    assert.ok(options?.signal, "Background reads must have a timeout signal");
+    try {
+      await new Promise(resolve => realSetTimeout(resolve, 10));
+      return await originalFetch(input, options);
+    } finally { active--; }
+  };
+  try {
+    const cache = createWorkerLabelCache();
+    cache.warm(Array.from({ length: 205 }, (_, i) => ({ year: 2027, code: 1, index: String(10000 + i) })));
+    await cache.idle();
+    assert.deepEqual(sizes, [100, 100, 5]); assert.equal(maxActive, 2);
+    assert.ok(cache.get({ year: 2027, code: 1, index: "10204" }));
+  } finally { globalThis.fetch = originalFetch; }
+});
+
+test("controlled slow-label comparison measures dispatch improvement without changing cadence", async () => {
+  const keys: SectionLabelKey[] = [{ year: 2027, code: 1, index: "13913" }];
+  setup("comparison-warmup");
+  const cache = createWorkerLabelCache(); cache.warm(keys); await cache.idle();
+  const elapsed: Record<string, number[]> = { cold: [], warm: [] };
+  for (let i = 0; i < 3; i++) {
+    for (const mode of ["cold", "warm"] as const) {
+      setup(`comparison-${mode}-${i}`);
+      delays = { label: 200, claim: 70, subscription: 70, push: 30 };
+      const started = performance.now();
+      await pollOnce(mode === "warm" ? { labelCache: cache } : {});
+      elapsed[mode].push(performance.now() - started);
+      assert.equal(sends.length, 1);
+    }
+  }
+  const median = (values: number[]) => [...values].sort((a, b) => a - b)[1];
+  console.log(`[dispatch-comparison] ${JSON.stringify({ controlledDelaysMs: { label: 200, claim: 70, subscription: 70, push: 30 }, coldMedianMs: Math.round(median(elapsed.cold)), warmMedianMs: Math.round(median(elapsed.warm)), phoneMeasured: false })}`);
+  assert.ok(median(elapsed.warm) < median(elapsed.cold), "The warm path should not wait on the injected slow title lookup");
+  await cache.idle();
 });
 
 test("worker starts the fresh feed before the watch read finishes and does not fetch a known semester twice", async () => {

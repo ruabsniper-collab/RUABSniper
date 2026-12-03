@@ -17,6 +17,7 @@ import { CloseConfirmationState } from "../../web/server/closeConfirmation.js";
 import { forEachConcurrent } from "../../web/server/concurrent.js";
 import { createCycleLookup } from "../../web/server/cycleLookup.js";
 import { AlertTiming } from "../../web/server/alertTiming.js";
+import { SectionLabelCache, type SectionLabelEntry } from "./sectionLabels.js";
 
 const closeConfirmations = new CloseConfirmationState();
 
@@ -36,22 +37,51 @@ async function loadWatches(): Promise<WatchRow[]> {
   return (data ?? []) as WatchRow[];
 }
 
+const LABEL_COLUMNS = "index_number,section_number,courses(subject_code,course_number,title,section_listings:raw->section_listings)";
+type LabelRow = { index_number: string; section_number?: string; courses?: { subject_code?: string; course_number?: string; title?: string; section_listings?: Record<string, { title: string }> | null } | null };
+
+function formatSectionLabel(indexNumber: string, row: LabelRow | null): string | undefined {
+  const course = row?.courses;
+  if (!course?.subject_code || !course.course_number || !course.title) return undefined;
+  const title = course.section_listings?.[indexNumber]?.title ?? course.title;
+  return `${course.subject_code}:${course.course_number} ${title} (sec ${row?.section_number ?? "?"}, index ${indexNumber})`;
+}
+
+/** One bounded background warm at a time, with two batches in flight at most. */
+export function createWorkerLabelCache(): SectionLabelCache {
+  return new SectionLabelCache(async keys => {
+    const terms = new Map<string, { year: number; code: number; indexes: string[] }>();
+    for (const key of keys) {
+      const term = `${key.year}:${key.code}`;
+      if (!terms.has(term)) terms.set(term, { year: key.year, code: key.code, indexes: [] });
+      terms.get(term)!.indexes.push(key.index);
+    }
+    const batches = [...terms.values()].flatMap(term => Array.from({ length: Math.ceil(term.indexes.length / 100) }, (_, i) => ({ ...term, indexes: term.indexes.slice(i * 100, i * 100 + 100) })));
+    const labels: SectionLabelEntry[] = [];
+    await forEachConcurrent(batches, async batch => {
+      const { data, error } = await supabaseAdmin.from("sections").select(LABEL_COLUMNS)
+        .eq("term_year", batch.year).eq("term_code", batch.code).in("index_number", batch.indexes)
+        .abortSignal(AbortSignal.timeout(2_000));
+      if (error) throw error;
+      for (const row of (data ?? []) as LabelRow[]) {
+        const label = formatSectionLabel(row.index_number, row);
+        if (label) labels.push({ year: batch.year, code: batch.code, index: row.index_number, label });
+      }
+    }, 2);
+    return labels;
+  });
+}
+
 async function sectionLabel(termYear: number, termCode: number, indexNumber: string): Promise<string> {
   const { data } = await supabaseAdmin
     .from("sections")
-    .select("section_number, courses(subject_code, course_number, title, section_listings:raw->section_listings)")
+    .select(LABEL_COLUMNS)
     .eq("term_year", termYear)
     .eq("term_code", termCode)
     .eq("index_number", indexNumber)
     .maybeSingle();
 
-  const course = (data as { courses?: { subject_code?: string; course_number?: string; title?: string; section_listings?: Record<string, { title: string }> | null } | null })
-    ?.courses;
-  if (!course) return `index ${indexNumber}`;
-  const title = course.section_listings?.[indexNumber]?.title ?? course.title;
-  return `${course.subject_code}:${course.course_number} ${title} (sec ${
-    (data as { section_number?: string })?.section_number ?? "?"
-  }, index ${indexNumber})`;
+  return formatSectionLabel(indexNumber, data as LabelRow | null) ?? `index ${indexNumber}`;
 }
 
 export type PollResult = {
@@ -64,7 +94,7 @@ export type PollResult = {
   termErrors: { term: Term; message: string; retryAfterMs: number; feedMs: number }[];
 };
 
-export async function pollOnce(options: { prefetchTerms?: Term[] } = {}): Promise<PollResult> {
+export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: SectionLabelCache } = {}): Promise<PollResult> {
   const labelLookup = createCycleLookup<string>();
   type Feed = ({ ok: true; openSet: Set<string> } | { ok: false; error: unknown }) & { feedMs: number };
   const feeds = new Map<string, Promise<Feed>>();
@@ -89,6 +119,7 @@ export async function pollOnce(options: { prefetchTerms?: Term[] } = {}): Promis
     const watchReadMs = performance.now() - watchReadStarted;
     closeConfirmations.retain(new Set(watches.map(w => w.id)));
     if (watches.length === 0) {
+      options.labelCache?.warm([]);
       return { watchReadMs, checked: 0, opened: 0, closedAgain: 0, openedLabels: [], termsChecked: [], termErrors: [] };
     }
 
@@ -112,6 +143,7 @@ export async function pollOnce(options: { prefetchTerms?: Term[] } = {}): Promis
         // that device without slowing feed checks or other devices' alerts.
         if (w.last_status && !canRetryPush(w.device_id)) return;
         const timing = new AlertTiming(detectedAt);
+        const cachedLabel = options.labelCache?.get({ year: w.term_year, code: w.term_code, index: w.index_number });
         // closed -> open: notify just this watch's device, right away.
         //
         // This UPDATE ... WHERE last_status = false is the atomic claim on
@@ -138,10 +170,10 @@ export async function pollOnce(options: { prefetchTerms?: Term[] } = {}): Promis
         claim = w.notified_at === null ? claim.is("notified_at", null) : claim.eq("notified_at", w.notified_at);
         const [{ data: claimed, error: claimErr }, label, subscription] = await Promise.all([
           timing.measure("claim", () => claim.select("id")),
-          timing.measure("label", () => labelLookup(`${w.term_year}:${w.term_code}:${w.index_number}`, () => sectionLabel(w.term_year, w.term_code, w.index_number).catch(() => `index ${w.index_number}`))),
+          timing.measure("label", () => cachedLabel !== undefined ? Promise.resolve(cachedLabel) : labelLookup(`${w.term_year}:${w.term_code}:${w.index_number}`, () => sectionLabel(w.term_year, w.term_code, w.index_number).catch(() => `index ${w.index_number}`))),
           timing.measure("subscription", () => preparePushSubscription(w.device_id)),
         ]);
-        const logTiming = (outcome: Parameters<AlertTiming["summary"]>[0]) => console.log(`[alert-timing] ${JSON.stringify({ runtime: "worker", year: w.term_year, term: w.term_code, index: w.index_number, ...timing.summary(outcome) })}`);
+        const logTiming = (outcome: Parameters<AlertTiming["summary"]>[0]) => console.log(`[alert-timing] ${JSON.stringify({ runtime: "worker", year: w.term_year, term: w.term_code, index: w.index_number, labelCached: cachedLabel !== undefined, ...timing.summary(outcome) })}`);
         if (claimErr) { logTiming("claim-error"); throw claimErr; }
         if (claimed && claimed.length > 0) {
           if (!w.last_status) opened++;
@@ -195,6 +227,9 @@ export async function pollOnce(options: { prefetchTerms?: Term[] } = {}): Promis
       await forEachConcurrent(watches.filter(w => w.term_year === term.year && w.term_code === term.code), w => processWatch(w, openSet, detectedAt), 16);
     }, 4);
 
+    // Start public metadata work after current openings have been dispatched.
+    // It may span cycles, but has no authority over watch or delivery state.
+    options.labelCache?.warm(watches.map(w => ({ year: w.term_year, code: w.term_code, index: w.index_number })));
     return { watchReadMs, checked: watches.length, opened, closedAgain, openedLabels, termsChecked, termErrors };
   } finally {
     // A failed watch read or removed semester must not leave feed work

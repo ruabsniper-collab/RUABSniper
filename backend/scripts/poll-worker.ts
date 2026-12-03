@@ -32,7 +32,7 @@
 // script) doesn't turn into a tight retry loop hammering it further.
 
 import "dotenv/config";
-import { pollOnce } from "../lib/pollOnce.js";
+import { pollOnce, createWorkerLabelCache } from "../lib/pollOnce.js";
 import { termLabel } from "../lib/term.js";
 import type { Term } from "../lib/term.js";
 import { POLL_INTERVAL_MS, POLL_JITTER_MS, pollDelay } from "../lib/pollTiming.js";
@@ -55,13 +55,15 @@ async function main() {
   let prefetchTerms: Term[] = [];
   let cycleTotalMs = 0;
   let longestCycleMs = 0;
+  const labelCache = createWorkerLabelCache();
+  console.log("[poll-worker] public course-label preloading enabled");
 
   while (!stopping) {
     const startedAt = performance.now();
     let requestedDelayMs = 0;
     iteration++;
     try {
-      const result = await pollOnce({ prefetchTerms });
+      const result = await pollOnce({ prefetchTerms, labelCache });
       requestedDelayMs = Math.max(0, ...result.termErrors.map(error => error.retryAfterMs));
       prefetchTerms = [...result.termsChecked, ...result.termErrors].map(item => item.term);
       // A failed feed is reported in the result rather than thrown.
@@ -97,6 +99,7 @@ async function main() {
     await sleep(delay);
   }
 
+  await labelCache.idle();
   console.log("[poll-worker] stopping (signal received)");
 }
 
