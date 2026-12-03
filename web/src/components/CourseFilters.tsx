@@ -39,6 +39,9 @@ export function CourseFilters({ query, onQueryChange, value: v, onChange, option
   const extraCount = Number(v.creditsFilter != null) + Number(v.requireRmpMatch) + Number(v.locations.length > 0) +
     Number(v.filterDays.length > 0) + Number(Boolean(v.earliestStartText || v.latestEndText)) + Number(v.hideConflicts);
   const reset = () => onChange(DEFAULT_COURSE_FILTERS);
+  const updateTime = (field: "earliestStartText" | "latestEndText", value: string) => {
+    if (v[field] !== value) onChange({ [field]: value });
+  };
   return <div className="course-discovery">
     <div className="discovery-toolbar">
       <div className="search-field discovery-search">
@@ -120,9 +123,13 @@ export function CourseFilters({ query, onQueryChange, value: v, onChange, option
         <p className="filter-field-label">Allowed days</p><div className="filter-days" role="group" aria-label="Allowed days">
           {["M", "T", "W", "H", "F", "S", "U"].map(day => <button key={day} aria-pressed={v.filterDays.includes(day)} className={v.filterDays.includes(day) ? "selected" : ""} onClick={() => onChange({ filterDays: toggle(v.filterDays, day) })}>{DAY_LABELS[day]}</button>)}
         </div>
+        <div className="filter-time-heading"><span>Time window</span><button type="button" className="filter-reset" disabled={!v.earliestStartText && !v.latestEndText}
+          onClick={() => onChange({ earliestStartText: "", latestEndText: "" })}>Reset times</button></div>
         <div className="filter-control-grid filter-time-controls">
-          <label><span>Earliest start</span><span className="time-input-wrap"><input className="input" aria-label="Earliest start" type="time" data-empty={!v.earliestStartText} value={v.earliestStartText} onChange={e => onChange({ earliestStartText: e.target.value })} />{!v.earliestStartText && <span className="time-empty-label" aria-hidden="true">Any time</span>}</span></label>
-          <label><span>Latest end</span><span className="time-input-wrap"><input className="input" aria-label="Latest end" type="time" data-empty={!v.latestEndText} value={v.latestEndText} onChange={e => onChange({ latestEndText: e.target.value })} />{!v.latestEndText && <span className="time-empty-label" aria-hidden="true">Any time</span>}</span></label>
+          <label><span>Earliest start</span><span className="time-input-wrap"><input className="input" aria-label="Earliest start" type="time" data-empty={!v.earliestStartText} value={v.earliestStartText}
+            onInput={e => updateTime("earliestStartText", e.currentTarget.value)} onChange={e => updateTime("earliestStartText", e.currentTarget.value)} onBlur={e => updateTime("earliestStartText", e.currentTarget.value)} />{!v.earliestStartText && <span className="time-empty-label" aria-hidden="true">Any time</span>}</span></label>
+          <label><span>Latest end</span><span className="time-input-wrap"><input className="input" aria-label="Latest end" type="time" data-empty={!v.latestEndText} value={v.latestEndText}
+            onInput={e => updateTime("latestEndText", e.currentTarget.value)} onChange={e => updateTime("latestEndText", e.currentTarget.value)} onBlur={e => updateTime("latestEndText", e.currentTarget.value)} />{!v.latestEndText && <span className="time-empty-label" aria-hidden="true">Any time</span>}</span></label>
         </div>
       </fieldset>
 

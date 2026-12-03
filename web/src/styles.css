@@ -422,11 +422,11 @@ h3 {
 .discovery-toolbar .discovery-search { width: 100%; }
 .discovery-search .search-input { padding-left: 43px; box-shadow: none; min-height: 50px; }
 .discovery-search-icon { position: absolute; left: 14px; top: 15px; width: 19px; height: 19px; color: var(--muted); pointer-events: none; }
-.discovery-order { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 58px; }
-.discovery-order label { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.discovery-order label > span { color: var(--muted); font-size: 12px; white-space: nowrap; }
-.discovery-order .input { width: auto; min-width: 0; max-width: 100%; min-height: 44px; padding-block: 8px; border-color: transparent; background: transparent; font-size: 16px; }
-.discovery-order .filter-reset { min-height: 44px; }
+.discovery-order { display: flex; align-items: end; gap: 12px; margin: 16px 0; }
+.discovery-order label { display: flex; flex: 1; flex-direction: column; gap: 8px; min-width: 0; }
+.discovery-order label > span { color: var(--text); font-size: 14px; font-weight: 650; }
+.discovery-order .input { width: 100%; min-width: 0; max-width: 100%; min-height: 48px; border: 1px solid var(--border); border-radius: 12px; background: var(--card-bg); font-size: 16px; font-weight: 600; }
+.discovery-order .filter-reset { min-height: 48px; padding-inline: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--card-bg); }
 .discovery-filter-toggle { display: flex; align-items: center; justify-content: center; gap: 7px; border: 1px solid var(--border); border-radius: 14px; padding: 0 14px; background: var(--card-bg); color: var(--text); font: inherit; font-size: 13px; font-weight: 650; cursor: pointer; }
 .discovery-filter-toggle > span:first-child { width: 19px; height: 19px; }
 .discovery-filter-toggle b { display: grid; place-items: center; min-width: 20px; height: 20px; padding-inline: 4px; border-radius: 50%; background: var(--accent); color: var(--accent-contrast); font-size: 11px; }
@@ -498,7 +498,10 @@ h3 {
 .filter-choice.selected, .filter-days button.selected { background: var(--accent-bg); border-color: var(--accent); color: var(--accent); }
 .filter-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; }
 .filter-days button { border: 1px solid var(--border); border-radius: 10px; background: var(--bg); color: var(--text); padding: 10px 0; min-height: 40px; font-size: 11px; cursor: pointer; }
-.filter-time-controls { margin-top: 18px; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.filter-time-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 18px; }
+.filter-time-heading > span { font-size: 12px; font-weight: 650; }
+.filter-time-heading .filter-reset { min-height: 44px; padding: 0 10px; border: 1px solid var(--border); border-radius: 10px; }
+.filter-time-controls { margin-top: 10px; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .filter-time-controls > label { width: 100%; max-width: 100%; min-width: 0; }
 .time-input-wrap { position: relative; display: block; min-width: 0; width: 100%; }
 .filter-time-controls input[type="time"] { display: block; box-sizing: border-box; width: 100%; max-width: 100%; min-width: 0; inline-size: 100%; min-inline-size: 0; max-inline-size: 100%; min-height: 48px; -webkit-appearance: none; appearance: none; font-size: 16px; }
@@ -521,9 +524,7 @@ h3 {
   .subject-picker { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .core-code-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .professor-quick-controls { grid-template-columns: minmax(0, 1fr); }
-  .discovery-order { gap: 6px; }
-  .discovery-order label { gap: 2px; }
-  .discovery-order .input { padding-inline: 6px; }
+  .discovery-order { gap: 8px; }
 }
 
 .input:focus-visible,
