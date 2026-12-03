@@ -1,4 +1,4 @@
-export const POLL_INTERVAL_MS = 500;
+export const POLL_INTERVAL_MS = 250;
 export const POLL_JITTER_MS = 100;
 
 /** Sequential cycle starts include work time; failures retain the slower retry policy. */
