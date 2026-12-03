@@ -100,7 +100,7 @@ export function SettingsPage() {
 
   return (
     <div className="settings-page">
-      <PageHeader eyebrow="Make it yours" title="Settings" description="Your app. Your preferences." />
+      <PageHeader title="Settings" />
       <div className="settings-grid">
       <div className="card">
         <h3>Appearance</h3>

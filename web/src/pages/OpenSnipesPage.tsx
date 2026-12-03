@@ -63,7 +63,7 @@ export function OpenSnipesPage() {
   return (
     <div>
       <Link className="back-link" to="/watches">← Your snipes</Link>
-      <PageHeader eyebrow="Your opportunity" title="Open right now" description="A seat is only yours once Rutgers confirms registration." />
+      <PageHeader title="Open right now" />
       {loading && (
         <div>
           <div className="skeleton-row" />

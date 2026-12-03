@@ -98,7 +98,7 @@ export function WatchesPage() {
   return (
     <div>
       <PullToRefreshIndicator pull={pull} refreshing={refreshing} threshold={threshold} />
-      <PageHeader eyebrow="Your watchlist" title="Your snipes" description="Keep your next opportunity in sight." />
+      <PageHeader title="Your snipes" />
       {error && <p className="error-text">{error}</p>}
 
       {loading && watched.length === 0 && (

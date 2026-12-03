@@ -80,7 +80,7 @@ export function CourseFilters({ query, onQueryChange, value: v, onChange, option
 
     <section className="catalog-pickers" aria-label="Browse by subject and core">
       <fieldset className="section-status-filter"><legend>Sections</legend>
-        <div className="section-status-options">{(["all", "open", "closed"] as const).map(status => <button key={status}
+        <div className="section-status-options">{(["all", "open", "closed"] as const).map(status => <button key={status} data-status={status}
           aria-pressed={v.availability === status} className={v.availability === status ? "selected" : ""}
           onClick={() => onChange({ availability: status })}>{status === "all" ? "All" : status === "open" ? "Open" : "Closed"}</button>)}</div>
       </fieldset>
