@@ -101,7 +101,7 @@ export function SectionRow({
             <span className="meta-icon">
               <PersonIcon />
             </span>
-            <span className="section-professor-name">
+            <div className="section-professor-details"><span className="section-professor-name">
               {name}
             </span>
             {/* Falls back to the section's single "best" rating only if a
@@ -109,6 +109,7 @@ export function SectionRow({
                 current one does) -- keeps a lone-instructor section showing
                 something rather than an unrated badge for stale/missed data. */}
             <RatingBadge rating={section.professorRatings?.[i] ?? (section.instructors.length === 1 ? section.professorRating : null)} />
+            </div>
           </div>
         ))
       )}
