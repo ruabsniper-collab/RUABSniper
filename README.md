@@ -62,7 +62,7 @@ option on that tab) needs no setup at all.
 Notification speed is entirely about how often something checks the Schedule of Classes for you — the
 actual work per check is well under a second. Two things check it, for two different reasons:
 
-**Fast path (primary): an always-on server polling every ~0.75–0.85 seconds.** No free *triggered* schedule
+**Fast path (primary): an always-on server polling every ~0.5–0.6 seconds.** No free *triggered* schedule
 (GitHub Actions, cron-job.org, Cloudflare Cron Triggers) goes below a 1-minute floor — verified, not
 assumed. Getting real single-digit-second latency needs a process that loops on its own timer instead of
 waiting to be triggered, which needs somewhere that stays on. Google Cloud's free-forever `e2-micro` tier
@@ -177,7 +177,7 @@ labeled diagnostic test links alone emit tap-stage logs; normal alerts do not se
 - **Notification latency**: with the fast-path VM worker running (see setup step 4), a few seconds; with
   only the Vercel + cron-job.org fallback running, up to ~60 seconds. Either way it depends on Rutgers'
   SOC API not rate-limiting or blocking the polling IP if you push the VM worker's interval much faster
-  than its current ~0.75–0.85 second target. Phone delivery also depends on Rutgers and the push provider.
+  than its current ~0.5–0.6 second target. Phone delivery also depends on Rutgers and the push provider.
 - **iOS push needs "Add to Home Screen" first**: a regular Safari tab can't receive push notifications on
   iPhone (iOS 16.4+) — installing the site as a home-screen app is what enables it. Every other feature
   works the same with or without that step.

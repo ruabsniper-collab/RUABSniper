@@ -4,17 +4,18 @@
 // all) share one implementation instead of drifting apart.
 //
 // Deliberately silent by default (no console.log calls in here) — the
-// worker calls this about once a second, and logging per-term
+// worker calls this about twice a second, and logging per-term
 // "N open indexes" at that cadence would flood the log with tens of
 // thousands of near-identical lines a day. Callers that want that detail
 // (poll-and-notify.ts, run rarely) log the returned summary themselves.
 
 import { supabaseAdmin } from "./supabaseAdmin.js";
-import { fetchOpenIndexes } from "./soc.js";
+import { fetchOpenIndexes, SocFeedError } from "./soc.js";
 import { canRetryPush, preparePushSubscription, sendPushToDevice } from "./webPush.js";
 import { termKey, type Term } from "./term.js";
 import { CloseConfirmationState } from "../../web/server/closeConfirmation.js";
 import { forEachConcurrent } from "../../web/server/concurrent.js";
+import { createCycleLookup } from "../../web/server/cycleLookup.js";
 
 const closeConfirmations = new CloseConfirmationState();
 
@@ -58,10 +59,11 @@ export type PollResult = {
   closedAgain: number;
   openedLabels: string[];
   termsChecked: { term: Term; openCount: number }[];
-  termErrors: { term: Term; message: string }[];
+  termErrors: { term: Term; message: string; retryAfterMs: number }[];
 };
 
 export async function pollOnce(options: { prefetchTerms?: Term[] } = {}): Promise<PollResult> {
+  const labelLookup = createCycleLookup<string>();
   type Feed = { ok: true; openSet: Set<string> } | { ok: false; error: unknown };
   const feeds = new Map<string, Promise<Feed>>();
   const fetchFeed = (term: Term) => {
@@ -129,7 +131,7 @@ export async function pollOnce(options: { prefetchTerms?: Term[] } = {}): Promis
           .eq("last_status", w.last_status);
         claim = w.notified_at === null ? claim.is("notified_at", null) : claim.eq("notified_at", w.notified_at);
         const [{ data: claimed, error: claimErr }, label, subscription] = await Promise.all([
-          claim.select("id"), sectionLabel(w.term_year, w.term_code, w.index_number).catch(() => `index ${w.index_number}`), preparePushSubscription(w.device_id),
+          claim.select("id"), labelLookup(`${w.term_year}:${w.term_code}:${w.index_number}`, () => sectionLabel(w.term_year, w.term_code, w.index_number).catch(() => `index ${w.index_number}`)), preparePushSubscription(w.device_id),
         ]);
         if (claimErr) throw claimErr;
         if (claimed && claimed.length > 0) {
@@ -174,10 +176,10 @@ export async function pollOnce(options: { prefetchTerms?: Term[] } = {}): Promis
         openSet = feed.openSet;
         termsChecked.push({ term, openCount: openSet.size });
       } catch (err) {
-        termErrors.push({ term, message: err instanceof Error ? err.message : String(err) });
+        termErrors.push({ term, message: err instanceof Error ? err.message : String(err), retryAfterMs: err instanceof SocFeedError ? err.retryAfterMs : 0 });
         return;
       }
-      await forEachConcurrent(watches.filter(w => w.term_year === term.year && w.term_code === term.code), w => processWatch(w, openSet));
+      await forEachConcurrent(watches.filter(w => w.term_year === term.year && w.term_code === term.code), w => processWatch(w, openSet), 16);
     }, 4);
 
     return { checked: watches.length, opened, closedAgain, openedLabels, termsChecked, termErrors };

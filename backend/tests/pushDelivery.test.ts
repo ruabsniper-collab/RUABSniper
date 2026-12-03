@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import webpush from "web-push";
 import { PushRetryState } from "../../web/server/pushRetry.js";
 import { CloseConfirmationState } from "../../web/server/closeConfirmation.js";
-import { pollDelay } from "../lib/pollTiming.js";
+import { pollDelay, retryAfterDelay } from "../lib/pollTiming.js";
 
 // All traffic is intercepted. These tests never read .env or send real pushes.
 process.env.SUPABASE_URL = "https://example.test";
@@ -26,7 +26,7 @@ let expired = new Set<string>();
 let sends: string[] = [];
 let onConfirmationWait: (() => void) | undefined;
 let beforeClose: (() => void) | undefined;
-let holdPush: { device: string; gate: Promise<void> } | undefined;
+let holdPush: { device: string | string[]; gate: Promise<void> } | undefined;
 let holdTerm: { code: number; gate: Promise<void> } | undefined;
 let holdClaim: (() => Promise<void>) | undefined;
 let onSend: ((device: string) => void) | undefined;
@@ -35,6 +35,7 @@ let holdWatches: Promise<void> | undefined;
 let onFeed: ((term: number) => void) | undefined;
 let failWatchRead = false;
 let failFeed = false;
+let feedRetryAfter: string | undefined;
 
 // Advance the confirmation window without waiting in wall-clock time.
 // Other timers (including library timers) retain their real behavior.
@@ -60,7 +61,7 @@ globalThis.fetch = async (input, options = {}) => {
   if (url.hostname === "sis.rutgers.edu") {
     onFeed?.(Number(url.searchParams.get("term")));
     if (holdTerm?.code === Number(url.searchParams.get("term"))) await holdTerm.gate;
-    if (failFeed) return new Response("Unavailable", { status: 503 });
+    if (failFeed) return new Response("Unavailable", { status: feedRetryAfter ? 429 : 503, headers: feedRetryAfter ? { "retry-after": feedRetryAfter } : undefined });
     return json([...open]);
   }
   assert.equal(url.hostname, "example.test", "No real network requests allowed");
@@ -101,7 +102,7 @@ async function fakeSend(subscription: webpush.PushSubscription, payload?: string
   assert.equal(options?.timeout, 10_000);
   sends.push(device);
   onSend?.(device);
-  if (holdPush?.device === device) await holdPush.gate;
+  if (holdPush && [holdPush.device].flat().includes(device)) await holdPush.gate;
   if (expired.has(device)) throw Object.assign(new Error("Expired"), { statusCode: 410 });
   if (failOnce.delete(device)) throw Object.assign(new Error("Unavailable"), { statusCode: 503 });
   return { statusCode: 201, headers: {}, body: "" };
@@ -130,6 +131,7 @@ function setup(prefix: string, count = 1) {
   holdPush = undefined; holdTerm = undefined; holdClaim = undefined; onSend = undefined; onLookup = undefined;
   holdWatches = undefined; onFeed = undefined;
   failWatchRead = false; failFeed = false;
+  feedRetryAfter = undefined;
 }
 
 async function closeSustained(mode: "worker" | "fallback") {
@@ -138,6 +140,44 @@ async function closeSustained(mode: "worker" | "fallback") {
 }
 
 for (const mode of ["worker", "fallback"] as const) {
+  test(`${mode}: eight slow recipients do not block the next opening alert`, async () => {
+    setup(`${mode}-burst`, 9);
+    let release!: () => void, ready!: () => void;
+    holdPush = { device: watches.slice(0, 8).map(watch => watch.device_id), gate: new Promise<void>(resolve => { release = resolve; }) };
+    const ninthSent = new Promise<void>(resolve => { ready = resolve; });
+    onSend = device => { if (device === watches[8].device_id) ready(); };
+    const running = run(mode);
+    try {
+      await Promise.race([ninthSent, new Promise((_, reject) => realSetTimeout(() => reject(new Error("The ninth recipient waited behind eight slow deliveries")), 1000))]);
+      assert.equal(sends.length, 9);
+    } finally { release(); await running; }
+  });
+
+  test(`${mode}: a shared opening makes one label read, keeps subscriptions fresh, and refreshes labels next cycle`, async () => {
+    setup(`${mode}-shared-opening`, 16);
+    watches.forEach(watch => { watch.index_number = "13913"; });
+    let labels = 0, subscriptionReads = 0;
+    onLookup = kind => { if (kind === "label") labels++; else subscriptionReads++; };
+    await run(mode);
+    assert.equal(labels, 1, "Sixteen devices watching one section share one course-label request");
+    assert.equal(subscriptionReads, 16, "Every device still receives its own fresh subscription read");
+    assert.equal(new Set(sends).size, 16);
+    watches.forEach(watch => { watch.last_status = false; watch.notified_at = null; });
+    await run(mode);
+    assert.equal(labels, 2, "The next cycle cannot reuse stale label data");
+    assert.equal(sends.length, 32);
+  });
+
+  test(`${mode}: label lookups for the same index in different semesters stay separate`, async () => {
+    setup(`${mode}-label-terms`, 2);
+    watches[1].index_number = watches[0].index_number;
+    watches[1].term_code = 9;
+    let labels = 0; onLookup = kind => { if (kind === "label") labels++; };
+    await run(mode);
+    assert.equal(labels, 2);
+    assert.equal(sends.length, 2);
+  });
+
   test(`${mode}: a slow push recipient cannot delay another opening`, async () => {
     setup(`${mode}-parallel`, 2);
     let release!: () => void, second!: () => void;
@@ -316,13 +356,28 @@ test("worker discovers new semesters and still waits for unused prefetched feeds
 });
 
 test("subsecond cadence includes request time, never overlaps long cycles and retains failure backoff", () => {
-  assert.equal(300 + pollDelay(300, 0, 0), 750);
-  assert.equal(300 + pollDelay(300, 0, 1), 850);
-  assert.equal(138 + pollDelay(138, 0, 0), 750, "Observed fast Ubuntu cycles include work time in the interval");
+  assert.equal(300 + pollDelay(300, 0, 0), 500);
+  assert.equal(300 + pollDelay(300, 0, 1), 600);
+  assert.equal(138 + pollDelay(138, 0, 0), 500, "Observed fast Ubuntu cycles include work time in the interval");
   assert.equal(pollDelay(934, 0, 0), 100, "An observed slow cycle finishes before the minimum rest begins");
   assert.equal(pollDelay(2000, 0, 0), 100);
   assert.equal(pollDelay(100, 1, 0), 5000);
   assert.equal(pollDelay(100, 8, 1), 30_800);
+  assert.equal(pollDelay(100, 0, 0, 120_000), 120_000, "Explicit feed cooldown wins even if another semester succeeded");
+  assert.equal(pollDelay(100, 1, 0, 120_000), 120_000);
+});
+
+test("Rutgers retry delays survive feed errors and accept seconds or HTTP dates", async () => {
+  setup("feed-cooldown"); failFeed = true; feedRetryAfter = "120";
+  const result = await pollOnce({ prefetchTerms: [{ year: 2027, code: 1 }] });
+  assert.equal(result.termErrors[0].retryAfterMs, 120_000);
+  assert.equal(result.termsChecked.length, 0);
+  assert.equal(sends.length, 0);
+  assert.equal(retryAfterDelay("120", 0), 120_000);
+  assert.equal(retryAfterDelay(new Date(120_000).toUTCString(), 0), 120_000);
+  assert.equal(retryAfterDelay("-1", 0), 0);
+  assert.equal(retryAfterDelay("1.5", 0), 0);
+  for (const header of [null, "", "bad value", "-1"]) assert.equal(retryAfterDelay(header, clock), 0);
 });
 
 test("prefetched feed failures report normally; a failed watch read drains outstanding feed work before rejecting", async () => {

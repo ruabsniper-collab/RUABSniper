@@ -7,6 +7,15 @@
 // every field below is guaranteed to exist forever.
 
 import type { Term } from "./term.js";
+import { retryAfterDelay } from "./pollTiming.js";
+
+export class SocFeedError extends Error {
+  readonly retryAfterMs: number;
+  constructor(message: string, retryAfter: string | null) {
+    super(message);
+    this.retryAfterMs = retryAfterDelay(retryAfter);
+  }
+}
 
 const BASE = "https://sis.rutgers.edu/soc/api";
 
@@ -82,7 +91,7 @@ export async function fetchOpenIndexes(term: Term, campus = "NB"): Promise<Set<s
     signal: AbortSignal.timeout(10_000),
   });
   if (!res.ok) {
-    throw new Error(`SOC openSections.json ${res.status} ${res.statusText} (${url})`);
+    throw new SocFeedError(`SOC openSections.json ${res.status} ${res.statusText} (${url})`, res.headers.get("retry-after"));
   }
   const data = (await res.json()) as unknown;
   // openSections.json returns a flat array of index-number strings/numbers.
