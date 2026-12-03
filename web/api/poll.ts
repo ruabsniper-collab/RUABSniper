@@ -26,6 +26,7 @@ import { createClient } from "@supabase/supabase-js";
 import webpush from "web-push";
 import { PushRetryState, type PushDeliveryResult } from "../server/pushRetry.js";
 import { forEachConcurrent } from "../server/concurrent.js";
+import { createCycleLookup } from "../server/cycleLookup.js";
 
 const pushRetries = new PushRetryState();
 
@@ -78,6 +79,7 @@ type WatchRow = {
 };
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  const labelLookup = createCycleLookup<string>();
   const secret = process.env.POLL_SECRET;
   if (!secret || req.query.secret !== secret) {
     res.status(401).json({ error: "Unauthorized" });
@@ -200,7 +202,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         .eq("last_status", w.last_status);
       claim = w.notified_at === null ? claim.is("notified_at", null) : claim.eq("notified_at", w.notified_at);
       const [{ data: claimed, error: claimErr }, label, subscription] = await Promise.all([
-        claim.select("id"), sectionLabel(w.term_year, w.term_code, w.index_number).catch(() => `index ${w.index_number}`), prepareSubscription(w.device_id),
+        claim.select("id"), labelLookup(`${w.term_year}:${w.term_code}:${w.index_number}`, () => sectionLabel(w.term_year, w.term_code, w.index_number).catch(() => `index ${w.index_number}`)), prepareSubscription(w.device_id),
       ]);
       if (claimErr) {
         console.error(`[poll] failed to claim watch ${w.id}:`, claimErr);
@@ -233,7 +235,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     let openSet: Set<string>;
     try { openSet = await fetchOpenIndexes(term); }
     catch (err) { termErrors.push(`${termLabel(term)}: ${err instanceof Error ? err.message : String(err)}`); return; }
-    await forEachConcurrent(watches.filter(w => w.term_year === term.year && w.term_code === term.code), w => processWatch(w, openSet));
+    await forEachConcurrent(watches.filter(w => w.term_year === term.year && w.term_code === term.code), w => processWatch(w, openSet), 16);
   }, 4);
 
   // Serverless instances may be new on every invocation. Confirm closures

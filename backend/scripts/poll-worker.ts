@@ -1,5 +1,5 @@
 // The persistent sniper loop — polls the SOC "open sections" endpoint every
-// ~1-1.1 seconds between cycle starts, instead of relying on an external per-minute
+// ~0.5-0.6 seconds between cycle starts, instead of relying on an external per-minute
 // cron trigger.
 //
 // Why this exists at all: every free scheduled-trigger service (GitHub
@@ -58,9 +58,11 @@ async function main() {
 
   while (!stopping) {
     const startedAt = performance.now();
+    let requestedDelayMs = 0;
     iteration++;
     try {
       const result = await pollOnce({ prefetchTerms });
+      requestedDelayMs = Math.max(0, ...result.termErrors.map(error => error.retryAfterMs));
       prefetchTerms = [...result.termsChecked, ...result.termErrors].map(item => item.term);
       // A failed feed is reported in the result rather than thrown.
       // Back off when every requested term fails; keep successful terms moving.
@@ -90,7 +92,7 @@ async function main() {
     const cycleMs = performance.now() - startedAt;
     cycleTotalMs += cycleMs;
     longestCycleMs = Math.max(longestCycleMs, cycleMs);
-    const delay = pollDelay(cycleMs, consecutiveFailures);
+    const delay = pollDelay(cycleMs, consecutiveFailures, Math.random(), requestedDelayMs);
     await sleep(delay);
   }
 
