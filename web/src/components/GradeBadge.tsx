@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { SectionWithCourse } from "../types/db";
-import { GRADE_SOURCE, gradeCourseCode } from "../lib/gradeHistory";
+import { GRADE_SOURCE, gradeCourseCode, gpaTone } from "../lib/gradeHistory";
 import { cachedGradeSummary, loadGradeSummaries, type GradeSummary } from "../lib/gradeSummaries";
 
 const gradeCountFormat = Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
@@ -27,7 +27,7 @@ export function GradeBadge({ section }: { section: SectionWithCourse }) {
   </Link>;
   const count = summary[1].toLocaleString("en-US");
   const compact = gradeCountFormat.format(summary[1]);
-  const tone = summary[0] >= 3 ? "high" : summary[0] >= 2 ? "mid" : "low";
+  const tone = gpaTone(summary[0]);
   return <Link className={`gpa-badge gpa-${tone}`} to={`/course/${section.course_id}?year=${section.term_year}&code=${section.term_code}#grade-history`}
     onClick={e => e.stopPropagation()} title={`Historical course GPA ${summary[0].toFixed(2)} / 4 across ${count} letter grades, all instructors`}
     aria-label={`Historical course GPA ${summary[0].toFixed(2)} out of 4, ${count} letter grades. View grade history.`}>

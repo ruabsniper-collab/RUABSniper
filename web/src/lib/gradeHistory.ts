@@ -9,6 +9,12 @@ const cache = new Map<string, Record<string, GradeTerm[]>>();
 const POINTS: Record<string, number> = { A: 4, "B+": 3.5, B: 3, "C+": 2.5, C: 2, D: 1, F: 0, XF: 0 };
 const DISPLAY_GRADES = ["A", "B+", "B", "C+", "C", "D", "F"];
 
+// Course averages cluster much higher than individual passing grades.
+// Share these bands between course cards and the selected history summary.
+export function gpaTone(gpa: number): "high" | "mid" | "low" {
+  return gpa >= 3.5 ? "high" : gpa >= 3 ? "mid" : "low";
+}
+
 export function gradeCourseCode(course: Pick<Course, "course_string" | "subject_code" | "course_number">): string | null {
   const code = course.course_string;
   const parts = code?.match(/^(\d{2}):(\d{3}):(\d{3})$/);
