@@ -46,7 +46,7 @@ export function CourseFilters({ query, onQueryChange, value: v, onChange, option
     <div className="discovery-toolbar">
       <div className="search-field discovery-search">
         <span className="discovery-search-icon" aria-hidden="true"><SearchIcon /></span>
-        <input className="input search-input" aria-label="Search courses" placeholder="Search courses" value={query} onChange={e => onQueryChange(e.target.value)} spellCheck={false} />
+        <input className="input search-input" aria-label="Search courses" placeholder="Course, subject, or index" value={query} onChange={e => onQueryChange(e.target.value)} spellCheck={false} />
         {query && <button className="search-clear" aria-label="Clear search" onClick={() => onQueryChange("")}>×</button>}
       </div>
     </div>
