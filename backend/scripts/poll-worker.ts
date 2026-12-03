@@ -1,5 +1,5 @@
 // The persistent sniper loop — polls the SOC "open sections" endpoint every
-// ~1-1.1 seconds between cycle starts, instead of relying on an external per-minute
+// ~0.75-0.85 seconds between cycle starts, instead of relying on an external per-minute
 // cron trigger.
 //
 // Why this exists at all: every free scheduled-trigger service (GitHub

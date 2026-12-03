@@ -315,9 +315,11 @@ test("worker discovers new semesters and still waits for unused prefetched feeds
   assert.equal(sends.length, 2);
 });
 
-test("one-second cadence includes request time, never overlaps long cycles and retains failure backoff", () => {
-  assert.equal(300 + pollDelay(300, 0, 0), 1000);
-  assert.equal(300 + pollDelay(300, 0, 1), 1100);
+test("subsecond cadence includes request time, never overlaps long cycles and retains failure backoff", () => {
+  assert.equal(300 + pollDelay(300, 0, 0), 750);
+  assert.equal(300 + pollDelay(300, 0, 1), 850);
+  assert.equal(138 + pollDelay(138, 0, 0), 750, "Observed fast Ubuntu cycles include work time in the interval");
+  assert.equal(pollDelay(934, 0, 0), 100, "An observed slow cycle finishes before the minimum rest begins");
   assert.equal(pollDelay(2000, 0, 0), 100);
   assert.equal(pollDelay(100, 1, 0), 5000);
   assert.equal(pollDelay(100, 8, 1), 30_800);
