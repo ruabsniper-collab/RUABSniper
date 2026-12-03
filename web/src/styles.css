@@ -683,6 +683,10 @@ button:focus-visible {
 .section-professors { display: grid; gap: 10px; margin-top: 3px; padding-top: 12px; border-top: 1px solid var(--border); }
 .section-professor { display: grid; grid-template-columns: 14px minmax(0, 1fr); align-items: center; gap: 8px; }
 .section-professor-details { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; min-width: 0; justify-self: start; padding: 8px 10px; border-radius: 12px; background: var(--bg); }
+.section-professor-details:has(.rating-high) { --professor-color: var(--green); --professor-bg: var(--green-bg); }
+.section-professor-details:has(.rating-mid) { --professor-color: var(--yellow); --professor-bg: var(--yellow-bg); }
+.section-professor-details:has(.rating-low) { --professor-color: var(--red); --professor-bg: var(--red-bg); }
+.section-professor-details:has(.rating-high, .rating-mid, .rating-low) { color: var(--professor-color); background: var(--professor-bg); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--professor-color) 35%, transparent); }
 .section-professor-name { min-width: 0; overflow-wrap: anywhere; font-size: 13px; font-weight: 600; line-height: 1.5; }
 .section-professor .badge { flex-wrap: wrap; gap: 4px; max-width: 100%; white-space: normal; border: 0; padding: 0; background: transparent; }
 .section-meetings { display: flex; align-items: flex-start; gap: 9px; padding: 10px 12px; border-radius: 12px; background: var(--bg); }
@@ -836,6 +840,10 @@ button:focus-visible {
   color: var(--muted);
   font-size: 12px;
 }
+
+.badge.rating-high { color: var(--green); border-color: var(--green); }
+.badge.rating-mid { color: var(--yellow); border-color: var(--yellow); }
+.badge.rating-low { color: var(--red); border-color: var(--red); }
 
 .badge-sub {
   font-size: 11px;
