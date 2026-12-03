@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useVerifiedOpen } from "../lib/useVerifiedOpen";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { haptic } from "../lib/haptics";
 import { showToast } from "../lib/toast";
 import { getSectionByIndex } from "../lib/courses";
@@ -11,6 +11,7 @@ import { RatingBadge } from "../components/RatingBadge";
 import type { SectionWithCourse } from "../types/db";
 import type { Term } from "../lib/term";
 import { termLabel } from "../lib/term";
+import { PageHeader } from "../components/PageHeader";
 
 // Notification taps keep the exact-section page; Rutgers' registration URL
 // prefills the index without waiting for clipboard permissions or section data.
@@ -121,9 +122,10 @@ export function RegisterPage() {
     buildWebRegUrl(indexNumber, section ? { year: section.term_year, code: section.term_code } : null);
 
   return (
-    <div>
-      <h1 className="page-title">Register for this section</h1>
-      <p className="meta">{label || (section ? section.courses.title : "Section details are loading below")}</p>
+    <div className="register-page">
+      <Link className="back-link" to="/watches">← Your snipes</Link>
+      <div className="register-hero">
+      <PageHeader eyebrow="Ready when you are" title="Register for this section" description={label || (section ? section.courses.title : "Section details are loading below")} />
       <div className="index-bar">
         <div>
           <p className="index-number">Index {indexNumber || "—"}</p>
@@ -147,6 +149,7 @@ export function RegisterPage() {
         {webRegUrl ? "The index is filled in automatically. Sign in to Rutgers if asked, then click Register." : "Copy the index above if the registration link is unavailable."}
       </p>
       {open === false && <p className="hint">Rutgers currently reports this section closed. Availability can change again.</p>}
+      </div>
 
       {loading && <div className="skeleton-row" style={{ marginTop: 12, height: 120 }} />}
 

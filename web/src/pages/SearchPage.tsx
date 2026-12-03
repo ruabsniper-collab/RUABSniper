@@ -25,6 +25,8 @@ import { CourseFilters, DEFAULT_COURSE_FILTERS, activeFilterCount, type CourseFi
 import { getCatalogOptions, type CatalogOptions } from "../lib/catalogOptions";
 import { warmCatalogSnapshot } from "../lib/catalogSnapshot";
 import { loadGradeSummaries } from "../lib/gradeSummaries";
+import { PageHeader } from "../components/PageHeader";
+import { TargetIcon } from "../components/icons";
 
 function sectionLabel(section: SectionWithCourse): string {
   return `${section.courses.subject_code}:${section.courses.course_number} sec ${section.section_number}`;
@@ -235,12 +237,7 @@ export function SearchPage() {
   return (
     <div>
       <PullToRefreshIndicator pull={pull} refreshing={refreshing} threshold={threshold} />
-      <header className="search-heading">
-        <div>
-          <p className="search-eyebrow">Rutgers · New Brunswick</p>
-          <h1>RUAB Sniper</h1>
-        </div>
-        <select
+      <PageHeader eyebrow="Rutgers · New Brunswick" title="RUAB Sniper" description="Find your class. Make your move." mark={<TargetIcon />} action={<select
           className="input search-term"
           aria-label="Semester"
           value={termKey(term)}
@@ -251,8 +248,7 @@ export function SearchPage() {
               {termLabel(t)}
             </option>
           ))}
-        </select>
-      </header>
+        </select>} />
       <NotificationPrompt />
       <CourseFilters query={query} onQueryChange={setQuery} value={filters} onChange={updateFilters}
         options={catalogOptions} optionsLoading={optionsLoading} optionsError={optionsError} onRetryOptions={() => setOptionsAttempt(attempt => attempt + 1)}
@@ -280,7 +276,7 @@ export function SearchPage() {
             </span>
           </div>
         )}
-        {results.slice(0, visibleCount).map((item) => (
+        <div className="section-list">{results.slice(0, visibleCount).map((item) => (
           <SectionRow
             key={item.id}
             section={item}
@@ -289,7 +285,7 @@ export function SearchPage() {
             onToggleWatch={() => toggleWatch(item)}
             onClick={() => navigate(`/course/${item.course_id}?year=${term.year}&code=${term.code}`)}
           />
-        ))}
+        ))}</div>
         {!loading && results.length > visibleCount && (
           <button className="btn btn-secondary search-more" onClick={() => setVisibleCount((count) => count + SECTION_BATCH_SIZE)}>
             Show {Math.min(SECTION_BATCH_SIZE, results.length - visibleCount)} more sections

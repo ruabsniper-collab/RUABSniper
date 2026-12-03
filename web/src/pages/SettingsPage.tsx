@@ -4,6 +4,7 @@ import { getTheme, setTheme, type ThemePref } from "../lib/theme";
 import { haptic } from "../lib/haptics";
 import { showToast } from "../lib/toast";
 import { APP_VERSION } from "../lib/appVersion";
+import { PageHeader } from "../components/PageHeader";
 
 const STATUS_COPY: Record<PushStatus, string> = {
   unsupported: "This browser doesn't support push notifications.",
@@ -98,15 +99,9 @@ export function SettingsPage() {
   }
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-      <div className="card">
-        <h3>App updates</h3>
-        <p className="hint">Version {APP_VERSION}</p>
-        <button className="btn btn-secondary" style={{ marginTop: 8 }} onClick={() => window.location.replace(`/settings?refresh=${Date.now()}`)}>
-          Refresh app
-        </button>
-        <p className="hint" style={{ marginTop: 8 }}>Reload the latest version. Your saved snipes stay on this device.</p>
-      </div>
+    <div className="settings-page">
+      <PageHeader eyebrow="Make it yours" title="Settings" description="Your app. Your preferences." />
+      <div className="settings-grid">
       <div className="card">
         <h3>Appearance</h3>
         <p className="hint">"System" follows your phone/browser's own light or dark setting.</p>
@@ -115,6 +110,7 @@ export function SettingsPage() {
             <button
               key={opt.value}
               className={theme === opt.value ? "active" : ""}
+              aria-pressed={theme === opt.value}
               onClick={() => handleThemeChange(opt.value)}
             >
               {opt.label}
@@ -158,6 +154,15 @@ export function SettingsPage() {
         <button className="btn" style={{ marginTop: 8 }} onClick={shareApp}>
           Invite a friend
         </button>
+      </div>
+      <div className="card settings-update">
+        <h3>App updates</h3>
+        <p className="hint">Version {APP_VERSION}</p>
+        <button className="btn btn-secondary" style={{ marginTop: 8 }} onClick={() => window.location.replace(`/settings?refresh=${Date.now()}`)}>
+          Refresh app
+        </button>
+        <p className="hint" style={{ marginTop: 8 }}>Reload the latest version. Your saved snipes stay on this device.</p>
+      </div>
       </div>
     </div>
   );

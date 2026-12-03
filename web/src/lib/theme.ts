@@ -10,7 +10,7 @@ export type ThemePref = "system" | "light" | "dark";
 
 const STORAGE_KEY = "ruabsniper:theme";
 const LIGHT_THEME_COLOR = "#cc0033";
-const DARK_THEME_COLOR = "#0d1117";
+const DARK_THEME_COLOR = "#111116";
 
 let systemMediaQuery: MediaQueryList | null = null;
 

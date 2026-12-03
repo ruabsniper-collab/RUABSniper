@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useSeatRefresh } from "../lib/useSeatRefresh";
-import { useLocation, useParams, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { getCourseSections } from "../lib/courses";
 import { addWatch, listWatches, removeWatch } from "../lib/watches";
 import { maybePromptAfterAddingWatch } from "../lib/push";
@@ -12,6 +12,7 @@ import type { SectionWithCourse } from "../types/db";
 import type { Term } from "../lib/term";
 import { GradeHistory } from "../components/GradeHistory";
 import { gradeCourseCode } from "../lib/gradeHistory";
+import { PageHeader } from "../components/PageHeader";
 
 function sectionLabel(section: SectionWithCourse): string {
   return `${section.courses.subject_code}:${section.courses.course_number} sec ${section.section_number}`;
@@ -87,6 +88,7 @@ export function CourseDetailPage() {
 
   return (
     <div>
+      <Link className="back-link" to="/">← All courses</Link>
       {error && <p className="error-text">{error}</p>}
 
       {loading && sections.length === 0 && (
@@ -97,28 +99,28 @@ export function CourseDetailPage() {
       )}
 
       {sections[0] && (
-        <div style={{ marginBottom: 10 }}>
-          <h2>
-            {sections[0].courses.subject_code}:{sections[0].courses.course_number} —{" "}
-            {multipleListings ? "Course sections" : sections[0].courses.title}
-          </h2>
+        <div className="course-overview">
+          <PageHeader eyebrow={`${sections[0].courses.subject_code}:${sections[0].courses.course_number}`} title={multipleListings ? "Course sections" : sections[0].courses.title} />
+          <div className="course-overview-facts">
           {!multipleListings && creditsLabel(sections[0].courses.credits) && (
-            <p className="meta">{creditsLabel(sections[0].courses.credits)}</p>
+            <span>{creditsLabel(sections[0].courses.credits)}</span>
           )}
           {sections[0].courses.core_codes.length > 0 && (
-            <p className="meta">Core: {sections[0].courses.core_codes.join(", ")}</p>
+            <span>Core: {sections[0].courses.core_codes.join(", ")}</span>
           )}
+          </div>
         </div>
       )}
       <div id="grade-history">{gradeCodes.map(code => <GradeHistory key={code ?? "unknown-listing"} courseCode={code} />)}</div>
-      {sections.map((item) => (
+      {sections.length > 0 && <div className="content-heading"><h2>Sections</h2><span>{sections.length} {sections.length === 1 ? "listing" : "listings"}</span></div>}
+      <div className="section-list">{sections.map((item) => (
         <SectionRow
           key={item.id}
           section={item}
           isWatched={watchIdByIndex.has(item.index_number)}
           onToggleWatch={() => toggleWatch(item)}
         />
-      ))}
+      ))}</div>
 
       {!loading && !error && sections.length === 0 && (
         <EmptyState icon="search">No sections found for this course.</EmptyState>

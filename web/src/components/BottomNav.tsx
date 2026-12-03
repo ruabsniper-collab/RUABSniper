@@ -23,7 +23,7 @@ export function BottomNav() {
   useEffect(() => subscribeOpenSnipeCount(setOpenSnipeCount), []);
 
   return (
-    <nav className="bottom-nav">
+    <nav className="bottom-nav" aria-label="Main navigation">
       {TABS.map(({ to, end, label, Icon }) => (
         <NavLink key={to} to={to} end={end} onClick={(event) => {
           if (pathname !== to || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
