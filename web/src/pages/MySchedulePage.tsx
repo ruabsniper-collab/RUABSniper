@@ -18,6 +18,7 @@ import { CAMPUS_PICKER_OPTIONS } from "../lib/campus";
 import { ScreenshotImport } from "../components/ScreenshotImport";
 import { haptic } from "../lib/haptics";
 import { showToast } from "../lib/toast";
+import { PageHeader } from "../components/PageHeader";
 
 const DAYS = ["M", "T", "W", "H", "F"];
 
@@ -135,17 +136,16 @@ export function MySchedulePage() {
   }
 
   return (
-    <div>
-      <p className="hint">
-        Add the classes you're already registered for so Search can hide anything that overlaps. Keep
-        separate schedules for separate people — e.g. your own classes plus a friend's you're sniping for.
-      </p>
+    <div className="schedule-page">
+      <PageHeader eyebrow="Plan your semester" title="My schedule" description="Your classes, with room for what's next." />
+      <p className="hint">Add your registered classes to filter out conflicts in Search.</p>
 
-      <div className="row-flex" style={{ flexWrap: "wrap", marginTop: 10 }}>
+      <div className="schedule-tabs">
         {schedules.map((s) => (
           <button
             key={s.id}
             className={`mode-tab ${s.id === activeId ? "active" : ""}`}
+            aria-pressed={s.id === activeId}
             style={{ flex: "0 1 auto" }}
             onClick={() => switchTo(s.id)}
           >
@@ -157,11 +157,12 @@ export function MySchedulePage() {
         </button>
       </div>
 
-      <div className="card-row" style={{ marginTop: 10 }}>
+      <div className="schedule-management">
         {renaming ? (
           <input
             className="input"
             style={{ flex: 1 }}
+            aria-label="Schedule name"
             value={renameValue}
             autoFocus
             onChange={(e) => setRenameValue(e.target.value)}
@@ -181,11 +182,12 @@ export function MySchedulePage() {
         </button>
       </div>
 
-      <div style={{ marginTop: 10 }}>
+      <div className="schedule-blocks">
         {blocks.map((item) => (
-          <div key={item.id} className="card card-row">
+          <div key={item.id} className="card card-row schedule-block">
+            <span className="schedule-day">{DAY_LABELS[item.day]}</span>
             <div style={{ flex: 1 }}>
-              <p style={{ fontWeight: 700, fontSize: 14 }}>{item.label}</p>
+              <p className="schedule-block-title">{item.label}</p>
               <p className="meta">
                 {DAY_LABELS[item.day]} {formatMilitaryTime(item.start)} – {formatMilitaryTime(item.end)}
               </p>
@@ -195,18 +197,22 @@ export function MySchedulePage() {
             </button>
           </div>
         ))}
-        {blocks.length === 0 && <p className="empty-text">No existing classes added yet.</p>}
+        {blocks.length === 0 && <div className="schedule-empty"><h2>A little room to plan.</h2><p>Add your classes below or import a schedule screenshot.</p></div>}
       </div>
 
+      <section className="schedule-add" aria-label="Add classes to schedule">
+      <div className="content-heading"><h2>Add your classes</h2></div>
       <div className="mode-tabs">
         <button
           className={`mode-tab ${addMode === "manual" ? "active" : ""}`}
+          aria-pressed={addMode === "manual"}
           onClick={() => setAddMode("manual")}
         >
           Add manually
         </button>
         <button
           className={`mode-tab ${addMode === "screenshot" ? "active" : ""}`}
+          aria-pressed={addMode === "screenshot"}
           onClick={() => setAddMode("screenshot")}
         >
           Import from screenshot
@@ -214,34 +220,40 @@ export function MySchedulePage() {
       </div>
 
       {addMode === "manual" ? (
-        <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <div className="schedule-form">
+          <label><span>Course name</span>
           <input
             className="input"
             placeholder="Course name (e.g. CS 111)"
             value={label}
             onChange={(e) => setLabel(e.target.value)}
           />
-          <div className="row-flex">
+          </label>
+          <div className="schedule-days" role="group" aria-label="Day of the week">
             {DAYS.map((d) => (
-              <button key={d} className={`day-chip ${day === d ? "active" : ""}`} onClick={() => setDay(d)}>
+              <button key={d} className={`day-chip ${day === d ? "active" : ""}`} aria-pressed={day === d} onClick={() => setDay(d)}>
                 {DAY_LABELS[d]}
               </button>
             ))}
           </div>
-          <div className="row-flex">
+          <div className="schedule-times">
+            <label><span>Start time</span>
             <input
               className="input"
               placeholder="Start, e.g. 3:50 PM"
               value={start}
               onChange={(e) => setStart(e.target.value)}
             />
+            </label><label><span>End time</span>
             <input
               className="input"
               placeholder="End, e.g. 5:10 PM"
               value={end}
               onChange={(e) => setEnd(e.target.value)}
             />
+            </label>
           </div>
+          <label><span>Campus</span>
           <select className="input" value={campus} onChange={(e) => setCampus(e.target.value)}>
             <option value="">Campus (optional)</option>
             {CAMPUS_PICKER_OPTIONS.map((opt) => (
@@ -250,6 +262,7 @@ export function MySchedulePage() {
               </option>
             ))}
           </select>
+          </label>
           {error && <p className="error-text">{error}</p>}
           <button className="btn btn-green" onClick={submit}>
             Add to my schedule
@@ -258,6 +271,7 @@ export function MySchedulePage() {
       ) : (
         <ScreenshotImport key={activeId} onImported={refresh} />
       )}
+      </section>
     </div>
   );
 }

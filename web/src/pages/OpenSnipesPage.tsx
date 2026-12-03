@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from "react";
 import { useSeatRefresh } from "../lib/useSeatRefresh";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { getWatchedSections, type WatchedSection } from "../lib/courses";
 import { addWatch, removeWatch } from "../lib/watches";
 import { SectionRow } from "../components/SectionRow";
 import { EmptyState } from "../components/EmptyState";
 import { haptic } from "../lib/haptics";
 import { showToast } from "../lib/toast";
+import { PageHeader } from "../components/PageHeader";
 
 function watchLabel({ watch, section }: WatchedSection): string {
   return section
@@ -61,7 +62,8 @@ export function OpenSnipesPage() {
 
   return (
     <div>
-      <h2>Open right now</h2>
+      <Link className="back-link" to="/watches">← Your snipes</Link>
+      <PageHeader eyebrow="Your opportunity" title="Open right now" description="A seat is only yours once Rutgers confirms registration." />
       {loading && (
         <div>
           <div className="skeleton-row" />
@@ -70,7 +72,7 @@ export function OpenSnipesPage() {
       )}
       {error && <p className="error-text">{error}</p>}
 
-      {open.map((w) => {
+      <div className="section-list">{open.map((w) => {
         const { watch, section } = w;
         return section ? (
           <SectionRow
@@ -91,7 +93,7 @@ export function OpenSnipesPage() {
             </button>
           </div>
         );
-      })}
+      })}</div>
 
       {!loading && open.length === 0 && (
         <EmptyState icon="target">

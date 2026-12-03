@@ -10,6 +10,7 @@ import { haptic } from "../lib/haptics";
 import { showToast } from "../lib/toast";
 import { usePullToRefresh } from "../lib/usePullToRefresh";
 import { setOpenSnipeCount } from "../lib/watchStatus";
+import { PageHeader } from "../components/PageHeader";
 
 const POLL_MS = 30_000; // frequent enough to actually catch a closed -> open flip while the tab's open
 
@@ -97,6 +98,7 @@ export function WatchesPage() {
   return (
     <div>
       <PullToRefreshIndicator pull={pull} refreshing={refreshing} threshold={threshold} />
+      <PageHeader eyebrow="Your watchlist" title="Your snipes" description="Keep your next opportunity in sight." />
       {error && <p className="error-text">{error}</p>}
 
       {loading && watched.length === 0 && (
@@ -110,21 +112,21 @@ export function WatchesPage() {
       {!loading && watched.length > 0 && (
         <div className="stat-row">
           <div className="stat-card">
-            <div className="stat-label">Sniped</div>
+            <div className="stat-label">Watching</div>
             <div className="stat-value">{watched.length}</div>
           </div>
-          <div
+          <button
             className={`stat-card ${openCount > 0 ? "stat-card-clickable" : ""}`}
-            role={openCount > 0 ? "button" : undefined}
+            disabled={openCount === 0}
             onClick={openCount > 0 ? () => navigate("/watches/open") : undefined}
           >
-            <div className="stat-label">Open now</div>
-            <div className={`stat-value ${openCount > 0 ? "green" : ""}`}>{openCount}</div>
-          </div>
+            <span className="stat-label">Open now {openCount > 0 && <span aria-hidden="true">↗</span>}</span>
+            <span className={`stat-value ${openCount > 0 ? "green" : ""}`}>{openCount}</span>
+          </button>
         </div>
       )}
 
-      {watched.map((w) => {
+      <div className="section-list">{watched.map((w) => {
         const { watch, section } = w;
         return section ? (
           <SectionRow
@@ -147,7 +149,7 @@ export function WatchesPage() {
             </button>
           </div>
         );
-      })}
+      })}</div>
 
       {!loading && watched.length === 0 && (
         <EmptyState icon="target">

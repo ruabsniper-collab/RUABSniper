@@ -58,6 +58,7 @@ export function CourseFilters({ query, onQueryChange, value: v, onChange, option
       {(count > 0 || !v.sortByRating) && <button className="filter-reset" onClick={reset}>Reset all</button>}
     </div>
 
+    <div className="discovery-refinements">
     <section className="professor-priority" aria-label="Rate My Professors">
       <div className="professor-priority-heading"><h2><span aria-hidden="true">★</span> Rate My Professors</h2></div>
       <fieldset className="rating-quick-picks"><legend>Minimum rating</legend>
@@ -103,7 +104,7 @@ export function CourseFilters({ query, onQueryChange, value: v, onChange, option
       </details>
       {optionsError && <div className="catalog-options-error" role="status">Couldn't load subject and core choices. <button onClick={onRetryOptions}>Try again</button></div>}
     </section>
-
+    </div>
     <button className={`discovery-filter-toggle more-course-filters ${expanded ? "is-open" : ""}`} aria-expanded={expanded} aria-controls="course-filter-panel" onClick={() => setExpanded(open => !open)}>
       <span aria-hidden="true"><SettingsIcon /></span><span>{expanded ? "Fewer filters" : "More filters"}</span>{extraCount > 0 && <b>{extraCount}</b>}<span aria-hidden="true">{expanded ? "−" : "+"}</span>
     </button>

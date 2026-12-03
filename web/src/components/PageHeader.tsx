@@ -1,0 +1,14 @@
+import type { ReactNode } from "react";
+
+export function PageHeader({ eyebrow, title, description, action, mark }: {
+  eyebrow: string; title: string; description?: string; action?: ReactNode; mark?: ReactNode;
+}) {
+  return <header className="page-header">
+    <div className="page-header-copy">
+      <p className="page-eyebrow">{mark && <span className="brand-mark" aria-hidden="true">{mark}</span>}{eyebrow}</p>
+      <h1>{title}</h1>
+      {description && <p className="page-description">{description}</p>}
+    </div>
+    {action && <div className="page-header-action">{action}</div>}
+  </header>;
+}
