@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { GRADE_SOURCE, getGradeHistory, gradeSourcesFor, summarizeGrades, type GradeHistory as History } from "../lib/gradeHistory";
+import { GRADE_SOURCE, getGradeHistory, summarizeGrades, type GradeHistory as History } from "../lib/gradeHistory";
 import { termKey, termLabel } from "../lib/term";
 
 const countLabel = (count: number) => count.toLocaleString("en-US");
@@ -22,15 +22,12 @@ export function GradeHistory({ courseCode }: { courseCode: string | null }) {
   const selectedTerms = history?.terms.filter(term => selection === "all" || termKey(term) === selection) ?? [];
   const summary = summarizeGrades(selectedTerms);
   const outsideRelease = Boolean(courseCode && !GRADE_SOURCE.units.includes(courseCode.slice(0, 2)));
-  const otherGradesUrl = courseCode ? `https://myclassgrades.com/school/rutgers/subject/${encodeURIComponent(courseCode.slice(0, 6))}` : "https://myclassgrades.com/school/rutgers";
-  const sources = selectedTerms.length ? gradeSourcesFor(selectedTerms) : GRADE_SOURCE.sources;
   return <section className="grade-history" aria-label={`Grade history${courseCode ? ` for ${courseCode}` : ""}`} aria-busy={loading}>
     <div className="grade-history-heading"><div><h2>Grade history</h2><p>{courseCode ? `${courseCode} · ` : ""}All instructors</p></div>
       {history && <span className="grade-history-badge">{selectedTerms.length === 1 ? termLabel(selectedTerms[0]) : `${selectedTerms.length} semesters`}</span>}
     </div>
     {loading ? <p className="hint" role="status">Loading past grades…</p> : failed ? <p className="hint" role="status">Couldn't load past grades. <button className="filter-reset" onClick={() => setAttempt(value => value + 1)}>Try again</button></p> : !history ?
       <div><p className="hint">{outsideRelease ? `School ${courseCode!.slice(0, 2)} isn't included in the grade releases used here.` : "The released records don't include grades for this exact course listing."} {GRADE_SOURCE.coverageNote} Missing records do not mean a zero GPA.</p>
-        <a className="grade-source" href={otherGradesUrl} target="_blank" rel="noopener noreferrer">Check this subject on My Class Grades ↗</a>
       </div> : <>
       <label className="grade-term-picker"><span>Semester</span><select className="input" aria-label={`Grade history semester for ${courseCode}`} value={selection} onChange={e => setSelection(e.target.value)}>
         <option value="all">All available semesters</option>{history.terms.map(term => <option key={termKey(term)} value={termKey(term)}>{termLabel(term)}</option>)}
@@ -46,6 +43,5 @@ export function GradeHistory({ courseCode }: { courseCode: string | null }) {
         </div>)}
       </div> : <p className="hint">No letter grades were reported for this selection.</p>}
     </>}
-    <div className="grade-credits">{sources.map(source => <a key={source.id} href={source.source} target="_blank" rel="noopener noreferrer" aria-label={source.label} title={source.label}>{source.id === "sas" ? "Grades LLC" : "Scarlet Sync"} ↗</a>)}</div>
   </section>;
 }

@@ -60,7 +60,7 @@ export function SectionRow({
 
   return (
     <div
-      className={`section-row ${open ? "section-row-open" : ""} ${justOpened ? "just-opened" : ""}`}
+      className={`section-row ${open === true ? "section-row-open" : open === false ? "section-row-closed" : ""} ${justOpened ? "just-opened" : ""}`}
       onClick={onClick}
     >
       <div className="section-row-header">
