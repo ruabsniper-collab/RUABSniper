@@ -137,7 +137,7 @@ export function MySchedulePage() {
 
   return (
     <div className="schedule-page">
-      <PageHeader eyebrow="Plan your semester" title="My schedule" description="Your classes, with room for what's next." />
+      <PageHeader title="My schedule" />
       <p className="hint">Add your registered classes to filter out conflicts in Search.</p>
 
       <div className="schedule-tabs">
@@ -197,7 +197,7 @@ export function MySchedulePage() {
             </button>
           </div>
         ))}
-        {blocks.length === 0 && <div className="schedule-empty"><h2>A little room to plan.</h2><p>Add your classes below or import a schedule screenshot.</p></div>}
+        {blocks.length === 0 && <div className="schedule-empty"><h2>No classes added</h2><p>Add a class below or import your schedule.</p></div>}
       </div>
 
       <section className="schedule-add" aria-label="Add classes to schedule">

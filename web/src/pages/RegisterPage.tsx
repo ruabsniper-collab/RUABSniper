@@ -125,7 +125,7 @@ export function RegisterPage() {
     <div className="register-page">
       <Link className="back-link" to="/watches">← Your snipes</Link>
       <div className="register-hero">
-      <PageHeader eyebrow="Ready when you are" title="Register for this section" description={label || (section ? section.courses.title : "Section details are loading below")} />
+      <PageHeader title="Register for this section" description={label || (section ? section.courses.title : "Section details are loading below")} />
       <div className="index-bar">
         <div>
           <p className="index-number">Index {indexNumber || "—"}</p>

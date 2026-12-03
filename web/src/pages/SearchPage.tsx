@@ -237,7 +237,7 @@ export function SearchPage() {
   return (
     <div>
       <PullToRefreshIndicator pull={pull} refreshing={refreshing} threshold={threshold} />
-      <PageHeader eyebrow="Rutgers · New Brunswick" title="RUAB Sniper" description="Find your class. Make your move." mark={<TargetIcon />} action={<select
+      <PageHeader title="RUAB Sniper" mark={<TargetIcon />} action={<select
           className="input search-term"
           aria-label="Semester"
           value={termKey(term)}
