@@ -47,11 +47,16 @@ export function CourseFilters({ query, onQueryChange, value: v, onChange, option
         {query && <button className="search-clear" aria-label="Clear search" onClick={() => onQueryChange("")}>×</button>}
       </div>
     </div>
+    <div className="discovery-order">
+      <label><span>Sort by</span><select className="input" aria-label="Sort results" value={v.sortByGpa ? "gpa" : v.sortByRating ? "rating" : "default"}
+        onChange={e => onChange({ sortByGpa: e.target.value === "gpa", sortByRating: e.target.value === "rating" })}>
+        <option value="rating">Top professors</option><option value="gpa">Highest GPA</option><option value="default">Course order</option>
+      </select></label>
+      {(count > 0 || !v.sortByRating) && <button className="filter-reset" onClick={reset}>Reset all</button>}
+    </div>
 
     <section className="professor-priority" aria-label="Rate My Professors">
-      <div className="professor-priority-heading"><h2><span aria-hidden="true">★</span> Rate My Professors</h2>
-        {(count > 0 || !v.sortByRating) && <button className="filter-reset" onClick={reset}>Reset all</button>}
-      </div>
+      <div className="professor-priority-heading"><h2><span aria-hidden="true">★</span> Rate My Professors</h2></div>
       <fieldset className="rating-quick-picks"><legend>Minimum rating</legend>
         <div className="rating-options">{[null, 3, 3.5, 4, 4.5].map(rating => <button key={String(rating)}
           aria-pressed={v.minRating === rating} className={v.minRating === rating ? "selected" : ""}
@@ -60,20 +65,16 @@ export function CourseFilters({ query, onQueryChange, value: v, onChange, option
       <div className="professor-quick-controls">
         <label><span>Rating count</span><select className="input" aria-label="Number of ratings" value={v.minRatingCount} onChange={e => onChange({ minRatingCount: Number(e.target.value) })}>
           <option value={0}>Any count</option>{[5, 10, 20, 50].map(n => <option key={n} value={n}>{n}+ ratings</option>)}</select></label>
-        <label><span>Sort by</span><select className="input" aria-label="Sort results" value={v.sortByGpa ? "gpa" : v.sortByRating ? "rating" : "default"}
-          onChange={e => onChange({ sortByGpa: e.target.value === "gpa", sortByRating: e.target.value === "rating" })}>
-          <option value="rating">Best RMP</option><option value="gpa">Highest GPA</option><option value="default">Course order</option>
+        <label><span>Minimum course GPA</span><select className="input" aria-label="Minimum course GPA" value={v.minGpa ?? ""}
+          onChange={e => onChange({ minGpa: e.target.value === "" ? null : Number(e.target.value) })}>
+          <option value="">Any GPA</option>{[2, 2.5, 3, 3.5].map(gpa => <option key={gpa} value={gpa}>{gpa.toFixed(1)}+</option>)}
         </select></label>
       </div>
       {v.minRatingCount > 0 && <p className="filter-footnote">Each instructor needs at least {v.minRatingCount} ratings.</p>}
+      {(v.minGpa != null || v.sortByGpa) && <p className="filter-footnote">Historical GPA across all instructors.{v.minGpa != null ? " Courses without grade records are excluded." : " Courses without grade records appear last."}</p>}
     </section>
 
     <section className="catalog-pickers" aria-label="Browse by subject and core">
-      <label className="gpa-filter-row"><span>Minimum course GPA</span><select className="input" aria-label="Minimum course GPA" value={v.minGpa ?? ""}
-        onChange={e => onChange({ minGpa: e.target.value === "" ? null : Number(e.target.value) })}>
-        <option value="">Any GPA</option>{[2, 2.5, 3, 3.5].map(gpa => <option key={gpa} value={gpa}>{gpa.toFixed(1)}+</option>)}
-      </select></label>
-      {(v.minGpa != null || v.sortByGpa) && <p className="gpa-filter-note">Historical course grades, across all instructors. Non-SAS coverage is Spring 2026 only.{v.minGpa != null ? " Courses without released grades are excluded." : " Courses without released grades appear last."}</p>}
       <fieldset className="section-status-filter"><legend>Sections</legend>
         <div className="section-status-options">{(["all", "open", "closed"] as const).map(status => <button key={status}
           aria-pressed={v.availability === status} className={v.availability === status ? "selected" : ""}

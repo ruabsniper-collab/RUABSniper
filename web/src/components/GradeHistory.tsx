@@ -25,7 +25,9 @@ export function GradeHistory({ courseCode }: { courseCode: string | null }) {
   const otherGradesUrl = courseCode ? `https://myclassgrades.com/school/rutgers/subject/${encodeURIComponent(courseCode.slice(0, 6))}` : "https://myclassgrades.com/school/rutgers";
   const sources = selectedTerms.length ? gradeSourcesFor(selectedTerms) : GRADE_SOURCE.sources;
   return <section className="grade-history" aria-label={`Grade history${courseCode ? ` for ${courseCode}` : ""}`} aria-busy={loading}>
-    <div className="grade-history-heading"><div><h2>Grade history</h2><p>{courseCode ? `${courseCode} · ` : ""}All instructors</p></div><span className="grade-history-badge">Official records</span></div>
+    <div className="grade-history-heading"><div><h2>Grade history</h2><p>{courseCode ? `${courseCode} · ` : ""}All instructors</p></div>
+      {history && <span className="grade-history-badge">{selectedTerms.length === 1 ? termLabel(selectedTerms[0]) : `${selectedTerms.length} semesters`}</span>}
+    </div>
     {loading ? <p className="hint" role="status">Loading past grades…</p> : failed ? <p className="hint" role="status">Couldn't load past grades. <button className="filter-reset" onClick={() => setAttempt(value => value + 1)}>Try again</button></p> : !history ?
       <div><p className="hint">{outsideRelease ? `School ${courseCode!.slice(0, 2)} isn't included in the grade releases used here.` : "The released records don't include grades for this exact course listing."} {GRADE_SOURCE.coverageNote} Missing records do not mean a zero GPA.</p>
         <a className="grade-source" href={otherGradesUrl} target="_blank" rel="noopener noreferrer">Check this subject on My Class Grades ↗</a>
@@ -43,10 +45,18 @@ export function GradeHistory({ courseCode }: { courseCode: string | null }) {
           <span className="grade-letter">{grade}</span><span className="grade-track" aria-hidden="true"><span style={{ width: `${percent * 100}%` }} /></span><span className="grade-percent">{(percent * 100).toFixed(1)}%</span>
         </div>)}
       </div> : <p className="hint">No letter grades were reported for this selection.</p>}
-      <p className="grade-history-note">{countLabel(summary.reportedGrades)} reported grades · {selectedTerms.length} {selectedTerms.length === 1 ? "semester" : "semesters"}.
-        {summary.otherGrades > 0 && ` ${countLabel(summary.otherGrades)} other marks excluded from GPA and percentages${summary.withdrawals ? `, including ${countLabel(summary.withdrawals)} withdrawals` : ""}.`}</p>
-      <details className="grade-method"><summary>How these numbers are calculated</summary><p>Weighted average of released letter-grade counts: A = 4, B+ = 3.5, B = 3, C+ = 2.5, C = 2, D = 1, F/XF = 0. Other marks, including withdrawals and pass/no-credit, are excluded from GPA and chart percentages. The F bar includes XF. Historical course totals combine all instructors and sections; they aren't a prediction for this professor.</p></details>
     </>}
-    {sources.map(source => <a key={source.id} className="grade-source" href={source.source} target="_blank" rel="noopener noreferrer">Source: {source.label} ↗</a>)}
+    <details className="grade-about">
+      <summary><span>Rutgers · {sources.map(source => source.id === "sas" ? "Grades LLC" : "Scarlet Sync").join(" / ")}</span><span>About grades <span className="disclosure-chevron" aria-hidden="true">⌄</span></span></summary>
+      <div className="grade-about-content">
+        {history && <>
+          <p>GPA is weighted by letter-grade counts across all instructors and sections. It doesn't predict a particular professor's grades.</p>
+          <p className="grade-scale">A 4 · B+ 3.5 · B 3 · C+ 2.5 · C 2 · D 1 · F/XF 0</p>
+          <p>{countLabel(summary.reportedGrades)} reported grades.{summary.otherGrades > 0 && ` ${countLabel(summary.otherGrades)} other marks${summary.withdrawals ? `, including ${countLabel(summary.withdrawals)} withdrawals,` : ""} are excluded from GPA and percentages.`} The F bar includes XF. Non-letter marks, including withdrawals and pass/no-credit, are excluded.</p>
+        </>}
+        <p>{GRADE_SOURCE.coverageNote}</p>
+        <div className="grade-source-links">{sources.map(source => <a key={source.id} href={source.source} target="_blank" rel="noopener noreferrer" aria-label={source.label} title={source.label}>{source.id === "sas" ? "Grades LLC" : "Scarlet Sync"} ↗</a>)}</div>
+      </div>
+    </details>
   </section>;
 }
