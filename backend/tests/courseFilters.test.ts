@@ -3,6 +3,7 @@ import test from "node:test";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { readFileSync } from "node:fs";
+import { parseTimeToMilitary } from "../../web/src/lib/time.js";
 
 test("catalog choices cover all pages and cache only successful term-specific results", async () => {
   const webRequire = createRequire(new URL("../../web/package.json", import.meta.url));
@@ -35,7 +36,7 @@ test("catalog choices cover all pages and cache only successful term-specific re
   } finally { globalThis.fetch = originalFetch; await server.close(); }
 });
 
-test("clicking core buttons and choosing a subject change independent filters without modifying search text", async () => {
+test("course controls preserve independent filters and reset time limits without modifying search text", async () => {
   const webRequire = createRequire(new URL("../../web/package.json", import.meta.url));
   const { createServer } = await import(pathToFileURL(webRequire.resolve("vite")).href);
   const root = fileURLToPath(new URL("../../web/", import.meta.url));
@@ -89,11 +90,37 @@ test("clicking core buttons and choosing a subject change independent filters wi
     assert.equal(value.subjectCode, "119"); assert.equal(query, "");
     nodes = render(); nodes.find(node => node.type === "button" && node.props["aria-controls"] === "course-filter-panel").props.onClick();
     expanded = true; nodes = render(); assert.equal(nodes.some(node => node.props?.id === "course-filter-panel"), expanded);
+    const timeInput = (label: string) => render().find(node => node.type === "input" && node.props["aria-label"] === label);
+    assert.equal(button(render(), "Reset times").props.disabled, true);
+    timeInput("Earliest start").props.onInput({ currentTarget: { value: "09:00" } });
+    timeInput("Latest end").props.onChange({ currentTarget: { value: "17:00" } });
+    assert.equal(timeInput("Earliest start").props.value, "09:00");
+    assert.equal(timeInput("Latest end").props.value, "17:00");
+    assert.equal(button(render(), "Reset times").props.disabled, false);
+    const unrelatedFilters = { ...value };
+    button(render(), "Reset times").props.onClick();
+    assert.deepEqual(value, { ...unrelatedFilters, earliestStartText: "", latestEndText: "" }, "Reset times only removes the two time limits");
+    assert.equal(timeInput("Earliest start").props["data-empty"], true);
+    assert.equal(timeInput("Latest end").props["data-empty"], true);
+    assert.equal(parseTimeToMilitary(value.earliestStartText) ?? undefined, undefined, "Reset removes the search bound, rather than setting midnight");
+    assert.equal(parseTimeToMilitary(value.latestEndText) ?? undefined, undefined);
+    timeInput("Earliest start").props.onInput({ currentTarget: { value: "00:00" } });
+    assert.equal(timeInput("Earliest start").props["data-empty"], false, "Midnight remains a valid selected time");
+    timeInput("Earliest start").props.onInput({ currentTarget: { value: "" } });
+    assert.equal(value.earliestStartText, "", "A native picker that emits input instead of change also clears state");
+    timeInput("Latest end").props.onChange({ currentTarget: { value: "19:00" } });
+    timeInput("Latest end").props.onBlur({ currentTarget: { value: "" } });
+    assert.equal(value.latestEndText, "", "Picker changes are reconciled on dismissal as a fallback");
+    assert.equal(activeFilterCount(value), activeFilterCount(unrelatedFilters) - 1);
     const countSelect = nodes.find(node => node.type === "select" && node.props.children?.some?.((child: any) => child?.props?.children === "Any count"));
     assert.ok(countSelect); countSelect.props.onChange({ target: { value: "20" } }); assert.equal(value.minRatingCount, 20);
-    query = "biology"; button(render(), "Closed").props.onClick(); nodes = render(); button(nodes, "Reset all").props.onClick();
+    query = "biology"; button(render(), "Closed").props.onClick();
+    timeInput("Earliest start").props.onInput({ currentTarget: { value: "10:00" } });
+    timeInput("Latest end").props.onInput({ currentTarget: { value: "18:00" } });
+    nodes = render(); button(nodes, "Reset all").props.onClick();
     assert.equal(value.availability, "all");
     assert.equal(value.minGpa, null); assert.equal(value.sortByGpa, false);
+    assert.equal(value.earliestStartText, ""); assert.equal(value.latestEndText, "");
     assert.equal(activeFilterCount(value), 0); assert.equal(query, "biology", "Reset filters keeps the typed query");
     nodes = render(); button(nodes, "4+").props.onClick();
     assert.equal(value.minRating, 4); assert.equal(value.includeUnrated, false, "A minimum rating excludes unrated instructors");
