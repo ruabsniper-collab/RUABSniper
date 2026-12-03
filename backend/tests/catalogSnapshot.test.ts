@@ -102,3 +102,58 @@ test("background warming deduplicates; new queries and GPA filters use local met
     assert.equal(seats, 5); assert.equal(snapshots, 2);
   } finally { globalThis.fetch = originalFetch; await vite.close(); }
 });
+
+test("matching cards render before a held seat feed, while availability filters wait and aborted searches stay cancelled", async () => {
+  const vite = await server();
+  const originalFetch = globalThis.fetch;
+  let release!: () => void;
+  let gate = Promise.resolve();
+  globalThis.fetch = async input => {
+    const url = new URL(String(input), "https://example.test");
+    if (url.pathname === "/api/catalog") return new Response(JSON.stringify(packCatalog(2027, 1, [course], [professor])));
+    if (url.pathname === "/api/availability") {
+      await gate;
+      return new Response(JSON.stringify({ openIndexes: ["12345"], checkedAt: new Date().toISOString() }));
+    }
+    throw new Error(`Unexpected metadata request: ${url.pathname}`);
+  };
+  try {
+    const { warmCatalogSnapshot } = await vite.ssrLoadModule("/src/lib/catalogSnapshot.ts");
+    const { searchCourses, browseSections, getCourseSections } = await vite.ssrLoadModule("/src/lib/courses.ts");
+    const term = { year: 2027, code: 1 };
+    await warmCatalogSnapshot(term);
+    for (const browse of [false, true]) {
+      gate = new Promise<void>(resolve => { release = resolve; });
+      let preview!: Section[]; let completed = false;
+      let previewed!: () => void;
+      const ready = new Promise<void>(resolve => { previewed = resolve; });
+      const onPreview = (sections: Section[]) => { preview = sections; previewed(); };
+      const signal = new AbortController().signal;
+      const running = (browse ? browseSections(term, signal, true, "all", onPreview) : searchCourses({ term, query: "biology", sortByRating: true }, signal, onPreview))
+        .then((sections: Section[]) => { completed = true; return sections; });
+      try {
+        await Promise.race([ready, new Promise((_, reject) => setTimeout(() => reject(new Error("Preview waited for seats")), 1000))]);
+        assert.equal(completed, false);
+        assert.equal(preview.length, 2);
+        assert.ok(preview.every(section => section.open === null && section.availabilityCheckedAt === null), "Preview must not claim seats are open or closed");
+      } finally { release(); }
+      const verified = await running;
+      assert.deepEqual(verified.map(section => section.open), [true, false]);
+    }
+    for (const availability of ["open", "closed"]) {
+      let previews = 0;
+      const sections = await searchCourses({ term, query: "biology", availability }, new AbortController().signal, () => { previews++; });
+      assert.equal(previews, 0, "Availability-filtered results require fresh verification");
+      assert.ok(sections.every((section: Section) => section.open === (availability === "open")));
+    }
+    const detail = await getCourseSections("bio");
+    assert.deepEqual(detail.map((s: Section) => s.section_number), ["01", "02"], "Course details retain normal section order");
+    assert.equal(detail[1].courses.course_string, "11:119:101", "Cached detail uses the exact section listing");
+    assert.deepEqual(detail.map((s: Section) => s.open), [true, false], "Cached metadata still receives a new live seat check");
+    const cancelled = new AbortController();
+    cancelled.abort();
+    let previews = 0;
+    await assert.rejects(searchCourses({ term, query: "biology" }, cancelled.signal, () => { previews++; }));
+    assert.equal(previews, 0);
+  } finally { release?.(); globalThis.fetch = originalFetch; await vite.close(); }
+});

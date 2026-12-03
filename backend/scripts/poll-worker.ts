@@ -1,5 +1,5 @@
 // The persistent sniper loop — polls the SOC "open sections" endpoint every
-// ~1.5-1.75 seconds between cycle starts, instead of relying on an external per-minute
+// ~1-1.1 seconds between cycle starts, instead of relying on an external per-minute
 // cron trigger.
 //
 // Why this exists at all: every free scheduled-trigger service (GitHub
@@ -34,13 +34,10 @@
 import "dotenv/config";
 import { pollOnce } from "../lib/pollOnce.js";
 import { termLabel } from "../lib/term.js";
+import type { Term } from "../lib/term.js";
+import { POLL_INTERVAL_MS, POLL_JITTER_MS, pollDelay } from "../lib/pollTiming.js";
 
-const BASE_INTERVAL_MS = 1500;
-const JITTER_MS = 250;
-const RETRY_INTERVAL_MS = 2500;
-const RETRY_JITTER_MS = 800;
-const MAX_BACKOFF_MS = 30_000;
-const HEARTBEAT_EVERY = 120; // ~ every 3-4 minutes at the base interval
+const HEARTBEAT_EVERY = 60;
 
 let stopping = false;
 process.on("SIGINT", () => { stopping = true; });
@@ -51,16 +48,20 @@ function sleep(ms: number): Promise<void> {
 }
 
 async function main() {
-  console.log(`[poll-worker] starting, base interval ${BASE_INTERVAL_MS}ms + up to ${JITTER_MS}ms jitter`);
+  console.log(`[poll-worker] starting, base interval ${POLL_INTERVAL_MS}ms + up to ${POLL_JITTER_MS}ms jitter`);
 
   let consecutiveFailures = 0;
   let iteration = 0;
+  let prefetchTerms: Term[] = [];
+  let cycleTotalMs = 0;
+  let longestCycleMs = 0;
 
   while (!stopping) {
     const startedAt = performance.now();
     iteration++;
     try {
-      const result = await pollOnce();
+      const result = await pollOnce({ prefetchTerms });
+      prefetchTerms = [...result.termsChecked, ...result.termErrors].map(item => item.term);
       // A failed feed is reported in the result rather than thrown.
       // Back off when every requested term fails; keep successful terms moving.
       const allTermsFailed = result.termErrors.length > 0 && result.termsChecked.length === 0;
@@ -76,7 +77,7 @@ async function main() {
         console.log(`[poll-worker] ${result.closedAgain} watch(es) closed again`);
       }
       if (iteration % HEARTBEAT_EVERY === 0) {
-        console.log(`[poll-worker] alive — iteration ${iteration}, ${result.checked} watch(es) tracked`);
+        console.log(`[poll-worker] alive — iteration ${iteration}, ${result.checked} watch(es) tracked, current cycle ${Math.round(performance.now() - startedAt)}ms, previous cycles avg ${Math.round(cycleTotalMs / Math.max(1, iteration - 1))}ms, max ${Math.round(longestCycleMs)}ms`);
       }
     } catch (err) {
       consecutiveFailures++;
@@ -86,9 +87,10 @@ async function main() {
     // Include request time in the normal interval so each check doesn't
     // add another full sleep after its network round-trips. Keep checks
     // sequential and retain the full retry delay after failures.
-    const delay = consecutiveFailures > 0
-      ? Math.min(MAX_BACKOFF_MS, RETRY_INTERVAL_MS * 2 ** consecutiveFailures) + Math.random() * RETRY_JITTER_MS
-      : Math.max(250, BASE_INTERVAL_MS + Math.random() * JITTER_MS - (performance.now() - startedAt));
+    const cycleMs = performance.now() - startedAt;
+    cycleTotalMs += cycleMs;
+    longestCycleMs = Math.max(longestCycleMs, cycleMs);
+    const delay = pollDelay(cycleMs, consecutiveFailures);
     await sleep(delay);
   }
 

@@ -4,7 +4,7 @@
 // all) share one implementation instead of drifting apart.
 //
 // Deliberately silent by default (no console.log calls in here) — the
-// worker calls this every ~2-3 seconds forever, and logging per-term
+// worker calls this about once a second, and logging per-term
 // "N open indexes" at that cadence would flood the log with tens of
 // thousands of near-identical lines a day. Callers that want that detail
 // (poll-and-notify.ts, run rarely) log the returned summary themselves.
@@ -29,7 +29,7 @@ type WatchRow = {
 };
 
 async function loadWatches(): Promise<WatchRow[]> {
-  const { data, error } = await supabaseAdmin.from("watches").select("*");
+  const { data, error } = await supabaseAdmin.from("watches").select("id,device_id,term_year,term_code,index_number,last_status,notified_at");
   if (error) throw error;
   return (data ?? []) as WatchRow[];
 }
@@ -61,105 +61,129 @@ export type PollResult = {
   termErrors: { term: Term; message: string }[];
 };
 
-export async function pollOnce(): Promise<PollResult> {
-  const watches = await loadWatches();
-  closeConfirmations.retain(new Set(watches.map(w => w.id)));
-  if (watches.length === 0) {
-    return { checked: 0, opened: 0, closedAgain: 0, openedLabels: [], termsChecked: [], termErrors: [] };
-  }
+export async function pollOnce(options: { prefetchTerms?: Term[] } = {}): Promise<PollResult> {
+  type Feed = { ok: true; openSet: Set<string> } | { ok: false; error: unknown };
+  const feeds = new Map<string, Promise<Feed>>();
+  const fetchFeed = (term: Term) => {
+    const key = termKey(term);
+    let request = feeds.get(key);
+    if (!request) {
+      // Handle failures immediately, including a prefetched term whose last
+      // watch was removed while this read was in flight.
+      request = fetchOpenIndexes(term).then(openSet => ({ ok: true as const, openSet }), error => ({ ok: false as const, error }));
+      feeds.set(key, request);
+    }
+    return request;
+  };
+  // Only terms are remembered. Watches and seats are read afresh every cycle,
+  // so pausing/removing a watch takes effect before any delivery can be claimed.
+  for (const term of (options.prefetchTerms ?? []).slice(0, 4)) void fetchFeed(term);
+  try {
+    const watches = await loadWatches();
+    closeConfirmations.retain(new Set(watches.map(w => w.id)));
+    if (watches.length === 0) {
+      return { checked: 0, opened: 0, closedAgain: 0, openedLabels: [], termsChecked: [], termErrors: [] };
+    }
 
-  const termsToCheck = new Map<string, Term>();
-  for (const w of watches)
-    termsToCheck.set(termKey({ year: w.term_year, code: w.term_code }), { year: w.term_year, code: w.term_code });
+    const termsToCheck = new Map<string, Term>();
+    for (const w of watches)
+      termsToCheck.set(termKey({ year: w.term_year, code: w.term_code }), { year: w.term_year, code: w.term_code });
 
-  const termsChecked: PollResult["termsChecked"] = [];
-  const termErrors: PollResult["termErrors"] = [];
+    const termsChecked: PollResult["termsChecked"] = [];
+    const termErrors: PollResult["termErrors"] = [];
 
-  let opened = 0;
-  let closedAgain = 0;
-  const openedLabels: string[] = [];
+    let opened = 0;
+    let closedAgain = 0;
+    const openedLabels: string[] = [];
 
-  async function processWatch(w: WatchRow, openSet: Set<string>) {
-    const isOpenNow = openSet.has(w.index_number);
-    const confirmedClosed = closeConfirmations.observe(w.id, isOpenNow, w.last_status, w.notified_at);
+    async function processWatch(w: WatchRow, openSet: Set<string>) {
+      const isOpenNow = openSet.has(w.index_number);
+      const confirmedClosed = closeConfirmations.observe(w.id, isOpenNow, w.last_status, w.notified_at);
 
-    if (isOpenNow && (!w.last_status || w.notified_at === null)) {
-      // Open + null notified_at means a previous delivery failed. Back off
-      // that device without slowing feed checks or other devices' alerts.
-      if (w.last_status && !canRetryPush(w.device_id)) return;
-      // closed -> open: notify just this watch's device, right away.
-      //
-      // This UPDATE ... WHERE last_status = false is the atomic claim on
-      // "am I the one who gets to notify for this flip" -- poll-worker.ts's
-      // loop and web/api/poll.ts's 1-minute cron both run against the same
-      // watches table at once, by design (see poll-worker.ts's comment),
-      // and a plain read-then-send-then-write let both of them read
-      // last_status=false in the same window and both send a push before
-      // either write landed -- confirmed as the actual cause of duplicate
-      // "seat opened" notifications in production, not just a theoretical
-      // race. Postgres serializes concurrent UPDATEs to the same row, so
-      // exactly one caller's WHERE clause still matches and gets a row
-      // back; only that one is allowed to send. The loser affects zero
-      // rows and silently skips -- no error, no double-notify.
-      // Pending retries instead compare last_status=true AND notified_at
-      // IS NULL; claiming sets a timestamp so concurrent retries also lose.
-      const claimedAt = new Date().toISOString();
-      let claim = supabaseAdmin
-        .from("watches")
-        .update({ last_status: true, notified_at: claimedAt })
-        .eq("id", w.id)
-        .eq("device_id", w.device_id)
-        .eq("last_status", w.last_status);
-      claim = w.notified_at === null ? claim.is("notified_at", null) : claim.eq("notified_at", w.notified_at);
-      const [{ data: claimed, error: claimErr }, label, subscription] = await Promise.all([
-        claim.select("id"), sectionLabel(w.term_year, w.term_code, w.index_number).catch(() => `index ${w.index_number}`), preparePushSubscription(w.device_id),
-      ]);
-      if (claimErr) throw claimErr;
-      if (claimed && claimed.length > 0) {
-        if (!w.last_status) opened++;
-        if (!w.last_status) openedLabels.push(`${label} (device ${w.device_id})`);
-        const delivery = await sendPushToDevice(w.device_id, {
-          title: "A seat opened up!",
-          body: label,
-          // year/code let RegisterPage fetch this exact section instead of
-          // guessing "whichever term has this index number most recently"
-          // -- see web/src/lib/courses.ts's getSectionByIndex comment for
-          // why that guess is a real risk once more than one term is
-          // active at once (now normal, since Search added a term picker).
-          url: `/register?index=${w.index_number}&label=${encodeURIComponent(label)}&year=${w.term_year}&code=${w.term_code}`,
-        }, subscription);
-        if (delivery === "retry") {
-          // Release only this attempt's claim. Retain the truthful OPEN
-          // status, and let the next eligible cycle retry while still open.
-          const { error } = await supabaseAdmin.from("watches")
-            .update({ notified_at: null })
-            .eq("id", w.id).eq("last_status", true).eq("notified_at", claimedAt);
-          if (error) throw error;
+      if (isOpenNow && (!w.last_status || w.notified_at === null)) {
+        // Open + null notified_at means a previous delivery failed. Back off
+        // that device without slowing feed checks or other devices' alerts.
+        if (w.last_status && !canRetryPush(w.device_id)) return;
+        // closed -> open: notify just this watch's device, right away.
+        //
+        // This UPDATE ... WHERE last_status = false is the atomic claim on
+        // "am I the one who gets to notify for this flip" -- poll-worker.ts's
+        // loop and web/api/poll.ts's 1-minute cron both run against the same
+        // watches table at once, by design (see poll-worker.ts's comment),
+        // and a plain read-then-send-then-write let both of them read
+        // last_status=false in the same window and both send a push before
+        // either write landed -- confirmed as the actual cause of duplicate
+        // "seat opened" notifications in production, not just a theoretical
+        // race. Postgres serializes concurrent UPDATEs to the same row, so
+        // exactly one caller's WHERE clause still matches and gets a row
+        // back; only that one is allowed to send. The loser affects zero
+        // rows and silently skips -- no error, no double-notify.
+        // Pending retries instead compare last_status=true AND notified_at
+        // IS NULL; claiming sets a timestamp so concurrent retries also lose.
+        const claimedAt = new Date().toISOString();
+        let claim = supabaseAdmin
+          .from("watches")
+          .update({ last_status: true, notified_at: claimedAt })
+          .eq("id", w.id)
+          .eq("device_id", w.device_id)
+          .eq("last_status", w.last_status);
+        claim = w.notified_at === null ? claim.is("notified_at", null) : claim.eq("notified_at", w.notified_at);
+        const [{ data: claimed, error: claimErr }, label, subscription] = await Promise.all([
+          claim.select("id"), sectionLabel(w.term_year, w.term_code, w.index_number).catch(() => `index ${w.index_number}`), preparePushSubscription(w.device_id),
+        ]);
+        if (claimErr) throw claimErr;
+        if (claimed && claimed.length > 0) {
+          if (!w.last_status) opened++;
+          if (!w.last_status) openedLabels.push(`${label} (device ${w.device_id})`);
+          const delivery = await sendPushToDevice(w.device_id, {
+            title: "A seat opened up!",
+            body: label,
+            // year/code let RegisterPage fetch this exact section instead of
+            // guessing "whichever term has this index number most recently"
+            // -- see web/src/lib/courses.ts's getSectionByIndex comment for
+            // why that guess is a real risk once more than one term is
+            // active at once (now normal, since Search added a term picker).
+            url: `/register?index=${w.index_number}&label=${encodeURIComponent(label)}&year=${w.term_year}&code=${w.term_code}`,
+          }, subscription);
+          if (delivery === "retry") {
+            // Release only this attempt's claim. Retain the truthful OPEN
+            // status, and let the next eligible cycle retry while still open.
+            const { error } = await supabaseAdmin.from("watches")
+              .update({ notified_at: null })
+              .eq("id", w.id).eq("last_status", true).eq("notified_at", claimedAt);
+            if (error) throw error;
+          }
         }
+      } else if (confirmedClosed) {
+        // Re-arm only after sustained closure, and only for the generation
+        // we read. A delayed close must not erase a newer opening claim.
+        let closing = supabaseAdmin.from("watches").update({ last_status: false, notified_at: null })
+          .eq("id", w.id).eq("device_id", w.device_id).eq("last_status", true);
+        closing = w.notified_at === null ? closing.is("notified_at", null) : closing.eq("notified_at", w.notified_at);
+        const { data: closed, error } = await closing.select("id");
+        if (error) throw error;
+        closedAgain += closed?.length ?? 0;
       }
-    } else if (confirmedClosed) {
-      // Re-arm only after sustained closure, and only for the generation
-      // we read. A delayed close must not erase a newer opening claim.
-      let closing = supabaseAdmin.from("watches").update({ last_status: false, notified_at: null })
-        .eq("id", w.id).eq("device_id", w.device_id).eq("last_status", true);
-      closing = w.notified_at === null ? closing.is("notified_at", null) : closing.eq("notified_at", w.notified_at);
-      const { data: closed, error } = await closing.select("id");
-      if (error) throw error;
-      closedAgain += closed?.length ?? 0;
     }
+
+    await forEachConcurrent([...termsToCheck.values()], async term => {
+      let openSet: Set<string>;
+      try {
+        const feed = await fetchFeed(term);
+        if (!feed.ok) throw feed.error;
+        openSet = feed.openSet;
+        termsChecked.push({ term, openCount: openSet.size });
+      } catch (err) {
+        termErrors.push({ term, message: err instanceof Error ? err.message : String(err) });
+        return;
+      }
+      await forEachConcurrent(watches.filter(w => w.term_year === term.year && w.term_code === term.code), w => processWatch(w, openSet));
+    }, 4);
+
+    return { checked: watches.length, opened, closedAgain, openedLabels, termsChecked, termErrors };
+  } finally {
+    // A failed watch read or removed semester must not leave feed work
+    // running past this cycle and overlap the next one.
+    await Promise.all(feeds.values());
   }
-
-  await forEachConcurrent([...termsToCheck.values()], async term => {
-    let openSet: Set<string>;
-    try {
-      openSet = await fetchOpenIndexes(term);
-      termsChecked.push({ term, openCount: openSet.size });
-    } catch (err) {
-      termErrors.push({ term, message: err instanceof Error ? err.message : String(err) });
-      return;
-    }
-    await forEachConcurrent(watches.filter(w => w.term_year === term.year && w.term_code === term.code), w => processWatch(w, openSet));
-  }, 4);
-
-  return { checked: watches.length, opened, closedAgain, openedLabels, termsChecked, termErrors };
 }

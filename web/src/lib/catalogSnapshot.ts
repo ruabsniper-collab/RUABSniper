@@ -13,6 +13,18 @@ export function cachedCatalogSnapshot(term: Term) {
   return entry.data.courses;
 }
 
+export function cachedCourseSnapshot(courseId: string) {
+  for (const entry of cache.values()) {
+    if (entry.expires <= Date.now()) continue;
+    const course = entry.data.courses.find(course => course.id === courseId);
+    if (course) {
+      seedProfessorRatings(entry.data.ratings, entry.expires);
+      return course;
+    }
+  }
+  return null;
+}
+
 /** Warm once in the background; keystrokes keep their independent abort signals. */
 export function warmCatalogSnapshot(term: Term, force = false): Promise<void> {
   const key = termKey(term);

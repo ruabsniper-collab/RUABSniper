@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import webpush from "web-push";
 import { PushRetryState } from "../../web/server/pushRetry.js";
 import { CloseConfirmationState } from "../../web/server/closeConfirmation.js";
+import { pollDelay } from "../lib/pollTiming.js";
 
 // All traffic is intercepted. These tests never read .env or send real pushes.
 process.env.SUPABASE_URL = "https://example.test";
@@ -30,6 +31,10 @@ let holdTerm: { code: number; gate: Promise<void> } | undefined;
 let holdClaim: (() => Promise<void>) | undefined;
 let onSend: ((device: string) => void) | undefined;
 let onLookup: ((kind: string) => void) | undefined;
+let holdWatches: Promise<void> | undefined;
+let onFeed: ((term: number) => void) | undefined;
+let failWatchRead = false;
+let failFeed = false;
 
 // Advance the confirmation window without waiting in wall-clock time.
 // Other timers (including library timers) retain their real behavior.
@@ -53,13 +58,15 @@ globalThis.fetch = async (input, options = {}) => {
   const url = new URL(String(input));
   const json = (value: unknown) => new Response(JSON.stringify(value), { headers: { "content-type": "application/json" } });
   if (url.hostname === "sis.rutgers.edu") {
+    onFeed?.(Number(url.searchParams.get("term")));
     if (holdTerm?.code === Number(url.searchParams.get("term"))) await holdTerm.gate;
+    if (failFeed) return new Response("Unavailable", { status: 503 });
     return json([...open]);
   }
   assert.equal(url.hostname, "example.test", "No real network requests allowed");
   const table = url.pathname.split("/").at(-1);
   const method = options.method ?? "GET";
-  if (table === "watches" && method === "GET") return json(watches.filter(w => matches(w, url)));
+  if (table === "watches" && method === "GET") { await holdWatches; return failWatchRead ? new Response(JSON.stringify({ message: "Unavailable" }), { status: 503 }) : json(watches.filter(w => matches(w, url))); }
   if (table === "watches" && method === "PATCH") {
     if (holdClaim) await holdClaim();
     const update = JSON.parse(String(options.body));
@@ -121,6 +128,8 @@ function setup(prefix: string, count = 1) {
   failOnce = new Set(); expired = new Set(); sends = [];
   onConfirmationWait = undefined; beforeClose = undefined;
   holdPush = undefined; holdTerm = undefined; holdClaim = undefined; onSend = undefined; onLookup = undefined;
+  holdWatches = undefined; onFeed = undefined;
+  failWatchRead = false; failFeed = false;
 }
 
 async function closeSustained(mode: "worker" | "fallback") {
@@ -270,6 +279,69 @@ test("worker and fallback racing on the same opening send only one push", async 
   setup("cross-runtime");
   await Promise.all([run("worker"), run("fallback")]);
   assert.equal(sends.length, 1);
+});
+
+test("worker starts the fresh feed before the watch read finishes and does not fetch a known semester twice", async () => {
+  setup("prefetch-feed");
+  let release!: () => void;
+  holdWatches = new Promise<void>(resolve => { release = resolve; });
+  const feeds: number[] = [];
+  onFeed = term => { feeds.push(term); };
+  const running = pollOnce({ prefetchTerms: [{ year: 2027, code: 1 }, { year: 2027, code: 1 }] });
+  try {
+    assert.deepEqual(feeds, [1], "The feed starts immediately, without waiting for the watch-list round trip");
+    assert.equal(sends.length, 0, "Prefetching alone cannot authorize a notification");
+  } finally { release(); await running; }
+  assert.deepEqual(feeds, [1]);
+  assert.equal(sends.length, 1);
+});
+
+test("worker discovers new semesters and still waits for unused prefetched feeds after a watch is removed", async () => {
+  setup("prefetch-removed");
+  watches = [];
+  let release!: () => void;
+  holdTerm = { code: 9, gate: new Promise<void>(resolve => { release = resolve; }) };
+  let settled = false;
+  const running = pollOnce({ prefetchTerms: [{ year: 2027, code: 9 }] }).then(result => { settled = true; return result; });
+  try {
+    await new Promise(resolve => realSetTimeout(resolve, 20));
+    assert.equal(settled, false, "No background feed may outlive its cycle");
+    assert.equal(sends.length, 0, "Removed watches never notify from a cached list");
+  } finally { release(); await running; }
+  setup("prefetch-new-term", 2); watches[1].term_code = 9;
+  const feeds: number[] = []; onFeed = term => { feeds.push(term); };
+  await pollOnce({ prefetchTerms: [{ year: 2027, code: 1 }] });
+  assert.deepEqual(feeds.sort(), [1, 9]);
+  assert.equal(sends.length, 2);
+});
+
+test("one-second cadence includes request time, never overlaps long cycles and retains failure backoff", () => {
+  assert.equal(300 + pollDelay(300, 0, 0), 1000);
+  assert.equal(300 + pollDelay(300, 0, 1), 1100);
+  assert.equal(pollDelay(2000, 0, 0), 100);
+  assert.equal(pollDelay(100, 1, 0), 5000);
+  assert.equal(pollDelay(100, 8, 1), 30_800);
+});
+
+test("prefetched feed failures report normally; a failed watch read drains outstanding feed work before rejecting", async () => {
+  setup("prefetch-failure");
+  failFeed = true;
+  const result = await pollOnce({ prefetchTerms: [{ year: 2027, code: 1 }] });
+  assert.equal(result.termErrors.length, 1);
+  assert.equal(result.termsChecked.length, 0);
+  assert.equal(sends.length, 0);
+  assert.equal(watches[0].last_status, false, "A failed feed cannot claim or close a watch");
+  setup("prefetch-watch-failure"); failWatchRead = true;
+  let release!: () => void;
+  holdTerm = { code: 1, gate: new Promise<void>(resolve => { release = resolve; }) };
+  let settled = false;
+  const running = pollOnce({ prefetchTerms: [{ year: 2027, code: 1 }] });
+  const rejected = assert.rejects(running).then(() => { settled = true; });
+  try {
+    await new Promise(resolve => realSetTimeout(resolve, 20));
+    assert.equal(settled, false);
+    assert.equal(sends.length, 0);
+  } finally { release(); await rejected; }
 });
 
 test("worker and fallback racing on a pending retry send only one retry", async () => {

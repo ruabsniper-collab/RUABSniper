@@ -41,8 +41,8 @@ test("exact-section controls render before course/seat data or unrelated tabs lo
           export function render(url) {
             return renderToString(React.createElement(MemoryRouter, { initialEntries: [url] }, React.createElement(App)));
           }
-          export function renderSection(section) {
-            return renderToString(React.createElement(MemoryRouter, null, React.createElement(SectionRow, { section })));
+          export function renderSection(section, props = {}) {
+            return renderToString(React.createElement(MemoryRouter, null, React.createElement(SectionRow, { section, ...props })));
           }
         `;
       },
@@ -72,6 +72,13 @@ test("exact-section controls render before course/seat data or unrelated tabs lo
       availabilityCheckedAt: new Date().toISOString(), instructors: [], meeting_times: [], courses: { subject_code: "015", course_number: "112", title: "Academic Mentoring", credits: 1 } });
     assert.match(card, /href="https:\/\/sims.rutgers.edu\/webreg\/editSchedule.htm\?login=cas&amp;semesterSelection=12027&amp;indexList=00286"/);
     assert.doesNotMatch(card, /href="\/register|Copy index/, "Course cards skip the intermediary registration screen");
+    const preview = { index_number: "00286", term_year: 2027, term_code: 1, section_number: "01", open: null,
+      availabilityCheckedAt: null, instructors: [], meeting_times: [], courses: { subject_code: "015", course_number: "112", title: "Academic Mentoring", credits: 1 } };
+    const checking = renderSection(preview, { checkingSeats: true });
+    assert.match(checking, /CHECKING|Checking live seats/);
+    assert.doesNotMatch(checking, /Open in WebReg|>OPEN</, "Preview cards never invent an open seat or expose a registration action");
+    const expired = renderSection({ ...preview, open: true, availabilityCheckedAt: new Date(Date.now() - 46_000).toISOString() }, { checkingSeats: true });
+    assert.doesNotMatch(expired, /Open in WebReg|>OPEN</, "Existing seat status still expires during a background refresh");
     assert.doesNotMatch(html, /The server did not finish this Suspense boundary/);
     assert.equal(requests, 0);
   } finally {
