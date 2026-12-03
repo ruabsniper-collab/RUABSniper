@@ -1,5 +1,5 @@
 // The persistent sniper loop — polls the SOC "open sections" endpoint every
-// ~0.5-0.6 seconds between cycle starts, instead of relying on an external per-minute
+// ~0.25-0.35 seconds between cycle starts when requests fit, instead of relying on an external per-minute
 // cron trigger.
 //
 // Why this exists at all: every free scheduled-trigger service (GitHub
@@ -80,6 +80,7 @@ async function main() {
       }
       if (iteration % HEARTBEAT_EVERY === 0) {
         console.log(`[poll-worker] alive — iteration ${iteration}, ${result.checked} watch(es) tracked, current cycle ${Math.round(performance.now() - startedAt)}ms, previous cycles avg ${Math.round(cycleTotalMs / Math.max(1, iteration - 1))}ms, max ${Math.round(longestCycleMs)}ms`);
+        console.log(`[poll-worker] reads — watches ${Math.round(result.watchReadMs)}ms, slowest feed ${Math.round(Math.max(0, ...[...result.termsChecked, ...result.termErrors].map(item => item.feedMs)))}ms`);
       }
     } catch (err) {
       consecutiveFailures++;

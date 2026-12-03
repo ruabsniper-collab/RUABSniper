@@ -5,6 +5,7 @@ import webpush from "web-push";
 import { PushRetryState } from "../../web/server/pushRetry.js";
 import { CloseConfirmationState } from "../../web/server/closeConfirmation.js";
 import { pollDelay, retryAfterDelay } from "../lib/pollTiming.js";
+import { AlertTiming } from "../../web/server/alertTiming.js";
 
 // All traffic is intercepted. These tests never read .env or send real pushes.
 process.env.SUPABASE_URL = "https://example.test";
@@ -140,6 +141,23 @@ async function closeSustained(mode: "worker" | "fallback") {
 }
 
 for (const mode of ["worker", "fallback"] as const) {
+  test(`${mode}: alert timings distinguish processing from push acceptance without collecting phone or subscription details`, async () => {
+    setup(`${mode}-timing`);
+    const originalLog = console.log;
+    const records: string[] = [];
+    console.log = (...args: unknown[]) => { records.push(args.map(String).join(" ")); };
+    try { await run(mode); } finally { console.log = originalLog; }
+    const line = records.find(line => line.startsWith("[alert-timing] "))!;
+    assert.ok(line);
+    const timing = JSON.parse(line.slice("[alert-timing] ".length));
+    assert.equal(timing.outcome, "accepted");
+    assert.equal(timing.runtime, mode);
+    assert.equal(timing.index, "13913");
+    for (const key of ["claim", "label", "subscription", "push"]) assert.ok(Number.isFinite(timing.stagesMs[key]) && timing.stagesMs[key] >= 0);
+    assert.ok(timing.totalMs >= 0); assert.ok(timing.queueMs >= 0);
+    assert.doesNotMatch(line, /endpoint|p256dh|device_id|phoneMs|delivered/);
+  });
+
   test(`${mode}: eight slow recipients do not block the next opening alert`, async () => {
     setup(`${mode}-burst`, 9);
     let release!: () => void, ready!: () => void;
@@ -356,15 +374,27 @@ test("worker discovers new semesters and still waits for unused prefetched feeds
 });
 
 test("subsecond cadence includes request time, never overlaps long cycles and retains failure backoff", () => {
-  assert.equal(300 + pollDelay(300, 0, 0), 500);
-  assert.equal(300 + pollDelay(300, 0, 1), 600);
-  assert.equal(138 + pollDelay(138, 0, 0), 500, "Observed fast Ubuntu cycles include work time in the interval");
+  assert.equal(100 + pollDelay(100, 0, 0), 250);
+  assert.equal(100 + pollDelay(100, 0, 1), 350);
+  assert.equal(138 + pollDelay(138, 0, 0), 250, "Observed fast Ubuntu cycles include work time in the interval");
+  assert.equal(pollDelay(300, 0, 0), 100, "Cycles that exceed the target still rest before the next read");
   assert.equal(pollDelay(934, 0, 0), 100, "An observed slow cycle finishes before the minimum rest begins");
   assert.equal(pollDelay(2000, 0, 0), 100);
   assert.equal(pollDelay(100, 1, 0), 5000);
   assert.equal(pollDelay(100, 8, 1), 30_800);
   assert.equal(pollDelay(100, 0, 0, 120_000), 120_000, "Explicit feed cooldown wins even if another semester succeeded");
   assert.equal(pollDelay(100, 1, 0, 120_000), 120_000);
+});
+
+test("server timing uses a monotonic clock and measures accepted work and failed stages separately", async () => {
+  let now = 100;
+  const timing = new AlertTiming(80, () => now);
+  const value = await timing.measure("claim", async () => { now += 30; return "claimed"; });
+  assert.equal(value, "claimed");
+  await timing.measure("push", async () => { now += 50; });
+  assert.deepEqual(timing.summary("accepted"), { outcome: "accepted", queueMs: 20, totalMs: 100, stagesMs: { claim: 30, push: 50 } });
+  await assert.rejects(timing.measure("subscription", async () => { now += 10; throw new Error("lookup failed"); }));
+  assert.equal(timing.summary("retry").stagesMs.subscription, 10);
 });
 
 test("Rutgers retry delays survive feed errors and accept seconds or HTTP dates", async () => {

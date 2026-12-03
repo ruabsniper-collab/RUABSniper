@@ -4,7 +4,7 @@
 // all) share one implementation instead of drifting apart.
 //
 // Deliberately silent by default (no console.log calls in here) — the
-// worker calls this about twice a second, and logging per-term
+// worker calls this several times a second, and logging per-term
 // "N open indexes" at that cadence would flood the log with tens of
 // thousands of near-identical lines a day. Callers that want that detail
 // (poll-and-notify.ts, run rarely) log the returned summary themselves.
@@ -16,6 +16,7 @@ import { termKey, type Term } from "./term.js";
 import { CloseConfirmationState } from "../../web/server/closeConfirmation.js";
 import { forEachConcurrent } from "../../web/server/concurrent.js";
 import { createCycleLookup } from "../../web/server/cycleLookup.js";
+import { AlertTiming } from "../../web/server/alertTiming.js";
 
 const closeConfirmations = new CloseConfirmationState();
 
@@ -54,17 +55,18 @@ async function sectionLabel(termYear: number, termCode: number, indexNumber: str
 }
 
 export type PollResult = {
+  watchReadMs: number;
   checked: number;
   opened: number;
   closedAgain: number;
   openedLabels: string[];
-  termsChecked: { term: Term; openCount: number }[];
-  termErrors: { term: Term; message: string; retryAfterMs: number }[];
+  termsChecked: { term: Term; openCount: number; feedMs: number }[];
+  termErrors: { term: Term; message: string; retryAfterMs: number; feedMs: number }[];
 };
 
 export async function pollOnce(options: { prefetchTerms?: Term[] } = {}): Promise<PollResult> {
   const labelLookup = createCycleLookup<string>();
-  type Feed = { ok: true; openSet: Set<string> } | { ok: false; error: unknown };
+  type Feed = ({ ok: true; openSet: Set<string> } | { ok: false; error: unknown }) & { feedMs: number };
   const feeds = new Map<string, Promise<Feed>>();
   const fetchFeed = (term: Term) => {
     const key = termKey(term);
@@ -72,7 +74,8 @@ export async function pollOnce(options: { prefetchTerms?: Term[] } = {}): Promis
     if (!request) {
       // Handle failures immediately, including a prefetched term whose last
       // watch was removed while this read was in flight.
-      request = fetchOpenIndexes(term).then(openSet => ({ ok: true as const, openSet }), error => ({ ok: false as const, error }));
+      const started = performance.now();
+      request = fetchOpenIndexes(term).then(openSet => ({ ok: true as const, openSet, feedMs: performance.now() - started }), error => ({ ok: false as const, error, feedMs: performance.now() - started }));
       feeds.set(key, request);
     }
     return request;
@@ -81,10 +84,12 @@ export async function pollOnce(options: { prefetchTerms?: Term[] } = {}): Promis
   // so pausing/removing a watch takes effect before any delivery can be claimed.
   for (const term of (options.prefetchTerms ?? []).slice(0, 4)) void fetchFeed(term);
   try {
+    const watchReadStarted = performance.now();
     const watches = await loadWatches();
+    const watchReadMs = performance.now() - watchReadStarted;
     closeConfirmations.retain(new Set(watches.map(w => w.id)));
     if (watches.length === 0) {
-      return { checked: 0, opened: 0, closedAgain: 0, openedLabels: [], termsChecked: [], termErrors: [] };
+      return { watchReadMs, checked: 0, opened: 0, closedAgain: 0, openedLabels: [], termsChecked: [], termErrors: [] };
     }
 
     const termsToCheck = new Map<string, Term>();
@@ -98,7 +103,7 @@ export async function pollOnce(options: { prefetchTerms?: Term[] } = {}): Promis
     let closedAgain = 0;
     const openedLabels: string[] = [];
 
-    async function processWatch(w: WatchRow, openSet: Set<string>) {
+    async function processWatch(w: WatchRow, openSet: Set<string>, detectedAt: number) {
       const isOpenNow = openSet.has(w.index_number);
       const confirmedClosed = closeConfirmations.observe(w.id, isOpenNow, w.last_status, w.notified_at);
 
@@ -106,6 +111,7 @@ export async function pollOnce(options: { prefetchTerms?: Term[] } = {}): Promis
         // Open + null notified_at means a previous delivery failed. Back off
         // that device without slowing feed checks or other devices' alerts.
         if (w.last_status && !canRetryPush(w.device_id)) return;
+        const timing = new AlertTiming(detectedAt);
         // closed -> open: notify just this watch's device, right away.
         //
         // This UPDATE ... WHERE last_status = false is the atomic claim on
@@ -131,13 +137,16 @@ export async function pollOnce(options: { prefetchTerms?: Term[] } = {}): Promis
           .eq("last_status", w.last_status);
         claim = w.notified_at === null ? claim.is("notified_at", null) : claim.eq("notified_at", w.notified_at);
         const [{ data: claimed, error: claimErr }, label, subscription] = await Promise.all([
-          claim.select("id"), labelLookup(`${w.term_year}:${w.term_code}:${w.index_number}`, () => sectionLabel(w.term_year, w.term_code, w.index_number).catch(() => `index ${w.index_number}`)), preparePushSubscription(w.device_id),
+          timing.measure("claim", () => claim.select("id")),
+          timing.measure("label", () => labelLookup(`${w.term_year}:${w.term_code}:${w.index_number}`, () => sectionLabel(w.term_year, w.term_code, w.index_number).catch(() => `index ${w.index_number}`))),
+          timing.measure("subscription", () => preparePushSubscription(w.device_id)),
         ]);
-        if (claimErr) throw claimErr;
+        const logTiming = (outcome: Parameters<AlertTiming["summary"]>[0]) => console.log(`[alert-timing] ${JSON.stringify({ runtime: "worker", year: w.term_year, term: w.term_code, index: w.index_number, ...timing.summary(outcome) })}`);
+        if (claimErr) { logTiming("claim-error"); throw claimErr; }
         if (claimed && claimed.length > 0) {
           if (!w.last_status) opened++;
           if (!w.last_status) openedLabels.push(`${label} (device ${w.device_id})`);
-          const delivery = await sendPushToDevice(w.device_id, {
+          const delivery = await timing.measure("push", () => sendPushToDevice(w.device_id, {
             title: "A seat opened up!",
             body: label,
             // year/code let RegisterPage fetch this exact section instead of
@@ -146,7 +155,8 @@ export async function pollOnce(options: { prefetchTerms?: Term[] } = {}): Promis
             // why that guess is a real risk once more than one term is
             // active at once (now normal, since Search added a term picker).
             url: `/register?index=${w.index_number}&label=${encodeURIComponent(label)}&year=${w.term_year}&code=${w.term_code}`,
-          }, subscription);
+          }, subscription));
+          logTiming(delivery === "sent" ? "accepted" : delivery);
           if (delivery === "retry") {
             // Release only this attempt's claim. Retain the truthful OPEN
             // status, and let the next eligible cycle retry while still open.
@@ -170,19 +180,22 @@ export async function pollOnce(options: { prefetchTerms?: Term[] } = {}): Promis
 
     await forEachConcurrent([...termsToCheck.values()], async term => {
       let openSet: Set<string>;
+      let feedMs = 0;
       try {
         const feed = await fetchFeed(term);
+        feedMs = feed.feedMs;
         if (!feed.ok) throw feed.error;
         openSet = feed.openSet;
-        termsChecked.push({ term, openCount: openSet.size });
+        termsChecked.push({ term, openCount: openSet.size, feedMs });
       } catch (err) {
-        termErrors.push({ term, message: err instanceof Error ? err.message : String(err), retryAfterMs: err instanceof SocFeedError ? err.retryAfterMs : 0 });
+        termErrors.push({ term, message: err instanceof Error ? err.message : String(err), retryAfterMs: err instanceof SocFeedError ? err.retryAfterMs : 0, feedMs });
         return;
       }
-      await forEachConcurrent(watches.filter(w => w.term_year === term.year && w.term_code === term.code), w => processWatch(w, openSet), 16);
+      const detectedAt = performance.now();
+      await forEachConcurrent(watches.filter(w => w.term_year === term.year && w.term_code === term.code), w => processWatch(w, openSet, detectedAt), 16);
     }, 4);
 
-    return { checked: watches.length, opened, closedAgain, openedLabels, termsChecked, termErrors };
+    return { watchReadMs, checked: watches.length, opened, closedAgain, openedLabels, termsChecked, termErrors };
   } finally {
     // A failed watch read or removed semester must not leave feed work
     // running past this cycle and overlap the next one.

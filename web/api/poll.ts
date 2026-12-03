@@ -27,6 +27,7 @@ import webpush from "web-push";
 import { PushRetryState, type PushDeliveryResult } from "../server/pushRetry.js";
 import { forEachConcurrent } from "../server/concurrent.js";
 import { createCycleLookup } from "../server/cycleLookup.js";
+import { AlertTiming } from "../server/alertTiming.js";
 
 const pushRetries = new PushRetryState();
 
@@ -182,11 +183,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   let closedAgain = 0;
   const closingCandidates: WatchRow[] = [];
 
-  async function processWatch(w: WatchRow, openSet: Set<string>) {
+  async function processWatch(w: WatchRow, openSet: Set<string>, detectedAt: number) {
     const isOpenNow = openSet.has(w.index_number);
 
     if (isOpenNow && (!w.last_status || w.notified_at === null)) {
       if (w.last_status && !pushRetries.canAttempt(w.device_id)) return;
+      const timing = new AlertTiming(detectedAt);
       // Atomic claim via UPDATE ... WHERE last_status = false -- this
       // duplicates backend/lib/pollOnce.ts's own version of the same guard
       // (see its comment for the full story: this endpoint and
@@ -202,15 +204,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         .eq("last_status", w.last_status);
       claim = w.notified_at === null ? claim.is("notified_at", null) : claim.eq("notified_at", w.notified_at);
       const [{ data: claimed, error: claimErr }, label, subscription] = await Promise.all([
-        claim.select("id"), labelLookup(`${w.term_year}:${w.term_code}:${w.index_number}`, () => sectionLabel(w.term_year, w.term_code, w.index_number).catch(() => `index ${w.index_number}`)), prepareSubscription(w.device_id),
+        timing.measure("claim", () => claim.select("id")),
+        timing.measure("label", () => labelLookup(`${w.term_year}:${w.term_code}:${w.index_number}`, () => sectionLabel(w.term_year, w.term_code, w.index_number).catch(() => `index ${w.index_number}`))),
+        timing.measure("subscription", () => prepareSubscription(w.device_id)),
       ]);
+      const logTiming = (outcome: Parameters<AlertTiming["summary"]>[0]) => console.log(`[alert-timing] ${JSON.stringify({ runtime: "fallback", year: w.term_year, term: w.term_code, index: w.index_number, ...timing.summary(outcome) })}`);
       if (claimErr) {
+        logTiming("claim-error");
         console.error(`[poll] failed to claim watch ${w.id}:`, claimErr);
         return;
       }
       if (claimed && claimed.length > 0) {
         if (!w.last_status) opened++;
-        const delivery = await sendPushToDevice(w.device_id, {
+        const delivery = await timing.measure("push", () => sendPushToDevice(w.device_id, {
           title: "A seat opened up!",
           body: label,
           // year/code let RegisterPage fetch this exact section instead of
@@ -218,7 +224,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           // backend/lib/pollOnce.ts's copy of this same fix, see its
           // comment. Keep both in sync if this logic ever changes.
           url: `/register?index=${w.index_number}&label=${encodeURIComponent(label)}&year=${w.term_year}&code=${w.term_code}`,
-        }, subscription);
+        }, subscription));
+        logTiming(delivery === "sent" ? "accepted" : delivery);
         if (delivery === "retry") {
           const { error } = await supabaseAdmin.from("watches")
             .update({ notified_at: null })
@@ -235,7 +242,8 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     let openSet: Set<string>;
     try { openSet = await fetchOpenIndexes(term); }
     catch (err) { termErrors.push(`${termLabel(term)}: ${err instanceof Error ? err.message : String(err)}`); return; }
-    await forEachConcurrent(watches.filter(w => w.term_year === term.year && w.term_code === term.code), w => processWatch(w, openSet), 16);
+    const detectedAt = performance.now();
+    await forEachConcurrent(watches.filter(w => w.term_year === term.year && w.term_code === term.code), w => processWatch(w, openSet, detectedAt), 16);
   }, 4);
 
   // Serverless instances may be new on every invocation. Confirm closures
