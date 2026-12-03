@@ -73,7 +73,7 @@ export function CourseFilters({ query, onQueryChange, value: v, onChange, option
         onChange={e => onChange({ minGpa: e.target.value === "" ? null : Number(e.target.value) })}>
         <option value="">Any GPA</option>{[2, 2.5, 3, 3.5].map(gpa => <option key={gpa} value={gpa}>{gpa.toFixed(1)}+</option>)}
       </select></label>
-      {(v.minGpa != null || v.sortByGpa) && <p className="gpa-filter-note">Historical SAS course grades, across all instructors.{v.minGpa != null ? " Courses without released grades are excluded." : " Courses without released grades appear last."}</p>}
+      {(v.minGpa != null || v.sortByGpa) && <p className="gpa-filter-note">Historical course grades, across all instructors. Non-SAS coverage is Spring 2026 only.{v.minGpa != null ? " Courses without released grades are excluded." : " Courses without released grades appear last."}</p>}
       <fieldset className="section-status-filter"><legend>Sections</legend>
         <div className="section-status-options">{(["all", "open", "closed"] as const).map(status => <button key={status}
           aria-pressed={v.availability === status} className={v.availability === status ? "selected" : ""}

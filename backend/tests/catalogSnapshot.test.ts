@@ -32,7 +32,7 @@ test("catalog API validates scope, covers later pages, and never caches failures
   const vite = await server();
   const originalFetch = globalThis.fetch;
   let reads = 0, failed = false;
-  globalThis.fetch = async input => {
+  globalThis.fetch = async (input, options = {}) => {
     const url = new URL(String(input)); reads++;
     assert.equal(url.hostname, "example.test");
     if (failed) return new Response(JSON.stringify({ message: "invalid read" }), { status: 400 });
@@ -43,6 +43,7 @@ test("catalog API validates scope, covers later pages, and never caches failures
       assert.equal(url.searchParams.get("term_code"), "eq.1");
     }
     const offset = Number(url.searchParams.get("offset"));
+    if (offset > 0) assert.doesNotMatch(new Headers(options.headers).get("prefer") ?? "", /count=exact/, "Later pages must not repeat the expensive total count");
     return new Response(JSON.stringify(courses ? offset === 0 ? Array(1000).fill(course) : [{ ...course, id: "later" }] : [professor]),
       { headers: { "content-range": courses ? `${offset}-${offset + 999}/1001` : "0-0/1" } });
   };

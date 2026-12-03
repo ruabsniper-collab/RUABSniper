@@ -3,7 +3,7 @@ import type { Course } from "../types/db";
 import type { Term } from "./term";
 
 export const GRADE_SOURCE = manifest;
-export type GradeTerm = Term & { counts: number[]; sections: number };
+export type GradeTerm = Term & { counts: number[]; sections: number | null; sourceId?: string };
 export type GradeHistory = { courseCode: string; terms: GradeTerm[] };
 const cache = new Map<string, Record<string, GradeTerm[]>>();
 const POINTS: Record<string, number> = { A: 4, "B+": 3.5, B: 3, "C+": 2.5, C: 2, D: 1, F: 0, XF: 0 };
@@ -30,11 +30,18 @@ export async function getGradeHistory(courseCode: string, signal?: AbortSignal):
   const terms = data[courseCode];
   if (terms === undefined) return null;
   if (!Array.isArray(terms) || !terms.every(term => Number.isInteger(term.year) && [0, 1, 7, 9].includes(term.code) &&
+      (term.sourceId == null || manifest.sources.some(source => source.id === term.sourceId)) &&
+      (term.sections === null ? term.sourceId === "nb2026" : Number.isSafeInteger(term.sections) && term.sections > 0) &&
       Array.isArray(term.counts) && term.counts.length === manifest.grades.length && term.counts.every(count => Number.isSafeInteger(count) && count >= 0))) {
     cache.delete(subject);
     throw new Error("Invalid grade history");
   }
   return { courseCode, terms };
+}
+
+export function gradeSourcesFor(terms: GradeTerm[]) {
+  const ids = new Set(terms.map(term => term.sourceId ?? "sas"));
+  return manifest.sources.filter(source => ids.has(source.id));
 }
 
 export function summarizeGrades(terms: GradeTerm[]) {

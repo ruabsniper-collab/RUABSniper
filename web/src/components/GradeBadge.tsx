@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import type { SectionWithCourse } from "../types/db";
-import { gradeCourseCode } from "../lib/gradeHistory";
+import { GRADE_SOURCE, gradeCourseCode } from "../lib/gradeHistory";
 import { cachedGradeSummary, loadGradeSummaries, type GradeSummary } from "../lib/gradeSummaries";
 
 const gradeCountFormat = Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
@@ -22,7 +22,7 @@ export function GradeBadge({ section }: { section: SectionWithCourse }) {
   if (summary === undefined) return <span className="gpa-badge gpa-missing">GPA …</span>;
   if (summary?.[0] == null || summary[1] === 0) return <Link className="gpa-badge gpa-missing"
     to={`/course/${section.course_id}?year=${section.term_year}&code=${section.term_code}#grade-history`} onClick={e => e.stopPropagation()}
-    title={summary ? "This course's released records contain no GPA-bearing letter grades" : code && !code.startsWith("01:") ? "This course's school is outside the SAS grade release used here. Tap for other grade records." : "No released grade records for this exact course. Tap for coverage details."}>
+    title={summary ? "This course's released records contain no GPA-bearing letter grades" : code && !GRADE_SOURCE.units.includes(code.slice(0, 2)) ? "This course's school is outside the grade releases used here. Tap for other grade records." : "No released grade records for this exact course. Tap for coverage details."}>
     {summary ? "No letter grades" : "GPA not in release"}
   </Link>;
   const count = summary[1].toLocaleString("en-US");
