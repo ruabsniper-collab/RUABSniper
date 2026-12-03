@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { GRADE_SOURCE, getGradeHistory, summarizeGrades, type GradeHistory as History } from "../lib/gradeHistory";
+import { GRADE_SOURCE, getGradeHistory, gpaTone, summarizeGrades, type GradeHistory as History } from "../lib/gradeHistory";
 import { termKey, termLabel } from "../lib/term";
 
 const countLabel = (count: number) => count.toLocaleString("en-US");
@@ -33,7 +33,7 @@ export function GradeHistory({ courseCode }: { courseCode: string | null }) {
         <option value="all">All available semesters</option>{history.terms.map(term => <option key={termKey(term)} value={termKey(term)}>{termLabel(term)}</option>)}
       </select></label>
       <div className="grade-summary">
-        <div className={summary.gpa === null ? undefined : summary.gpa >= 3 ? "gpa-high" : summary.gpa >= 2 ? "gpa-mid" : "gpa-low"}><strong>{summary.gpa === null ? "—" : summary.gpa.toFixed(2)}</strong><span>Average GPA</span></div>
+        <div className={summary.gpa === null ? undefined : `gpa-${gpaTone(summary.gpa)}`}><strong>{summary.gpa === null ? "—" : summary.gpa.toFixed(2)}</strong><span>Average GPA</span></div>
         <div><strong>{summary.aRate === null ? "—" : `${(summary.aRate * 100).toFixed(1)}%`}</strong><span>Earned an A</span></div>
         <div><strong>{countLabel(summary.letterGrades)}</strong><span>Letter grades</span></div>
       </div>
