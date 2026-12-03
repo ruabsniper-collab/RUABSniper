@@ -62,14 +62,14 @@ export function SectionRow({
     <div
       className={`section-row ${open ? "section-row-open" : ""} ${justOpened ? "just-opened" : ""}`}
       onClick={onClick}
-      role={onClick ? "button" : undefined}
     >
       <div className="section-row-header">
         <div>
           <p className="section-code">
             {section.courses.subject_code}:{section.courses.course_number} · Section {section.section_number}
           </p>
-          <p className="section-title">{section.courses.title}</p>
+          {onClick ? <button className="section-title section-title-link" aria-label={`View ${section.courses.title}, section ${section.section_number}`}>{section.courses.title}</button>
+            : <p className="section-title">{section.courses.title}</p>}
         </div>
         <span className={`pill section-status ${open === null ? checkingSeats ? "pill-checking" : "pill-unknown" : open ? "pill-open" : "pill-closed"}`}>
           {open === null ? checkingSeats ? "CHECKING" : "UNVERIFIED" : open ? "OPEN" : "CLOSED"}
@@ -80,27 +80,28 @@ export function SectionRow({
         {credits && <span>{credits}</span>}
         <GradeBadge section={section} />
       </div>
-      <p className="meta">
+      <p className="meta section-seat-check">
         {open !== null && section.availabilityCheckedAt
           ? `Seats checked ${new Date(section.availabilityCheckedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" })}`
           : checkingSeats ? "Checking live seats with Rutgers…" : "Seat availability could not be verified"}
       </p>
+      <div className="section-professors">
       {section.instructors.length === 0 ? (
-        <div className="card-row" style={{ gap: 6, marginTop: 2 }}>
+        <div className="section-professor">
           <span className="meta-icon">
             <PersonIcon />
           </span>
-          <span className="meta" style={{ flex: 1 }}>
+          <span className="section-professor-name">
             Staff
           </span>
         </div>
       ) : (
         section.instructors.map((name, i) => (
-          <div key={i} className="card-row" style={{ gap: 6, marginTop: 2 }}>
+          <div key={`${name}-${i}`} className="section-professor">
             <span className="meta-icon">
               <PersonIcon />
             </span>
-            <span className="meta" style={{ flex: 1 }}>
+            <span className="section-professor-name">
               {name}
             </span>
             {/* Falls back to the section's single "best" rating only if a
@@ -111,13 +112,12 @@ export function SectionRow({
           </div>
         ))
       )}
-      <div className="card-row" style={{ gap: 6, marginTop: 2 }}>
+      </div>
+      <div className="section-meetings">
         <span className="meta-icon">
           <ClockIcon />
         </span>
-        <p className="meta" style={{ margin: 0 }}>
-          {meetingSummary(section)}
-        </p>
+        <div>{section.meeting_times.length ? section.meeting_times.map((meeting, i) => <p key={i}>{meetingLabel(meeting)}</p>) : <p>No regular meeting time</p>}</div>
       </div>
       {(onToggleWatch || open) && (
         <div className="section-footer">
