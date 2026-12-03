@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync, readdirSync } from "node:fs";
-import { GRADE_SOURCE, getGradeHistory, gradeCourseCode, summarizeGrades, type GradeTerm } from "../../web/src/lib/gradeHistory.js";
+import { GRADE_SOURCE, getGradeHistory, gradeCourseCode, gradeSourcesFor, summarizeGrades, type GradeTerm } from "../../web/src/lib/gradeHistory.js";
 import { mergeCourseListings } from "../lib/courseListings.js";
 import { filterAndSortByGpa, loadGradeSummaries, type GradeSummaries } from "../../web/src/lib/gradeSummaries.js";
 import type { SectionWithCourse } from "../../web/src/types/db.js";
@@ -38,11 +38,12 @@ test("exact school, subject, and course identifiers prevent grade histories leak
 });
 
 test("exported dataset reconciles every released grade column and contains unique course-term groups", () => {
-  const directory = new URL("../../web/public/data/grades/2026-08-03/", import.meta.url);
-  assert.equal(readdirSync(directory).filter(file => file !== "summaries.json").length, 86);
+  const directory = new URL(`../../web/public${GRADE_SOURCE.dataPath}/`, import.meta.url);
+  assert.equal(readdirSync(directory).filter(file => file !== "summaries.json").length, 233);
   const summaries = JSON.parse(readFileSync(new URL("summaries.json", directory), "utf8")) as GradeSummaries;
   const totals = GRADE_SOURCE.grades.map(() => 0);
-  let courses = 0, sourceRows = 0;
+  let courses = 0, sourceRows = 0, supplementalRows = 0;
+  const supplementalTotals = GRADE_SOURCE.grades.map(() => 0);
   for (const subject of GRADE_SOURCE.subjects) {
     const histories = JSON.parse(readFileSync(new URL(`${subject}.json`, directory), "utf8")) as Record<string, GradeTerm[]>;
     for (const [code, terms] of Object.entries(histories)) {
@@ -51,20 +52,67 @@ test("exported dataset reconciles every released grade column and contains uniqu
       if (stats.gpa === null) assert.equal(summaries[code][0], null);
       else assert.ok(Math.abs(summaries[code][0]! - stats.gpa) < 1e-12, `Summary GPA reconciles for ${code}`);
       courses++;
-      assert.match(code, new RegExp(`^01:${subject}:\\d{3}$`));
+      assert.match(code, new RegExp(`^\\d{2}:${subject}:\\d{3}$`));
+      assert.ok(GRADE_SOURCE.units.includes(code.slice(0, 2)));
       assert.equal(new Set(terms.map(term => `${term.year}-${term.code}`)).size, terms.length);
       for (const term of terms) {
-        sourceRows += term.sections;
+        sourceRows += term.sections ?? 0;
+        if (term.sourceId === "nb2026") {
+          supplementalRows++;
+          assert.equal(term.sections, null, "A course aggregate must not pretend to be a counted section");
+          assert.equal(term.year, 2026); assert.equal(term.code, 1);
+          term.counts.forEach((count, i) => { supplementalTotals[i] += count; });
+        }
         assert.equal(term.counts.length, totals.length);
         assert.ok(term.counts.every(count => Number.isSafeInteger(count) && count >= 0));
         term.counts.forEach((count, i) => { totals[i] += count; });
       }
     }
   }
-  assert.equal(courses, 3148);
+  assert.equal(courses, 5753);
   assert.equal(sourceRows, 43532);
-  assert.deepEqual(totals, [493078,155266,152637,87421,79348,37932,63884,75,11124,20,46734,270,2,7,58,38223,47,259]);
+  assert.equal(supplementalRows, 2605);
+  assert.equal(GRADE_SOURCE.units.length, 22);
+  assert.deepEqual(supplementalTotals, [69123,12603,15113,4649,4746,1896,2346,0,84,71,6616,2906,0,0,49,2266,0,209,329,5]);
   assert.deepEqual(totals, GRADE_SOURCE.gradeTotals);
+});
+
+test("every original SAS course-semester is unchanged and overlapping releases are never double-counted", () => {
+  const legacy = new URL("../../web/public/data/grades/2026-08-03/", import.meta.url);
+  const combined = new URL(`../../web/public${GRADE_SOURCE.dataPath}/`, import.meta.url);
+  let checked = 0;
+  for (const file of readdirSync(legacy).filter(file => file !== "summaries.json")) {
+    const original = JSON.parse(readFileSync(new URL(file, legacy), "utf8")) as Record<string, GradeTerm[]>;
+    const current = JSON.parse(readFileSync(new URL(file, combined), "utf8")) as Record<string, GradeTerm[]>;
+    for (const [code, terms] of Object.entries(original)) {
+      assert.equal(current[code].length, terms.length);
+      for (const term of terms) {
+        const same = current[code].find(row => row.year === term.year && row.code === term.code)!;
+        assert.deepEqual(same.counts, [...term.counts, 0, 0]);
+        assert.equal(same.sections, term.sections); assert.equal(same.sourceId, "sas"); checked++;
+      }
+    }
+  }
+  assert.ok(checked > 3000);
+  const supplement = GRADE_SOURCE.sources.find(source => source.id === "nb2026")!;
+  assert.equal(supplement.overlappingRowsSkipped, 1230);
+  assert.equal(supplement.overlappingRowsWithDifferentCounts, 22);
+  assert.equal(supplement.sourceRows, supplement.importedRows! + supplement.overlappingRowsSkipped! + supplement.emptyUnmatchedRowsSkipped!);
+});
+
+test("SEBS, Business and Engineering grades use exact school IDs and the correct published counts", () => {
+  const load = (subject: string, code: string) => (JSON.parse(readFileSync(new URL(`../../web/public${GRADE_SOURCE.dataPath}/${subject}.json`, import.meta.url), "utf8")) as Record<string, GradeTerm[]>)[code];
+  const mentoring = load("015", "11:015:112");
+  assert.equal(mentoring.length, 1);
+  const stats = summarizeGrades(mentoring);
+  assert.equal(stats.reportedGrades, 77); assert.equal(stats.letterGrades, 73); assert.equal(stats.withdrawals, 4);
+  assert.ok(Math.abs(stats.gpa! - 230.5 / 73) < 1e-12);
+  assert.equal(stats.distribution.find(row => row.grade === "A")!.count, 40);
+  assert.equal(gradeSourcesFor(mentoring)[0].id, "nb2026");
+  assert.equal(load("015", "01:015:112"), undefined, "Never substitute a different school's history");
+  assert.equal(summarizeGrades(load("010", "33:010:272")).letterGrades, 1245);
+  assert.ok(Math.abs(summarizeGrades(load("440", "14:440:221")).gpa! - 2.7702366127023663) < 1e-12);
+  assert.equal(summarizeGrades([term({ IN: 10, PIN: 4, A: 1 })]).gpa, 4, "Incomplete marks are not failed letter grades");
 });
 
 test("GPA filters exclude missing history and sorting keeps it last without changing the original list", () => {
@@ -82,7 +130,7 @@ test("all card badges share one summary request and a failed request remains ret
   let requests = 0;
   globalThis.fetch = async input => {
     requests++;
-    assert.equal(String(input), "/data/grades/2026-08-03/summaries.json");
+    assert.equal(String(input), `${GRADE_SOURCE.dataPath}/summaries.json`);
     if (requests === 1) return new Response("offline", { status: 503 });
     return new Response(JSON.stringify({ "01:160:307": [2.4341226472374013, 8235] }));
   };
@@ -97,14 +145,14 @@ test("all card badges share one summary request and a failed request remains ret
 test("grade loading supports missing coverage, retries failures, and caches successful per-subject data", async () => {
   const originalFetch = globalThis.fetch;
   let requests = 0;
-  const history = JSON.parse(readFileSync(new URL("../../web/public/data/grades/2026-08-03/160.json", import.meta.url), "utf8"));
+  const history = JSON.parse(readFileSync(new URL(`../../web/public${GRADE_SOURCE.dataPath}/160.json`, import.meta.url), "utf8"));
   globalThis.fetch = async input => {
     requests++;
-    assert.equal(String(input), "/data/grades/2026-08-03/160.json");
+    assert.equal(String(input), `${GRADE_SOURCE.dataPath}/160.json`);
     return requests === 1 ? new Response("offline", { status: 503 }) : new Response(JSON.stringify(history));
   };
   try {
-    assert.equal(await getGradeHistory("11:160:307"), null);
+    assert.equal(await getGradeHistory("99:160:307"), null);
     assert.equal(await getGradeHistory("01:999:999"), null);
     assert.equal(await getGradeHistory("../other"), null);
     assert.equal(requests, 0);
@@ -118,6 +166,7 @@ test("grade loading supports missing coverage, retries failures, and caches succ
     const latest = summarizeGrades([organic.terms[0]]);
     assert.ok(all.reportedGrades > latest.reportedGrades);
     assert.equal(await getGradeHistory("01:160:999"), null);
+    assert.equal(await getGradeHistory("11:160:307"), null, "An absent listing in a supported school does not inherit SAS grades");
     await getGradeHistory("01:160:161");
     assert.equal(requests, 2, "Different courses in a cached subject need no additional request");
   } finally { globalThis.fetch = originalFetch; }

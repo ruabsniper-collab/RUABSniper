@@ -19,7 +19,9 @@ export function createCatalogHandler(env: Record<string, string | undefined>) {
       const signal = AbortSignal.timeout(20_000);
       async function pages(table: "courses" | "professor_rmp_matches", columns: string) {
         const page = (offset: number) => {
-          let query = client.from(table).select(columns, { count: "exact" }).order(table === "courses" ? "id" : "instructor_name").range(offset, offset + 999).abortSignal(signal);
+          // Count once; repeating counts and joining many large pages at
+          // once can exceed the public database's statement timeout.
+          let query = client.from(table).select(columns, offset === 0 ? { count: "exact" } : undefined).order(table === "courses" ? "id" : "instructor_name").range(offset, offset + 999).abortSignal(signal);
           if (table === "courses") query = query.eq("term_year", year).eq("term_code", code).eq("campus", "NB");
           return query;
         };
@@ -28,8 +30,8 @@ export function createCatalogHandler(env: Record<string, string | undefined>) {
         const rows = [...(first.data ?? [])];
         if (first.count != null) {
           const offsets = Array.from({ length: Math.max(0, Math.ceil(first.count / 1000) - 1) }, (_, i) => (i + 1) * 1000);
-          for (let i = 0; i < offsets.length; i += 4) {
-            const next = await Promise.all(offsets.slice(i, i + 4).map(async offset => {
+          for (let i = 0; i < offsets.length; i += 2) {
+            const next = await Promise.all(offsets.slice(i, i + 2).map(async offset => {
               const result = await page(offset); if (result.error) throw result.error; return result.data ?? [];
             }));
             rows.push(...next.flat());

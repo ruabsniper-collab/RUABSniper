@@ -1,32 +1,36 @@
 # Rutgers grade history
 
-Source: Rutgers University, via [Grades LLC's public-records archive](https://foia.grades.llc/schools/rutgers/requests/20a826d3/dataset).
+Sources: Rutgers University, via [Grades LLC's public-records archive](https://foia.grades.llc/schools/rutgers/requests/20a826d3/dataset) and [Scarlet Sync's published Spring 2026 New Brunswick OPRA dataset](https://scarletsync.app/data/grade-distributions/spring-2026-new-brunswick.json).
 
 The individually released [workbook](https://files.grades.llc/rutgers/20a826d3/rutgers-20a826d3-2026-09-21-1.xlsx) is published as received from Rutgers. Its SHA-256 is `23ba5658bec86df80005dd6c57a3e9c944b4c9a10cc92fd6f1168a987afdfa76`. Credit Rutgers University and Grades LLC with the source link when displaying its data, as requested in the [archive's terms](https://grades.llc/terms).
 
+The supplemental public JSON has SHA-256 `db9324d36a44fbaf97f1be2fca5521a925e48728b0a67e839e06646346beef92`. Its metadata identifies Rutgers OPRA request `R011116-070526`, received July 15, 2026, and source workbook `S26_NB_Grade_Distribution_OPRA_7.15.26.xlsx` (publisher-reported workbook SHA-256 `57a3258fbe90f3a23a5201dda4b1797fd05cc6b142924b65164708269dfc8d1f`). The JSON's identity, counts, totals, and hash are verified by our importer; the underlying workbook is not independently downloaded. Credit Rutgers and Scarlet Sync for this supplemental publication. No course-guide prose, ratings, or site code is imported.
+
 ## Coverage and matching
 
-- Actual rows cover Winter 2021 through Spring 2026, rather than every term originally requested.
-- All 43,532 source rows have offering unit `01` (School of Arts and Sciences). There are 3,148 distinct full course codes across 86 subjects and 1,166,385 reported grade observations, including non-GPA marks.
+- SAS history covers Winter 2021 through Spring 2026. Other included New Brunswick schools have Spring 2026 only; do not describe them as multi-year histories.
+- The original SAS release has 43,532 section rows, 3,148 courses, 86 subjects, and 1,166,385 reported outcomes.
+- The supplement has 4,068 unique course aggregates and 219,270 outcomes. We import 2,605 additional nonempty courses, adding 123,011 outcomes. We skip 233 unmatched empty records and 1,230 overlapping course-semesters, including 22 whose counts differ. The existing newer SAS release wins each overlap; counts from the two releases are never summed for the same course-semester.
+- Combined coverage: 5,753 courses, 233 subject codes, 22 school codes, and 1,289,396 reported outcomes. This includes SEBS, Engineering, Business, Mason Gross, and graduate schools, not every Rutgers course or campus.
 - Course identity is the full school:subject:course code from Rutgers SOC's `courseString`. Never infer school `01` from a subject/course pair or match by title. Alternate listings whose old cached metadata lacks a full code remain unmatched until the catalog import refreshes them.
-- The workbook has no instructor identifiers. The UI describes all-instructor course totals and does not present them as a professor's grade distribution.
-- SEBS courses such as Academic Mentoring (`11:015:112`) are outside this release. Do not infer an SAS GPA for them or treat a missing record as zero/pass-fail. Missing-data badges link to coverage details and a subject lookup on My Class Grades; the external site's records are not imported or presented as our verified GPA data.
+- Neither source supplies usable professor identifiers. The UI describes all-instructor course totals and does not present them as a professor's grade distribution. Supplemental records have `sections: null` because a course aggregate is not a section count.
+- Academic Mentoring (`11:015:112`) now has Spring 2026 records: 77 total outcomes, 73 letter grades, 4 withdrawals, and GPA `230.5 / 73 = 3.1575342465753424`. Missing records still do not mean zero GPA or pass/fail. My Class Grades remains only an external fallback link; its data is not imported.
 
 ## Calculations
 
 Sum released counts by full course code and semester. Empty grade-count cells contribute zero. Preserve every released count, including two numeric/text section-ID pairs with different counts; do not discard either row by normalizing the section ID. The importer rejects exact duplicate source row identifiers and reconciles every grade column across input and exported files.
 
-GPA is weighted by counts, not an average of section averages. Use A=4, B+=3.5, B=3, C+=2.5, C=2, D=1, F/XF=0. Exclude other marks (including PA, NC, S and W) from both the GPA denominator and letter-grade chart percentages. Combine XF with F in the chart, retain it separately in the data. A-rate means A count divided by letter-grade count. Withdrawals are shown as a count outside those metrics. Zero letter grades produces no GPA or A percentage rather than zero GPA.
+GPA is weighted by counts, not an average of section averages. Use A=4, B+=3.5, B=3, C+=2.5, C=2, D=1, F/XF=0. Exclude other marks (including PA, NC, S, W, IN and PIN) from both the GPA denominator and letter-grade chart percentages. Combine XF with F in the chart, retain it separately in the data. A-rate means A count divided by letter-grade count. Withdrawals are shown as a count outside those metrics. Zero letter grades produces no GPA or A percentage rather than zero GPA.
 
 ## Rebuild
 
-Download the individual source workbook without modifying it. With Python and `openpyxl` available:
+Download both individual source files without modifying them. With Python and `openpyxl` available for read-only workbook extraction:
 
 ```text
-python backend/scripts/build-grade-history.py path/to/rutgers.xlsx
+python backend/scripts/build-grade-history.py path/to/rutgers.xlsx path/to/spring-2026-new-brunswick.json
 ```
 
-The importer verifies the pinned source hash and columns, then writes versioned per-subject files under `web/public/data/grades/2026-08-03/` and a small source manifest under `web/src/data/`. Full grade histories load only on course details. A separate 100 KB summary file supplies GPA badges and filters, shared across all cards with one cached request. Registration and notification routing do not wait for it. No database migration or new service is required.
+The importer verifies both pinned hashes, source columns, exact IDs, unique records, and totals, then writes versioned per-subject files under `web/public/data/grades/2026-12-02/` and a source manifest under `web/src/data/`. Existing SAS files remain available at the earlier versioned URL for older clients. Every exported term records its source, and the UI cites the source(s) for the selected terms. Full histories load only on course details. A separate 178 KB summary file supplies GPA badges and filters through one shared cached request. Registration and notification routing do not wait for it. No database migration or server update is required.
 
 GPA searches paginate matching catalog rows instead of using the ordinary first-200-course bound. Public catalog details are cached for five minutes (up to four search scopes), also reused by ordinary searches; a truncated ordinary result cannot satisfy an exhaustive GPA search. Current Rutgers availability is still fetched on each refresh, concurrently with catalog/RMP loading.
 
