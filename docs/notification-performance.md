@@ -1,6 +1,8 @@
 # Notification performance
 
-The persistent Ubuntu worker targets cycle starts every 1.5–1.75 seconds, including request time. Checks remain sequential; a long cycle waits at least 250 ms before the next one. Failed feeds retain exponential backoff and jitter. This is a detection target, not a guarantee of phone delivery within that interval.
+The persistent Ubuntu worker targets cycle starts every 1–1.1 seconds, including request time. Checks remain sequential; a long cycle waits at least 100 ms before the next one. Failed feeds retain exponential backoff and jitter. This is a detection target, not a guarantee of phone delivery within that interval.
+
+After the first cycle, known semesters' feeds start alongside the fresh watch-list read instead of waiting for it. No watch rows, subscriptions or seat status are reused between cycles. Newly watched semesters are fetched in the same cycle; removed watches cannot notify from an old list. Prefetched requests settle before the next cycle, even if their semester is no longer watched. Heartbeats include cycle duration, average duration and maximum duration so an overloaded or slow connection is visible.
 
 Each semester's opening alerts proceed as soon as its feed arrives; a slower semester does not hold them up. Up to eight watches per semester are handled concurrently. Section-label and push-subscription reads overlap the atomic opening claim, but delivery is allowed only after that claim succeeds. A slow push recipient therefore does not serialize all recipients behind it. The same dispatch logic is used by the Vercel fallback.
 
@@ -15,4 +17,4 @@ sudo systemctl restart poll-worker
 sudo systemctl status poll-worker --no-pager
 ```
 
-Confirm its startup log says `base interval 1500ms + up to 250ms jitter`. Do not claim that the faster worker is live until the laptop update and running status are verified.
+Confirm its startup log says `base interval 1000ms + up to 100ms jitter`. Do not claim that the faster worker is live until the laptop update and running status are verified.

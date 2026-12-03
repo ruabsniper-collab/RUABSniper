@@ -36,27 +36,16 @@ export function GradeHistory({ courseCode }: { courseCode: string | null }) {
         <option value="all">All available semesters</option>{history.terms.map(term => <option key={termKey(term)} value={termKey(term)}>{termLabel(term)}</option>)}
       </select></label>
       <div className="grade-summary">
-        <div><strong>{summary.gpa === null ? "—" : summary.gpa.toFixed(2)}</strong><span>Average GPA</span></div>
+        <div className={summary.gpa === null ? undefined : summary.gpa >= 3 ? "gpa-high" : summary.gpa >= 2 ? "gpa-mid" : "gpa-low"}><strong>{summary.gpa === null ? "—" : summary.gpa.toFixed(2)}</strong><span>Average GPA</span></div>
         <div><strong>{summary.aRate === null ? "—" : `${(summary.aRate * 100).toFixed(1)}%`}</strong><span>Earned an A</span></div>
         <div><strong>{countLabel(summary.letterGrades)}</strong><span>Letter grades</span></div>
       </div>
       {summary.letterGrades > 0 ? <div className="grade-distribution" role="list" aria-label="Letter grade distribution">
-        {summary.distribution.map(({ grade, count, percent }) => <div className="grade-distribution-row" role="listitem" key={grade} aria-label={`${grade}: ${(percent * 100).toFixed(1)}%, ${countLabel(count)} grades`}>
+        {summary.distribution.map(({ grade, count, percent }) => <div className={`grade-distribution-row ${grade === "A" || grade === "B+" || grade === "B" ? "gpa-high" : grade === "C+" || grade === "C" ? "gpa-mid" : "gpa-low"}`} role="listitem" key={grade} aria-label={`${grade}: ${(percent * 100).toFixed(1)}%, ${countLabel(count)} grades`}>
           <span className="grade-letter">{grade}</span><span className="grade-track" aria-hidden="true"><span style={{ width: `${percent * 100}%` }} /></span><span className="grade-percent">{(percent * 100).toFixed(1)}%</span>
         </div>)}
       </div> : <p className="hint">No letter grades were reported for this selection.</p>}
     </>}
-    <details className="grade-about">
-      <summary><span>Rutgers · {sources.map(source => source.id === "sas" ? "Grades LLC" : "Scarlet Sync").join(" / ")}</span><span>About grades <span className="disclosure-chevron" aria-hidden="true">⌄</span></span></summary>
-      <div className="grade-about-content">
-        {history && <>
-          <p>GPA is weighted by letter-grade counts across all instructors and sections. It doesn't predict a particular professor's grades.</p>
-          <p className="grade-scale">A 4 · B+ 3.5 · B 3 · C+ 2.5 · C 2 · D 1 · F/XF 0</p>
-          <p>{countLabel(summary.reportedGrades)} reported grades.{summary.otherGrades > 0 && ` ${countLabel(summary.otherGrades)} other marks${summary.withdrawals ? `, including ${countLabel(summary.withdrawals)} withdrawals,` : ""} are excluded from GPA and percentages.`} The F bar includes XF. Non-letter marks, including withdrawals and pass/no-credit, are excluded.</p>
-        </>}
-        <p>{GRADE_SOURCE.coverageNote}</p>
-        <div className="grade-source-links">{sources.map(source => <a key={source.id} href={source.source} target="_blank" rel="noopener noreferrer" aria-label={source.label} title={source.label}>{source.id === "sas" ? "Grades LLC" : "Scarlet Sync"} ↗</a>)}</div>
-      </div>
-    </details>
+    <div className="grade-credits">{sources.map(source => <a key={source.id} href={source.source} target="_blank" rel="noopener noreferrer" aria-label={source.label} title={source.label}>{source.id === "sas" ? "Grades LLC" : "Scarlet Sync"} ↗</a>)}</div>
   </section>;
 }

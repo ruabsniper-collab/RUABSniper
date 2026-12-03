@@ -24,6 +24,7 @@ import type { SectionWithCourse } from "../types/db";
 import { CourseFilters, DEFAULT_COURSE_FILTERS, activeFilterCount, type CourseFilterValues } from "../components/CourseFilters";
 import { getCatalogOptions, type CatalogOptions } from "../lib/catalogOptions";
 import { warmCatalogSnapshot } from "../lib/catalogSnapshot";
+import { loadGradeSummaries } from "../lib/gradeSummaries";
 
 function sectionLabel(section: SectionWithCourse): string {
   return `${section.courses.subject_code}:${section.courses.course_number} sec ${section.section_number}`;
@@ -48,6 +49,8 @@ export function SearchPage() {
   const [catalogVersion, setCatalogVersion] = useState(0);
   useEffect(() => {
     let active = true;
+    // Start the shared GPA request before cards mount, not after the search.
+    void loadGradeSummaries().catch(() => {});
     const warm = (force = false) => {
       void warmCatalogSnapshot(term, force).then(() => { if (active) setCatalogVersion(value => value + 1); }).catch(() => {});
     };
@@ -138,8 +141,16 @@ export function SearchPage() {
     setLoading(true);
     setError(null);
     try {
+      const preview = (sections: SectionWithCourse[]) => {
+        if (!request.signal.aborted) setResults(previous => {
+          // A background refresh of the same rows should not hide an active
+          // WebReg button. Existing seat timestamps still expire normally.
+          const sameRows = previous.length === sections.length && previous.every((section, i) => section.id === sections[i].id);
+          return sameRows ? previous : sections;
+        });
+      };
       const data = !hasSearchConstraints
-        ? await browseSections(term, request.signal, sortByRating, availability)
+        ? await browseSections(term, request.signal, sortByRating, availability, preview)
         : await searchCourses({
             term,
             availability,
@@ -162,7 +173,7 @@ export function SearchPage() {
             // Empty native time controls leave the corresponding bound open.
             earliestStart: parseTimeToMilitary(earliestStartText) ?? undefined,
             latestEnd: parseTimeToMilitary(latestEndText) ?? undefined,
-          }, request.signal);
+          }, request.signal, preview);
       if (!request.signal.aborted) setResults(data);
     } catch (e) {
       if (!request.signal.aborted) {
@@ -274,6 +285,7 @@ export function SearchPage() {
             key={item.id}
             section={item}
             isWatched={watchedIndexes.has(item.index_number)}
+            checkingSeats={loading}
             onToggleWatch={() => toggleWatch(item)}
             onClick={() => navigate(`/course/${item.course_id}?year=${term.year}&code=${term.code}`)}
           />

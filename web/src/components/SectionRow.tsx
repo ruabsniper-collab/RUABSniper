@@ -42,6 +42,7 @@ export function SectionRow({
   onToggleWatch,
   isWatched,
   justOpened,
+  checkingSeats = false,
 }: {
   section: SectionWithCourse;
   onClick?: () => void;
@@ -51,6 +52,7 @@ export function SectionRow({
   // Watches -- plays a highlight animation for the moment the app exists
   // for. See WatchesPage.tsx's refresh().
   justOpened?: boolean;
+  checkingSeats?: boolean;
 }) {
   const open = useVerifiedOpen(section);
   const credits = creditsLabel(section.courses.credits);
@@ -69,8 +71,8 @@ export function SectionRow({
           </p>
           <p className="section-title">{section.courses.title}</p>
         </div>
-        <span className={`pill section-status ${open === null ? "pill-unknown" : open ? "pill-open" : "pill-closed"}`}>
-          {open === null ? "UNVERIFIED" : open ? "OPEN" : "CLOSED"}
+        <span className={`pill section-status ${open === null ? checkingSeats ? "pill-checking" : "pill-unknown" : open ? "pill-open" : "pill-closed"}`}>
+          {open === null ? checkingSeats ? "CHECKING" : "UNVERIFIED" : open ? "OPEN" : "CLOSED"}
         </span>
       </div>
       <div className="section-facts">
@@ -81,7 +83,7 @@ export function SectionRow({
       <p className="meta">
         {open !== null && section.availabilityCheckedAt
           ? `Seats checked ${new Date(section.availabilityCheckedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" })}`
-          : "Seat availability could not be verified"}
+          : checkingSeats ? "Checking live seats with Rutgers…" : "Seat availability could not be verified"}
       </p>
       {section.instructors.length === 0 ? (
         <div className="card-row" style={{ gap: 6, marginTop: 2 }}>
