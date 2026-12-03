@@ -2,12 +2,6 @@ import type { ProfessorRmpMatch } from "../types/db";
 
 const MIN_CONFIDENT_MATCH = 0.72; // keep in sync with src/lib/courses.ts
 
-function ratingColor(rating: number): string {
-  if (rating >= 4) return "#1a7f37";
-  if (rating >= 3) return "#9a6700";
-  return "#cf222e";
-}
-
 /**
  * Shows a professor's RMP rating when we have a confident match, and opens
  * their actual RMP profile on click. When the match is missing/low-confidence
@@ -46,12 +40,11 @@ export function RatingBadge({ rating }: { rating: ProfessorRmpMatch | null | und
     );
   }
 
-  const color = ratingColor(rating!.avg_rating!);
+  const tone = rating!.avg_rating! >= 4 ? "high" : rating!.avg_rating! >= 3 ? "mid" : "low";
 
   return (
     <a
-      className="badge"
-      style={{ borderColor: color, color }}
+      className={`badge rating-${tone}`}
       href={rating!.profile_url ?? undefined}
       target="_blank"
       rel="noreferrer"
