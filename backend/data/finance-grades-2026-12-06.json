@@ -1,0 +1,366 @@
+{
+  "checkedAt": "2026-12-06",
+  "source": "https://myclassgrades.com/school/rutgers?q=33%3A390",
+  "method": "Exact letter-grade counts read from accessible chart descriptions across all three public Finance catalog pages. Combined Spring 2021–Fall 2025; no semester/professor attribution. Non-letter outcomes not captured.",
+  "gradeOrder": [
+    "A",
+    "B+",
+    "B",
+    "C+",
+    "C",
+    "D",
+    "F"
+  ],
+  "period": {
+    "from": {
+      "year": 2021,
+      "code": 1
+    },
+    "to": {
+      "year": 2025,
+      "code": 9
+    }
+  },
+  "expectedCourses": 26,
+  "expectedLetterGrades": 27602,
+  "courses": [
+    [
+      "33:390:203",
+      "INTRO TO FINANCE",
+      [
+        298,
+        297,
+        295,
+        149,
+        128,
+        34,
+        22
+      ]
+    ],
+    [
+      "33:390:205",
+      "SP TP: FIN WALL ST",
+      [
+        73,
+        69,
+        157,
+        15,
+        16,
+        1,
+        1
+      ]
+    ],
+    [
+      "33:390:300",
+      "FINANCIAL MANAGEMENT",
+      [
+        1413,
+        1176,
+        1437,
+        455,
+        521,
+        108,
+        60
+      ]
+    ],
+    [
+      "33:390:310",
+      "FIN MGT FOR FIN MAJS",
+      [
+        952,
+        518,
+        478,
+        225,
+        157,
+        35,
+        18
+      ]
+    ],
+    [
+      "33:390:320",
+      "GLOBAL CAPITAL MKTS",
+      [
+        502,
+        270,
+        491,
+        146,
+        210,
+        1,
+        2
+      ]
+    ],
+    [
+      "33:390:331",
+      "SP TP: ETHICS IN FIN",
+      [
+        74,
+        74,
+        60,
+        28,
+        18,
+        1,
+        2
+      ]
+    ],
+    [
+      "33:390:375",
+      "INTERNAT. FIN MGMT",
+      [
+        558,
+        428,
+        575,
+        162,
+        46,
+        1,
+        6
+      ]
+    ],
+    [
+      "33:390:380",
+      "INVSTMNT ANALYSIS",
+      [
+        1009,
+        612,
+        674,
+        292,
+        312,
+        43,
+        17
+      ]
+    ],
+    [
+      "33:390:385",
+      "INVEST BANK ANALYSIS",
+      [
+        371,
+        195,
+        302,
+        59,
+        104,
+        2,
+        10
+      ]
+    ],
+    [
+      "33:390:400",
+      "CORPORATE FINANCE",
+      [
+        1083,
+        611,
+        632,
+        281,
+        249,
+        18,
+        72
+      ]
+    ],
+    [
+      "33:390:410",
+      "ASSET PRIC PORT ANL",
+      [
+        178,
+        135,
+        168,
+        37,
+        29,
+        5,
+        4
+      ]
+    ],
+    [
+      "33:390:415",
+      "ST:PORTMGT:ACT V PSV",
+      [
+        15,
+        18,
+        15,
+        11,
+        4,
+        0,
+        2
+      ]
+    ],
+    [
+      "33:390:420",
+      "DERIVATIVES",
+      [
+        935,
+        460,
+        544,
+        225,
+        319,
+        28,
+        29
+      ]
+    ],
+    [
+      "33:390:430",
+      "TREASURY MANAGEMENT",
+      [
+        312,
+        321,
+        444,
+        185,
+        108,
+        0,
+        3
+      ]
+    ],
+    [
+      "33:390:435",
+      "RL EST FIN & MORT",
+      [
+        283,
+        131,
+        140,
+        33,
+        56,
+        9,
+        34
+      ]
+    ],
+    [
+      "33:390:440",
+      "ADV CORP FINANCE",
+      [
+        342,
+        116,
+        179,
+        39,
+        54,
+        0,
+        11
+      ]
+    ],
+    [
+      "33:390:445",
+      "SP: DIGITAL ASSETS",
+      [
+        11,
+        11,
+        19,
+        4,
+        1,
+        1,
+        0
+      ]
+    ],
+    [
+      "33:390:450",
+      "FIN ANLYS PLNG & FOR",
+      [
+        90,
+        65,
+        88,
+        28,
+        39,
+        17,
+        39
+      ]
+    ],
+    [
+      "33:390:460",
+      "CORP RISK MGMT",
+      [
+        21,
+        13,
+        27,
+        6,
+        2,
+        0,
+        2
+      ]
+    ],
+    [
+      "33:390:480",
+      "RESEARCH IN FINANCE",
+      [
+        18,
+        2,
+        0,
+        0,
+        1,
+        0,
+        0
+      ]
+    ],
+    [
+      "33:390:490",
+      "FIXED INCOME",
+      [
+        360,
+        175,
+        233,
+        99,
+        105,
+        30,
+        14
+      ]
+    ],
+    [
+      "33:390:491",
+      "SP TP:CREDIT ANALYSI",
+      [
+        57,
+        29,
+        48,
+        17,
+        8,
+        0,
+        1
+      ]
+    ],
+    [
+      "33:390:493",
+      "SPECIAL TOPIC FINANC",
+      [
+        97,
+        1,
+        5,
+        0,
+        0,
+        0,
+        0
+      ]
+    ],
+    [
+      "33:390:494",
+      "SP TPC FINANCE SEMIN",
+      [
+        100,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ]
+    ],
+    [
+      "33:390:495",
+      "HONORS PROG FINANCE",
+      [
+        17,
+        2,
+        2,
+        0,
+        0,
+        0,
+        1
+      ]
+    ],
+    [
+      "33:390:496",
+      "HONORS PROG FINANCE",
+      [
+        20,
+        3,
+        0,
+        1,
+        0,
+        0,
+        0
+      ]
+    ]
+  ]
+}

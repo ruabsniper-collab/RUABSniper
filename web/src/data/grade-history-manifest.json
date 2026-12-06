@@ -3,7 +3,7 @@
   "download": "https://files.grades.llc/rutgers/20a826d3/rutgers-20a826d3-2026-09-21-1.xlsx",
   "sha256": "23ba5658bec86df80005dd6c57a3e9c944b4c9a10cc92fd6f1168a987afdfa76",
   "releasedFileDate": "2026-12-06",
-  "dataPath": "/data/grades/2026-12-06-engineering",
+  "dataPath": "/data/grades/2026-12-06-finance",
   "grades": [
     "A",
     "B",
@@ -285,16 +285,16 @@
     "38",
     "77"
   ],
-  "courses": 5872,
+  "courses": 5878,
   "sectionTerms": 43532,
   "gradeTotals": [
-    620220,
-    185197,
-    186560,
-    101184,
-    93530,
-    44265,
-    69600,
+    629409,
+    192210,
+    192292,
+    103671,
+    96027,
+    44599,
+    69950,
     75,
     11208,
     91,
@@ -317,7 +317,7 @@
     "year": 2026,
     "code": 1
   },
-  "coverageNote": "SAS: Winter 2021–Spring 2026. Engineering: combined 2021–2025 letter grades plus Spring 2026 where available. Other included New Brunswick schools: Spring 2026, plus older terms for Academic Mentoring and Intro Financial Accounting.",
+  "coverageNote": "SAS: Winter 2021–Spring 2026. Engineering and Finance: combined 2021–2025 letter grades plus Spring 2026 where available. Other included New Brunswick schools: Spring 2026, plus older terms for Academic Mentoring and Intro Financial Accounting.",
   "sources": [
     {
       "id": "sas",
@@ -485,6 +485,49 @@
         }
       },
       "coverage": "Combined Spring 2021–Fall 2025 letter-grade distributions for 273 Engineering courses across eight subjects. No individual semester, section count, professor attribution, or non-letter outcome totals are inferred."
+    },
+    {
+      "id": "mcgFinance2026",
+      "label": "My Class Grades published Finance histories",
+      "source": "https://myclassgrades.com/school/rutgers?q=33%3A390",
+      "snapshot": "backend/data/finance-grades-2026-12-06.json",
+      "sha256": "a5f11319d26ce10947354696b7c7643337856c144b58303c037cd9b0ab658c5c",
+      "importedRows": 26,
+      "importedLetterGrades": 27602,
+      "importedGradeTotals": [
+        9189,
+        7013,
+        5732,
+        2487,
+        2497,
+        334,
+        350,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "newCourses": 6,
+      "period": {
+        "from": {
+          "year": 2021,
+          "code": 1
+        },
+        "to": {
+          "year": 2025,
+          "code": 9
+        }
+      },
+      "coverage": "Combined Spring 2021–Fall 2025 letter-grade distributions for 26 Finance courses (33:390). No individual semester, section count, professor attribution, or non-letter outcome totals are inferred."
     }
   ],
   "unclassifiedOtherGrades": 953

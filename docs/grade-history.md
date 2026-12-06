@@ -1,5 +1,13 @@
 # Rutgers grade history
 
+## Finance extension (December 6)
+
+The `/data/grades/2026-12-06-finance/` release retains every Engineering-release record and adds **27,602 letter grades across 26 Finance courses (`33:390`)**, including six new course IDs. There are now 5,878 courses in the full dataset. Exact published chart counts from all three Finance catalog pages are retained in `backend/data/finance-grades-2026-12-06.json`, with its SHA-256 in the source manifest.
+
+As with Engineering, these are **combined Spring 2021–Fall 2025 letter distributions**, labeled “2021–2025 combined,” with Spring 2026 kept separate. Neither professor/individual-semester attribution nor non-letter outcome totals are inferred. Source links are not added to the app interface. Financial Management (`33:390:300`) expands from 766 to 5,936 letter grades; Corporate Finance (`33:390:400`), 399 to 3,345; Derivatives (`33:390:420`), 334 to 2,874. Their combined weighted GPAs are approximately 3.14, 3.23 and 3.28 respectively.
+
+Run `node backend/scripts/import-finance-grade-history.mjs` after the Engineering importer to rebuild this extension. It always starts from the immutable Engineering release, validates exact course identity/counts/source totals, rejects intersecting coverage, and recalculates weighted summaries. Old assets remain available to older clients. These are publisher-displayed Rutgers distributions; the underlying historical Finance workbook was not independently downloaded.
+
 ## Engineering extension (December 6)
 
 The `/data/grades/2026-12-06-engineering/` release retains every previous record and adds **109,405 letter grades for 273 School of Engineering courses**, captured from exact accessible chart descriptions across all 27 public My Class Grades catalog pages. The checked snapshot is `backend/data/engineering-grades-2026-12-06.json`. Its 273-row transfer fingerprint was independently reconciled against the browser capture (`dad2246d334a9bc3`, FNV-1a 64); the source manifest records the snapshot's SHA-256. Eight subjects are covered: 125, 155, 180, 332, 440, 540, 635 and 650. There are 119 newly covered course IDs, taking the entire dataset from 5,753 to 5,872 courses.

@@ -16,6 +16,7 @@ export function gradeRecordKey(record: GradeTerm): string {
 const cache = new Map<string, Record<string, GradeTerm[]>>();
 const POINTS: Record<string, number> = { A: 4, "B+": 3.5, B: 3, "C+": 2.5, C: 2, D: 1, F: 0, XF: 0 };
 const DISPLAY_GRADES = ["A", "B+", "B", "C+", "C", "D", "F"];
+const COMBINED_HISTORY_SOURCES = ["mcgEngineering2026", "mcgFinance2026"];
 
 // Course averages cluster much higher than individual passing grades.
 // Share these bands between course cards and the selected history summary.
@@ -45,10 +46,10 @@ export async function getGradeHistory(courseCode: string, signal?: AbortSignal):
   if (terms === undefined) return null;
   if (!Array.isArray(terms) || !terms.every(term => Number.isInteger(term.year) && [0, 1, 7, 9].includes(term.code) &&
       (term.sourceId == null || manifest.sources.some(source => source.id === term.sourceId)) &&
-      (term.sections === null ? ["nb2026", "mcg2026", "mcgEngineering2026"].includes(term.sourceId ?? "") : Number.isSafeInteger(term.sections) && term.sections > 0) &&
+      (term.sections === null ? ["nb2026", "mcg2026", ...COMBINED_HISTORY_SOURCES].includes(term.sourceId ?? "") : Number.isSafeInteger(term.sections) && term.sections > 0) &&
       (term.unclassifiedOtherGrades == null || term.sourceId === "mcg2026" && Number.isSafeInteger(term.unclassifiedOtherGrades) && term.unclassifiedOtherGrades >= 0) &&
-      (term.period == null ? term.sourceId !== "mcgEngineering2026" && term.nonLetterGradesComplete == null :
-        term.sourceId === "mcgEngineering2026" && term.sections === null && term.nonLetterGradesComplete === false &&
+      (term.period == null ? !COMBINED_HISTORY_SOURCES.includes(term.sourceId ?? "") && term.nonLetterGradesComplete == null :
+        COMBINED_HISTORY_SOURCES.includes(term.sourceId ?? "") && term.sections === null && term.nonLetterGradesComplete === false &&
         term.period.from?.year === 2021 && term.period.from?.code === 1 && term.period.to?.year === 2025 && term.period.to?.code === 9 &&
         term.year === term.period.to.year && term.code === term.period.to.code) &&
       Array.isArray(term.counts) && term.counts.length === manifest.grades.length && term.counts.every(count => Number.isSafeInteger(count) && count >= 0))) {
