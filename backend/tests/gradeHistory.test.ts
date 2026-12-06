@@ -44,6 +44,7 @@ test("exported dataset reconciles every released grade column and contains uniqu
   const totals = GRADE_SOURCE.grades.map(() => 0);
   let courses = 0, sourceRows = 0, supplementalRows = 0;
   const supplementalTotals = GRADE_SOURCE.grades.map(() => 0);
+  let unknownOutcomes = 0;
   for (const subject of GRADE_SOURCE.subjects) {
     const histories = JSON.parse(readFileSync(new URL(`${subject}.json`, directory), "utf8")) as Record<string, GradeTerm[]>;
     for (const [code, terms] of Object.entries(histories)) {
@@ -56,6 +57,7 @@ test("exported dataset reconciles every released grade column and contains uniqu
       assert.ok(GRADE_SOURCE.units.includes(code.slice(0, 2)));
       assert.equal(new Set(terms.map(term => `${term.year}-${term.code}`)).size, terms.length);
       for (const term of terms) {
+        unknownOutcomes += term.unclassifiedOtherGrades ?? 0;
         sourceRows += term.sections ?? 0;
         if (term.sourceId === "nb2026") {
           supplementalRows++;
@@ -75,6 +77,8 @@ test("exported dataset reconciles every released grade column and contains uniqu
   assert.equal(GRADE_SOURCE.units.length, 22);
   assert.deepEqual(supplementalTotals, [69123,12603,15113,4649,4746,1896,2346,0,84,71,6616,2906,0,0,49,2266,0,209,329,5]);
   assert.deepEqual(totals, GRADE_SOURCE.gradeTotals);
+  assert.equal(unknownOutcomes, GRADE_SOURCE.unclassifiedOtherGrades);
+  assert.equal(unknownOutcomes, 953);
 });
 
 test("every original SAS course-semester is unchanged and overlapping releases are never double-counted", () => {
@@ -103,16 +107,45 @@ test("every original SAS course-semester is unchanged and overlapping releases a
 test("SEBS, Business and Engineering grades use exact school IDs and the correct published counts", () => {
   const load = (subject: string, code: string) => (JSON.parse(readFileSync(new URL(`../../web/public${GRADE_SOURCE.dataPath}/${subject}.json`, import.meta.url), "utf8")) as Record<string, GradeTerm[]>)[code];
   const mentoring = load("015", "11:015:112");
-  assert.equal(mentoring.length, 1);
-  const stats = summarizeGrades(mentoring);
+  assert.equal(mentoring.length, 6);
+  const stats = summarizeGrades(mentoring.filter(t => t.sourceId === "nb2026"));
   assert.equal(stats.reportedGrades, 77); assert.equal(stats.letterGrades, 73); assert.equal(stats.withdrawals, 4);
   assert.ok(Math.abs(stats.gpa! - 230.5 / 73) < 1e-12);
   assert.equal(stats.distribution.find(row => row.grade === "A")!.count, 40);
   assert.equal(gradeSourcesFor(mentoring)[0].id, "nb2026");
   assert.equal(load("015", "01:015:112"), undefined, "Never substitute a different school's history");
-  assert.equal(summarizeGrades(load("010", "33:010:272")).letterGrades, 1245);
+  assert.equal(summarizeGrades(load("010", "33:010:272").filter(t => t.sourceId === "nb2026")).letterGrades, 1245);
   assert.ok(Math.abs(summarizeGrades(load("440", "14:440:221")).gpa! - 2.7702366127023663) < 1e-12);
   assert.equal(summarizeGrades([term({ IN: 10, PIN: 4, A: 1 })]).gpa, 4, "Incomplete marks are not failed letter grades");
+});
+
+test("additional histories preserve every previous record and add only disjoint exact course terms", () => {
+  const previous = new URL('../../web/public/data/grades/2026-12-02/', import.meta.url);
+  const current = new URL(`../../web/public${GRADE_SOURCE.dataPath}/`, import.meta.url);
+  let additionalTerms = 0, additionalLetters = 0, additionalOutcomes = 0;
+  for (const subject of GRADE_SOURCE.subjects) {
+    const before = JSON.parse(readFileSync(new URL(`${subject}.json`,previous),'utf8')) as Record<string, GradeTerm[]>;
+    const after = JSON.parse(readFileSync(new URL(`${subject}.json`,current),'utf8')) as Record<string, GradeTerm[]>;
+    assert.deepEqual(Object.keys(after),Object.keys(before));
+    for (const [code,terms] of Object.entries(before)) {
+      for (const term of terms) assert.deepEqual(after[code].find(t=>t.year===term.year&&t.code===term.code),term);
+      for (const term of after[code].filter(t=>t.sourceId==='mcg2026')) {
+        assert.ok(['11:015:112','33:010:272'].includes(code));
+        assert.equal(term.sections,null);
+        assert.ok(!terms.some(t=>t.year===term.year&&t.code===term.code));
+        const summary=summarizeGrades([term]); additionalTerms++;additionalLetters+=summary.letterGrades;additionalOutcomes+=summary.reportedGrades;
+      }
+    }
+  }
+  assert.equal(additionalTerms,15);assert.equal(additionalLetters,11109);assert.equal(additionalOutcomes,12077);
+  const load=(subject:string,code:string)=> (JSON.parse(readFileSync(new URL(`${subject}.json`,current),'utf8')) as Record<string,GradeTerm[]>)[code];
+  const mentoring=summarizeGrades(load('015','11:015:112'));
+  assert.equal(mentoring.letterGrades,1137); assert.equal(mentoring.withdrawals,19); assert.equal(mentoring.reportedGrades,1156);
+  assert.ok(Math.abs(mentoring.gpa!-3.6103781882145998)<1e-12);
+  const accounting=summarizeGrades(load('010','33:010:272'));
+  assert.equal(accounting.letterGrades,11290);assert.equal(accounting.withdrawals,null,'Unknown non-letter breakdown must not become a made-up withdrawal count');
+  assert.ok(Math.abs(accounting.gpa!-2.5352967227635075)<1e-12);
+  assert.equal(load('010','33:010:272').length,11);
 });
 
 test("GPA filters exclude missing history and sorting keeps it last without changing the original list", () => {
@@ -123,6 +156,21 @@ test("GPA filters exclude missing history and sorting keeps it last without chan
   assert.deepEqual(filterAndSortByGpa(rows, summaries, 3).map(row => row.id), ["high"]);
   assert.deepEqual(filterAndSortByGpa(rows, summaries, undefined, true).map(row => row.id), ["high", "low", "missing", "other-school"]);
   assert.equal(rows[0].id, "missing");
+});
+
+test("the history loader accepts course aggregates with unclassified non-letter outcomes", async () => {
+  const originalFetch=globalThis.fetch;
+  const history=JSON.parse(readFileSync(new URL(`../../web/public${GRADE_SOURCE.dataPath}/010.json`,import.meta.url),'utf8'));
+  globalThis.fetch=async input=>{
+    assert.equal(String(input),`${GRADE_SOURCE.dataPath}/010.json`);
+    return new Response(JSON.stringify(history));
+  };
+  try {
+    const accounting=await getGradeHistory('33:010:272');
+    assert.equal(accounting?.terms.length,11);
+    assert.equal(summarizeGrades(accounting!.terms).letterGrades,11290);
+    assert.equal(summarizeGrades(accounting!.terms).withdrawals,null);
+  } finally { globalThis.fetch=originalFetch; }
 });
 
 test("all card badges share one summary request and a failed request remains retryable", async () => {

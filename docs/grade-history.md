@@ -1,5 +1,18 @@
 # Rutgers grade history
 
+## December 6 extension
+
+The versioned `/data/grades/2026-12-06/` dataset preserves every record in the December 2 release and adds 15 disjoint course-semesters from My Class Grades' public Rutgers history tables. Source snapshots are checked into `backend/data/my-class-grades-2026-12-06.json`, including exact letter-grade counts, exact displayed semester totals, source URLs, and the displayed non-letter percentages. These are publisher-displayed records, not an independently obtained Rutgers workbook. No professor identity is inferred.
+
+- Academic Mentoring (`11:015:112`): five fall terms, 2021–2025; 1,064 additional letter grades and 15 withdrawals. Combined with Spring 2026: 1,137 letter grades across six terms; weighted GPA 3.6103781882145998.
+- Intro Financial Accounting (`33:010:272`): ten spring/fall terms, 2021–2025; 10,045 additional letter grades. Combined with Spring 2026: 11,290 letter grades across eleven terms; weighted GPA 2.5352967227635075.
+- The Accounting snapshot contains 953 additional non-letter outcomes. Its displayed mark breakdown does not fully reconcile with exact published totals. These outcomes are preserved as `unclassifiedOtherGrades`, excluded from GPA and A-rate, and never relabeled as a guessed withdrawal or pass/fail count. A combined withdrawal total is returned as unknown when these records are included. Mentoring's withdrawal counts reconcile uniquely to each exact semester total and the displayed percentages.
+- Electroanalytical Chemistry (`01:160:459`) remains unchanged: the additional publisher also reports just one A and one B from Fall 2022.
+
+Rebuild the original December 2 dataset using the command below first, then run `node backend/scripts/import-additional-grade-history.mjs`. The extension always starts from the immutable December 2 files, rejects overlapping exact course-semesters, validates totals, regenerates the two course GPA summaries, and writes to a new versioned path so older clients keep their original files. Repeating this command does not add counts twice. The source hash and coverage limits remain in the manifest; no source links are added to the app interface.
+
+The remaining sections describe the unchanged baseline release.
+
 Sources: Rutgers University, via [Grades LLC's public-records archive](https://foia.grades.llc/schools/rutgers/requests/20a826d3/dataset) and [Scarlet Sync's published Spring 2026 New Brunswick OPRA dataset](https://scarletsync.app/data/grade-distributions/spring-2026-new-brunswick.json).
 
 The individually released [workbook](https://files.grades.llc/rutgers/20a826d3/rutgers-20a826d3-2026-09-21-1.xlsx) is published as received from Rutgers. Its SHA-256 is `23ba5658bec86df80005dd6c57a3e9c944b4c9a10cc92fd6f1168a987afdfa76`. Credit Rutgers University and Grades LLC with the source link when displaying its data, as requested in the [archive's terms](https://grades.llc/terms).

@@ -2,8 +2,8 @@
   "source": "https://foia.grades.llc/schools/rutgers/requests/20a826d3/dataset",
   "download": "https://files.grades.llc/rutgers/20a826d3/rutgers-20a826d3-2026-09-21-1.xlsx",
   "sha256": "23ba5658bec86df80005dd6c57a3e9c944b4c9a10cc92fd6f1168a987afdfa76",
-  "releasedFileDate": "2026-12-02",
-  "dataPath": "/data/grades/2026-12-02",
+  "releasedFileDate": "2026-12-06",
+  "dataPath": "/data/grades/2026-12-06",
   "grades": [
     "A",
     "B",
@@ -288,13 +288,13 @@
   "courses": 5753,
   "sectionTerms": 43532,
   "gradeTotals": [
-    562201,
-    167869,
-    167750,
-    92070,
-    84094,
-    39828,
-    66230,
+    564661,
+    169768,
+    168984,
+    94452,
+    85583,
+    40822,
+    66881,
     75,
     11208,
     91,
@@ -303,7 +303,7 @@
     2,
     7,
     107,
-    40489,
+    40504,
     47,
     468,
     329,
@@ -317,7 +317,7 @@
     "year": 2026,
     "code": 1
   },
-  "coverageNote": "SAS: Winter 2021\u2013Spring 2026. Other included New Brunswick schools: Spring 2026 only.",
+  "coverageNote": "SAS: Winter 2021–Spring 2026. Other included New Brunswick schools: Spring 2026, plus older terms for Academic Mentoring and Intro Financial Accounting.",
   "sources": [
     {
       "id": "sas",
@@ -348,7 +348,7 @@
         0,
         0
       ],
-      "coverage": "School 01, Winter 2021\u2013Spring 2026"
+      "coverage": "School 01, Winter 2021–Spring 2026"
     },
     {
       "id": "nb2026",
@@ -409,6 +409,40 @@
       "overlappingRowsWithDifferentCounts": 22,
       "emptyUnmatchedRowsSkipped": 233,
       "coverage": "The response contains Spring 2026 New Brunswick course-level aggregates only; it does not include the multi-term, multi-campus, or section-level coverage requested in the OPRA filing."
+    },
+    {
+      "id": "mcg2026",
+      "label": "My Class Grades published Rutgers course histories",
+      "source": "https://myclassgrades.com/school/rutgers",
+      "snapshot": "backend/data/my-class-grades-2026-12-06.json",
+      "sha256": "c2a4edf6c12b8afde96b8613857e5da7e5b083356574e1a845ec252f1e3f7352",
+      "importedRows": 15,
+      "importedLetterGrades": 11109,
+      "importedGradeTotals": [
+        2460,
+        1899,
+        1234,
+        2382,
+        1489,
+        994,
+        651,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        15,
+        0,
+        0,
+        0,
+        0
+      ],
+      "unclassifiedOtherGrades": 953,
+      "coverage": "Academic Mentoring: Fall 2021–Fall 2025; Intro Financial Accounting: Spring 2021–Fall 2025. No professor attribution. Accounting non-letter marks are not individually classified."
     }
-  ]
+  ],
+  "unclassifiedOtherGrades": 953
 }

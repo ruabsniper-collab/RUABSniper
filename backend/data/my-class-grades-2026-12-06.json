@@ -1,0 +1,338 @@
+{
+  "checkedAt": "2026-12-06",
+  "method": "Read published semester rows and accessible grade-chart descriptions in the normal public browser UI; exact reported semester totals retained; Mentoring W counts uniquely reconcile; Accounting non-letter outcomes remain unclassified because displayed mark breakdowns do not fully reconcile",
+  "gradeOrder": [
+    "A",
+    "B+",
+    "B",
+    "C+",
+    "C",
+    "D",
+    "F"
+  ],
+  "nonLetterGradesCaptured": false,
+  "courses": [
+    {
+      "code": "11:015:112",
+      "title": "Academic Mentoring",
+      "url": "https://myclassgrades.com/school/rutgers/course/11:015-112",
+      "reportedAllOutcomes": 1079,
+      "terms": [
+        {
+          "year": 2025,
+          "code": 9,
+          "letterCounts": [
+            145,
+            11,
+            4,
+            3,
+            4,
+            1,
+            4
+          ],
+          "reportedTotal": 174,
+          "displayedNonLetterPercentages": {
+            "W": 1.1
+          },
+          "nonLetterCounts": {
+            "W": 2
+          }
+        },
+        {
+          "year": 2024,
+          "code": 9,
+          "letterCounts": [
+            162,
+            16,
+            6,
+            1,
+            7,
+            4,
+            1
+          ],
+          "reportedTotal": 199,
+          "displayedNonLetterPercentages": {
+            "W": 1
+          },
+          "nonLetterCounts": {
+            "W": 2
+          }
+        },
+        {
+          "year": 2023,
+          "code": 9,
+          "letterCounts": [
+            197,
+            23,
+            30,
+            10,
+            10,
+            1,
+            9
+          ],
+          "reportedTotal": 284,
+          "displayedNonLetterPercentages": {
+            "W": 1.4
+          },
+          "nonLetterCounts": {
+            "W": 4
+          }
+        },
+        {
+          "year": 2022,
+          "code": 9,
+          "letterCounts": [
+            189,
+            18,
+            20,
+            8,
+            15,
+            2,
+            4
+          ],
+          "reportedTotal": 260,
+          "displayedNonLetterPercentages": {
+            "W": 1.5
+          },
+          "nonLetterCounts": {
+            "W": 4
+          }
+        },
+        {
+          "year": 2021,
+          "code": 9,
+          "letterCounts": [
+            113,
+            11,
+            13,
+            4,
+            4,
+            2,
+            12
+          ],
+          "reportedTotal": 162,
+          "displayedNonLetterPercentages": {
+            "W": 1.9
+          },
+          "nonLetterCounts": {
+            "W": 3
+          }
+        }
+      ]
+    },
+    {
+      "code": "33:010:272",
+      "title": "Intro Financial Accounting",
+      "url": "https://myclassgrades.com/school/rutgers/course/33:010-272",
+      "reportedAllOutcomes": 10998,
+      "terms": [
+        {
+          "year": 2025,
+          "code": 9,
+          "letterCounts": [
+            178,
+            128,
+            175,
+            181,
+            211,
+            120,
+            90
+          ],
+          "reportedTotal": 1141,
+          "displayedNonLetterPercentages": {
+            "W": 5.1
+          },
+          "unclassifiedOtherGrades": 58
+        },
+        {
+          "year": 2025,
+          "code": 1,
+          "letterCounts": [
+            204,
+            134,
+            181,
+            170,
+            222,
+            132,
+            74
+          ],
+          "reportedTotal": 1187,
+          "displayedNonLetterPercentages": {
+            "W": 5.9
+          },
+          "unclassifiedOtherGrades": 70
+        },
+        {
+          "year": 2024,
+          "code": 9,
+          "letterCounts": [
+            149,
+            125,
+            199,
+            168,
+            265,
+            101,
+            69
+          ],
+          "reportedTotal": 1129,
+          "displayedNonLetterPercentages": {
+            "P": 0.1,
+            "W": 4.6
+          },
+          "unclassifiedOtherGrades": 53
+        },
+        {
+          "year": 2024,
+          "code": 1,
+          "letterCounts": [
+            166,
+            131,
+            182,
+            158,
+            286,
+            105,
+            71
+          ],
+          "reportedTotal": 1153,
+          "displayedNonLetterPercentages": {
+            "W": 4.7
+          },
+          "unclassifiedOtherGrades": 54
+        },
+        {
+          "year": 2023,
+          "code": 9,
+          "letterCounts": [
+            175,
+            126,
+            164,
+            151,
+            259,
+            125,
+            55
+          ],
+          "reportedTotal": 1126,
+          "displayedNonLetterPercentages": {
+            "P": 0.4,
+            "W": 6
+          },
+          "unclassifiedOtherGrades": 71
+        },
+        {
+          "year": 2023,
+          "code": 1,
+          "letterCounts": [
+            159,
+            101,
+            179,
+            155,
+            278,
+            113,
+            49
+          ],
+          "reportedTotal": 1093,
+          "displayedNonLetterPercentages": {
+            "P": 0.1,
+            "W": 5.3
+          },
+          "unclassifiedOtherGrades": 59
+        },
+        {
+          "year": 2022,
+          "code": 9,
+          "letterCounts": [
+            128,
+            78,
+            165,
+            124,
+            215,
+            68,
+            50
+          ],
+          "reportedTotal": 877,
+          "displayedNonLetterPercentages": {
+            "W": 5.5
+          },
+          "unclassifiedOtherGrades": 49
+        },
+        {
+          "year": 2022,
+          "code": 1,
+          "letterCounts": [
+            141,
+            91,
+            197,
+            128,
+            254,
+            73,
+            57
+          ],
+          "reportedTotal": 979,
+          "displayedNonLetterPercentages": {
+            "W": 3.9
+          },
+          "unclassifiedOtherGrades": 38
+        },
+        {
+          "year": 2021,
+          "code": 9,
+          "letterCounts": [
+            158,
+            115,
+            215,
+            155,
+            279,
+            124,
+            95
+          ],
+          "reportedTotal": 1193,
+          "displayedNonLetterPercentages": {
+            "P": 0.1,
+            "W": 4.2
+          },
+          "unclassifiedOtherGrades": 52
+        },
+        {
+          "year": 2021,
+          "code": 1,
+          "letterCounts": [
+            196,
+            126,
+            169,
+            73,
+            73,
+            23,
+            11
+          ],
+          "reportedTotal": 1120,
+          "displayedNonLetterPercentages": {
+            "P": 22,
+            "NP": 14.2,
+            "W": 3.9
+          },
+          "unclassifiedOtherGrades": 449
+        }
+      ]
+    }
+  ],
+  "electroanalyticalChemistry": {
+    "code": "01:160:459",
+    "url": "https://myclassgrades.com/school/rutgers/course/01:160-459",
+    "terms": [
+      {
+        "year": 2022,
+        "code": 9,
+        "letterCounts": [
+          1,
+          0,
+          1,
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    ],
+    "addsRecordsBeyondCurrentDataset": false
+  }
+}
