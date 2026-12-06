@@ -71,7 +71,7 @@ test("exported dataset reconciles every released grade column and contains uniqu
       }
     }
   }
-  assert.equal(courses, 5872);
+  assert.equal(courses, 5878);
   assert.equal(sourceRows, 43532);
   assert.equal(supplementalRows, 2605);
   assert.equal(GRADE_SOURCE.units.length, 22);
@@ -158,10 +158,10 @@ test("Engineering adds 109405 disjoint letter grades while preserving the comple
     const before=JSON.parse(readFileSync(new URL(`${subject}.json`,previous),'utf8')) as Record<string,GradeTerm[]>;
     const after=JSON.parse(readFileSync(new URL(`${subject}.json`,current),'utf8')) as Record<string,GradeTerm[]>;
     for(const [code,terms] of Object.entries(before)){
-      assert.deepEqual(after[code].filter(t=>t.sourceId!=='mcgEngineering2026'),terms,`All previous records preserved for ${code}`);
+      assert.deepEqual(after[code].filter(t=>!['mcgEngineering2026','mcgFinance2026'].includes(t.sourceId??'')),terms,`All previous records preserved for ${code}`);
       checked++;
     }
-    for(const code of Object.keys(after)) if(!(code in before)){assert.ok(code.startsWith('14:'));newCourses++;}
+    for(const code of Object.keys(after)) if(!(code in before)&&code.startsWith('14:'))newCourses++;
   }
   for(const [code,,counts] of snapshot.courses){
     const after=JSON.parse(readFileSync(new URL(`${code.split(':')[1]}.json`,current),'utf8')) as Record<string,GradeTerm[]>;
@@ -197,6 +197,60 @@ test("the loader rejects an Engineering aggregate mislabeled as a semester and a
     globalThis.fetch=async()=>new Response(JSON.stringify(histories));
     const history=await getGradeHistory('14:332:382');
     assert.equal(history?.terms.length,2);assert.equal(summarizeGrades(history!.terms).letterGrades,172);
+  }finally{globalThis.fetch=originalFetch;}
+});
+
+test("Finance adds exactly 27602 non-overlapping letter grades and preserves every Engineering-release record", () => {
+  const snapshot=JSON.parse(readFileSync(new URL('../data/finance-grades-2026-12-06.json',import.meta.url),'utf8')) as {
+    courses:[string,string,number[]][]; gradeOrder:string[]; period:NonNullable<GradeTerm['period']> };
+  const previous=new URL('../../web/public/data/grades/2026-12-06-engineering/',import.meta.url);
+  const current=new URL(`../../web/public${GRADE_SOURCE.dataPath}/`,import.meta.url);
+  const expected=new Map(snapshot.courses.map(([code,,counts])=>[code,counts]));
+  let checked=0, added=0, newCourses=0, addedLetters=0;
+  for(const subject of GRADE_SOURCE.subjects){
+    const before=JSON.parse(readFileSync(new URL(`${subject}.json`,previous),'utf8')) as Record<string,GradeTerm[]>;
+    const after=JSON.parse(readFileSync(new URL(`${subject}.json`,current),'utf8')) as Record<string,GradeTerm[]>;
+    for(const [code,terms] of Object.entries(before)){
+      assert.deepEqual(after[code].filter(t=>t.sourceId!=='mcgFinance2026'),terms,`Previous records unchanged for ${code}`);checked++;
+    }
+    for(const [code,records] of Object.entries(after)){
+      if(!(code in before)){assert.match(code,/^33:390:\d{3}$/);assert.ok(expected.has(code));newCourses++;}
+      const imported=records.filter(t=>t.sourceId==='mcgFinance2026');
+      if(!expected.has(code)){assert.equal(imported.length,0);continue;}
+      assert.equal(imported.length,1);added++;
+      const record=imported[0];
+      assert.deepEqual(record.period,snapshot.period);assert.equal(record.sections,null);assert.equal(record.nonLetterGradesComplete,false);
+      assert.deepEqual(snapshot.gradeOrder.map(g=>record.counts[GRADE_SOURCE.grades.indexOf(g)]),expected.get(code));
+      assert.ok(records.filter(t=>t!==record).every(t=>t.year*10+t.code>20259));
+      assert.equal(gradeRecordLabel(record),'2021–2025 combined');
+      const stats=summarizeGrades([record]);addedLetters+=stats.letterGrades;
+      assert.equal(stats.reportedGrades,null);assert.equal(stats.withdrawals,null);
+    }
+  }
+  assert.equal(checked,5872);assert.equal(newCourses,6);assert.equal(added,26);assert.equal(addedLetters,27602);
+  const finance=JSON.parse(readFileSync(new URL('390.json',current),'utf8')) as Record<string,GradeTerm[]>;
+  for(const [code,count,points] of [['33:390:300',5936,18662.5],['33:390:400',3345,10802],['33:390:420',2874,9420]] as const){
+    const stats=summarizeGrades(finance[code]);
+    assert.equal(stats.letterGrades,count);assert.ok(Math.abs(stats.gpa!-points/count)<1e-12,code);
+    assert.equal(finance[code].length,2);assert.equal(gradeRecordLabel(finance[code][0]),'Spring 2026');
+  }
+  assert.equal(finance['01:390:300'],undefined,'Never substitute a different school');
+  assert.equal(finance['33:390:310'].length,1,'Missing Spring 2026 records are not invented');
+});
+
+test("the loader accepts Finance periods and rejects records with missing or false period metadata", async () => {
+  const originalFetch=globalThis.fetch;
+  const histories=JSON.parse(readFileSync(new URL(`../../web/public${GRADE_SOURCE.dataPath}/390.json`,import.meta.url),'utf8')) as Record<string,GradeTerm[]>;
+  const record=histories['33:390:300'].find(t=>t.sourceId==='mcgFinance2026')!;
+  try{
+    for(const invalid of [{...record,period:undefined},{...record,nonLetterGradesComplete:undefined},
+      {...record,period:{from:{year:2026,code:1},to:{year:2025,code:9}}}]){
+      globalThis.fetch=async()=>new Response(JSON.stringify({'33:390:300':[invalid]}));
+      await assert.rejects(getGradeHistory('33:390:300'),/Invalid grade history/);
+    }
+    globalThis.fetch=async()=>new Response(JSON.stringify(histories));
+    const history=await getGradeHistory('33:390:300');
+    assert.equal(history?.terms.length,2);assert.equal(summarizeGrades(history!.terms).letterGrades,5936);
   }finally{globalThis.fetch=originalFetch;}
 });
 
