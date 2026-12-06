@@ -3,7 +3,7 @@ import type { Course } from "../types/db";
 import type { Term } from "./term";
 
 export const GRADE_SOURCE = manifest;
-export type GradeTerm = Term & { counts: number[]; sections: number | null; sourceId?: string };
+export type GradeTerm = Term & { counts: number[]; sections: number | null; sourceId?: string; unclassifiedOtherGrades?: number };
 export type GradeHistory = { courseCode: string; terms: GradeTerm[] };
 const cache = new Map<string, Record<string, GradeTerm[]>>();
 const POINTS: Record<string, number> = { A: 4, "B+": 3.5, B: 3, "C+": 2.5, C: 2, D: 1, F: 0, XF: 0 };
@@ -37,7 +37,8 @@ export async function getGradeHistory(courseCode: string, signal?: AbortSignal):
   if (terms === undefined) return null;
   if (!Array.isArray(terms) || !terms.every(term => Number.isInteger(term.year) && [0, 1, 7, 9].includes(term.code) &&
       (term.sourceId == null || manifest.sources.some(source => source.id === term.sourceId)) &&
-      (term.sections === null ? term.sourceId === "nb2026" : Number.isSafeInteger(term.sections) && term.sections > 0) &&
+      (term.sections === null ? ["nb2026", "mcg2026"].includes(term.sourceId ?? "") : Number.isSafeInteger(term.sections) && term.sections > 0) &&
+      (term.unclassifiedOtherGrades == null || term.sourceId === "mcg2026" && Number.isSafeInteger(term.unclassifiedOtherGrades) && term.unclassifiedOtherGrades >= 0) &&
       Array.isArray(term.counts) && term.counts.length === manifest.grades.length && term.counts.every(count => Number.isSafeInteger(count) && count >= 0))) {
     cache.delete(subject);
     throw new Error("Invalid grade history");
@@ -55,9 +56,10 @@ export function summarizeGrades(terms: GradeTerm[]) {
   for (const term of terms) term.counts.forEach((count, i) => { counts[manifest.grades[i]] += count; });
   const letterGrades = Object.keys(POINTS).reduce((sum, grade) => sum + counts[grade], 0);
   const points = Object.entries(POINTS).reduce((sum, [grade, value]) => sum + counts[grade] * value, 0);
-  const reportedGrades = Object.values(counts).reduce((sum, count) => sum + count, 0);
+  const unclassifiedOtherGrades = terms.reduce((sum, term) => sum + (term.unclassifiedOtherGrades ?? 0), 0);
+  const reportedGrades = Object.values(counts).reduce((sum, count) => sum + count, unclassifiedOtherGrades);
   return {
-    letterGrades, reportedGrades, otherGrades: reportedGrades - letterGrades, withdrawals: counts.W,
+    letterGrades, reportedGrades, otherGrades: reportedGrades - letterGrades, withdrawals: unclassifiedOtherGrades > 0 ? null : counts.W,
     gpa: letterGrades ? points / letterGrades : null,
     aRate: letterGrades ? counts.A / letterGrades : null,
     distribution: DISPLAY_GRADES.map(grade => ({ grade, count: counts[grade] + (grade === "F" ? counts.XF : 0),
