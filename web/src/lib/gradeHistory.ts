@@ -1,10 +1,18 @@
 import manifest from "../data/grade-history-manifest.json";
 import type { Course } from "../types/db";
 import type { Term } from "./term";
+import { termKey, termLabel } from "./term";
 
 export const GRADE_SOURCE = manifest;
-export type GradeTerm = Term & { counts: number[]; sections: number | null; sourceId?: string; unclassifiedOtherGrades?: number };
+export type GradeTerm = Term & { counts: number[]; sections: number | null; sourceId?: string; unclassifiedOtherGrades?: number;
+  period?: { from: Term; to: Term }; nonLetterGradesComplete?: false };
 export type GradeHistory = { courseCode: string; terms: GradeTerm[] };
+export function gradeRecordLabel(record: GradeTerm): string {
+  return record.period ? `${record.period.from.year}–${record.period.to.year} combined` : termLabel(record);
+}
+export function gradeRecordKey(record: GradeTerm): string {
+  return record.period ? `period:${termKey(record.period.from)}:${termKey(record.period.to)}` : termKey(record);
+}
 const cache = new Map<string, Record<string, GradeTerm[]>>();
 const POINTS: Record<string, number> = { A: 4, "B+": 3.5, B: 3, "C+": 2.5, C: 2, D: 1, F: 0, XF: 0 };
 const DISPLAY_GRADES = ["A", "B+", "B", "C+", "C", "D", "F"];
@@ -37,8 +45,12 @@ export async function getGradeHistory(courseCode: string, signal?: AbortSignal):
   if (terms === undefined) return null;
   if (!Array.isArray(terms) || !terms.every(term => Number.isInteger(term.year) && [0, 1, 7, 9].includes(term.code) &&
       (term.sourceId == null || manifest.sources.some(source => source.id === term.sourceId)) &&
-      (term.sections === null ? ["nb2026", "mcg2026"].includes(term.sourceId ?? "") : Number.isSafeInteger(term.sections) && term.sections > 0) &&
+      (term.sections === null ? ["nb2026", "mcg2026", "mcgEngineering2026"].includes(term.sourceId ?? "") : Number.isSafeInteger(term.sections) && term.sections > 0) &&
       (term.unclassifiedOtherGrades == null || term.sourceId === "mcg2026" && Number.isSafeInteger(term.unclassifiedOtherGrades) && term.unclassifiedOtherGrades >= 0) &&
+      (term.period == null ? term.sourceId !== "mcgEngineering2026" && term.nonLetterGradesComplete == null :
+        term.sourceId === "mcgEngineering2026" && term.sections === null && term.nonLetterGradesComplete === false &&
+        term.period.from?.year === 2021 && term.period.from?.code === 1 && term.period.to?.year === 2025 && term.period.to?.code === 9 &&
+        term.year === term.period.to.year && term.code === term.period.to.code) &&
       Array.isArray(term.counts) && term.counts.length === manifest.grades.length && term.counts.every(count => Number.isSafeInteger(count) && count >= 0))) {
     cache.delete(subject);
     throw new Error("Invalid grade history");
@@ -57,9 +69,11 @@ export function summarizeGrades(terms: GradeTerm[]) {
   const letterGrades = Object.keys(POINTS).reduce((sum, grade) => sum + counts[grade], 0);
   const points = Object.entries(POINTS).reduce((sum, [grade, value]) => sum + counts[grade] * value, 0);
   const unclassifiedOtherGrades = terms.reduce((sum, term) => sum + (term.unclassifiedOtherGrades ?? 0), 0);
-  const reportedGrades = Object.values(counts).reduce((sum, count) => sum + count, unclassifiedOtherGrades);
+  const complete = terms.every(term => term.nonLetterGradesComplete !== false);
+  const reportedGrades = complete ? Object.values(counts).reduce((sum, count) => sum + count, unclassifiedOtherGrades) : null;
   return {
-    letterGrades, reportedGrades, otherGrades: reportedGrades - letterGrades, withdrawals: unclassifiedOtherGrades > 0 ? null : counts.W,
+    letterGrades, reportedGrades, otherGrades: reportedGrades === null ? null : reportedGrades - letterGrades,
+    withdrawals: !complete || unclassifiedOtherGrades > 0 ? null : counts.W,
     gpa: letterGrades ? points / letterGrades : null,
     aRate: letterGrades ? counts.A / letterGrades : null,
     distribution: DISPLAY_GRADES.map(grade => ({ grade, count: counts[grade] + (grade === "F" ? counts.XF : 0),
