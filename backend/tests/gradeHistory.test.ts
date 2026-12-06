@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { readFileSync, readdirSync } from "node:fs";
-import { GRADE_SOURCE, getGradeHistory, gradeCourseCode, gradeSourcesFor, summarizeGrades, type GradeTerm } from "../../web/src/lib/gradeHistory.js";
+import { GRADE_SOURCE, getGradeHistory, gradeCourseCode, gradeRecordKey, gradeRecordLabel, gradeSourcesFor, summarizeGrades, type GradeTerm } from "../../web/src/lib/gradeHistory.js";
 import { mergeCourseListings } from "../lib/courseListings.js";
 import { filterAndSortByGpa, loadGradeSummaries, type GradeSummaries } from "../../web/src/lib/gradeSummaries.js";
 import type { SectionWithCourse } from "../../web/src/types/db.js";
@@ -71,7 +71,7 @@ test("exported dataset reconciles every released grade column and contains uniqu
       }
     }
   }
-  assert.equal(courses, 5753);
+  assert.equal(courses, 5872);
   assert.equal(sourceRows, 43532);
   assert.equal(supplementalRows, 2605);
   assert.equal(GRADE_SOURCE.units.length, 22);
@@ -115,7 +115,7 @@ test("SEBS, Business and Engineering grades use exact school IDs and the correct
   assert.equal(gradeSourcesFor(mentoring)[0].id, "nb2026");
   assert.equal(load("015", "01:015:112"), undefined, "Never substitute a different school's history");
   assert.equal(summarizeGrades(load("010", "33:010:272").filter(t => t.sourceId === "nb2026")).letterGrades, 1245);
-  assert.ok(Math.abs(summarizeGrades(load("440", "14:440:221")).gpa! - 2.7702366127023663) < 1e-12);
+  assert.ok(Math.abs(summarizeGrades(load("440", "14:440:221").filter(t => t.sourceId === "nb2026")).gpa! - 2.7702366127023663) < 1e-12);
   assert.equal(summarizeGrades([term({ IN: 10, PIN: 4, A: 1 })]).gpa, 4, "Incomplete marks are not failed letter grades");
 });
 
@@ -126,14 +126,14 @@ test("additional histories preserve every previous record and add only disjoint 
   for (const subject of GRADE_SOURCE.subjects) {
     const before = JSON.parse(readFileSync(new URL(`${subject}.json`,previous),'utf8')) as Record<string, GradeTerm[]>;
     const after = JSON.parse(readFileSync(new URL(`${subject}.json`,current),'utf8')) as Record<string, GradeTerm[]>;
-    assert.deepEqual(Object.keys(after),Object.keys(before));
+    assert.ok(Object.keys(before).every(code=>code in after));
     for (const [code,terms] of Object.entries(before)) {
       for (const term of terms) assert.deepEqual(after[code].find(t=>t.year===term.year&&t.code===term.code),term);
       for (const term of after[code].filter(t=>t.sourceId==='mcg2026')) {
         assert.ok(['11:015:112','33:010:272'].includes(code));
         assert.equal(term.sections,null);
         assert.ok(!terms.some(t=>t.year===term.year&&t.code===term.code));
-        const summary=summarizeGrades([term]); additionalTerms++;additionalLetters+=summary.letterGrades;additionalOutcomes+=summary.reportedGrades;
+        const summary=summarizeGrades([term]); additionalTerms++;additionalLetters+=summary.letterGrades;additionalOutcomes+=summary.reportedGrades!;
       }
     }
   }
@@ -146,6 +146,58 @@ test("additional histories preserve every previous record and add only disjoint 
   assert.equal(accounting.letterGrades,11290);assert.equal(accounting.withdrawals,null,'Unknown non-letter breakdown must not become a made-up withdrawal count');
   assert.ok(Math.abs(accounting.gpa!-2.5352967227635075)<1e-12);
   assert.equal(load('010','33:010:272').length,11);
+});
+
+test("Engineering adds 109405 disjoint letter grades while preserving the complete previous release", () => {
+  const snapshot=JSON.parse(readFileSync(new URL('../data/engineering-grades-2026-12-06.json',import.meta.url),'utf8')) as {
+    courses:[string,string,number[]][]; gradeOrder:string[]; period:NonNullable<GradeTerm['period']> };
+  const current=new URL(`../../web/public${GRADE_SOURCE.dataPath}/`,import.meta.url);
+  const previous=new URL('../../web/public/data/grades/2026-12-06/',import.meta.url);
+  let added=0,newCourses=0,checked=0;
+  for(const subject of GRADE_SOURCE.subjects){
+    const before=JSON.parse(readFileSync(new URL(`${subject}.json`,previous),'utf8')) as Record<string,GradeTerm[]>;
+    const after=JSON.parse(readFileSync(new URL(`${subject}.json`,current),'utf8')) as Record<string,GradeTerm[]>;
+    for(const [code,terms] of Object.entries(before)){
+      assert.deepEqual(after[code].filter(t=>t.sourceId!=='mcgEngineering2026'),terms,`All previous records preserved for ${code}`);
+      checked++;
+    }
+    for(const code of Object.keys(after)) if(!(code in before)){assert.ok(code.startsWith('14:'));newCourses++;}
+  }
+  for(const [code,,counts] of snapshot.courses){
+    const after=JSON.parse(readFileSync(new URL(`${code.split(':')[1]}.json`,current),'utf8')) as Record<string,GradeTerm[]>;
+    const records=after[code]; const period=records.filter(t=>t.sourceId==='mcgEngineering2026');
+    assert.equal(period.length,1);assert.deepEqual(period[0].period,snapshot.period);assert.equal(period[0].sections,null);
+    assert.equal(period[0].nonLetterGradesComplete,false);
+    assert.deepEqual(snapshot.gradeOrder.map(g=>period[0].counts[GRADE_SOURCE.grades.indexOf(g)]),counts);
+    assert.ok(records.filter(t=>t!==period[0]).every(t=>t.year*10+t.code>20259),'No overlapping semester is added to the combined period');
+    const stats=summarizeGrades(period);added+=stats.letterGrades;
+    assert.equal(stats.reportedGrades,null);assert.equal(stats.otherGrades,null);assert.equal(stats.withdrawals,null);
+    assert.equal(gradeRecordLabel(period[0]),'2021–2025 combined');
+    assert.equal(gradeRecordKey(period[0]),'period:2021-1:2025-9');
+    assert.notEqual(gradeRecordKey(period[0]),gradeRecordKey({...period[0],period:undefined}));
+  }
+  assert.equal(checked,5753);assert.equal(newCourses,119);assert.equal(snapshot.courses.length,273);assert.equal(added,109405);
+  const em=(JSON.parse(readFileSync(new URL('332.json',current),'utf8')) as Record<string,GradeTerm[]>)['14:332:382'];
+  assert.equal(summarizeGrades(em).letterGrades,172);
+  assert.equal(summarizeGrades(em.filter(t=>t.sourceId==='nb2026')).letterGrades,32);
+  assert.ok(Math.abs(summarizeGrades(em).gpa!-584.5/172)<1e-12);
+  assert.equal(gradeRecordLabel(em[0]),'Spring 2026');
+});
+
+test("the loader rejects an Engineering aggregate mislabeled as a semester and accepts its honest period", async () => {
+  const originalFetch=globalThis.fetch;
+  const histories=JSON.parse(readFileSync(new URL(`../../web/public${GRADE_SOURCE.dataPath}/332.json`,import.meta.url),'utf8')) as Record<string,GradeTerm[]>;
+  const period=histories['14:332:382'].find(t=>t.period)!;
+  try{
+    for(const invalid of [{...period,period:undefined},{...period,nonLetterGradesComplete:undefined},{...period,sourceId:'sas'},
+      {...period,period:{from:{year:2026,code:1},to:{year:2025,code:9}}}]){
+      globalThis.fetch=async()=>new Response(JSON.stringify({'14:332:382':[invalid]}));
+      await assert.rejects(getGradeHistory('14:332:382'),/Invalid grade history/);
+    }
+    globalThis.fetch=async()=>new Response(JSON.stringify(histories));
+    const history=await getGradeHistory('14:332:382');
+    assert.equal(history?.terms.length,2);assert.equal(summarizeGrades(history!.terms).letterGrades,172);
+  }finally{globalThis.fetch=originalFetch;}
 });
 
 test("GPA filters exclude missing history and sorting keeps it last without changing the original list", () => {

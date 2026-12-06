@@ -1,5 +1,15 @@
 # Rutgers grade history
 
+## Engineering extension (December 6)
+
+The `/data/grades/2026-12-06-engineering/` release retains every previous record and adds **109,405 letter grades for 273 School of Engineering courses**, captured from exact accessible chart descriptions across all 27 public My Class Grades catalog pages. The checked snapshot is `backend/data/engineering-grades-2026-12-06.json`. Its 273-row transfer fingerprint was independently reconciled against the browser capture (`dad2246d334a9bc3`, FNV-1a 64); the source manifest records the snapshot's SHA-256. Eight subjects are covered: 125, 155, 180, 332, 440, 540, 635 and 650. There are 119 newly covered course IDs, taking the entire dataset from 5,753 to 5,872 courses.
+
+These are **combined Spring 2021–Fall 2025 course distributions**, not individual semester records. Each carries an explicit `period`, a null section count and `nonLetterGradesComplete: false`. The UI labels the selection “2021–2025 combined”; it never labels it Fall 2025 or counts it as one semester. Spring 2026 stays separate. GPA and A-rate use the exact letter counts. Non-letter totals and withdrawals remain unknown, rather than being reported as zero. Publisher prose, professor ratings and instructor identities are not imported. No source links are added to the app interface.
+
+The repeatable `node backend/scripts/import-engineering-grade-history.mjs` importer starts from the immutable December 6 release. It validates school/subject/course identity, uniqueness, grade counts and source totals, and rejects **any intersecting existing term or period**, rather than adding overlapping populations. It recalculates weighted summaries used by cards, filters and details. Old asset paths remain available to old clients. Electromagnetic Fields (`14:332:382`) grows from 32 to 172 letter grades, with combined GPA `584.5 / 172 = 3.3982558139534884`.
+
+To reproduce the full chain, build December 2 first, run the mentoring/accounting extension below, then run the Engineering importer. These records were published by My Class Grades as Rutgers-released distributions; the underlying historical Engineering workbook was not independently downloaded. This expands the available historical sample, not every Engineering course or every semester.
+
 ## December 6 extension
 
 The versioned `/data/grades/2026-12-06/` dataset preserves every record in the December 2 release and adds 15 disjoint course-semesters from My Class Grades' public Rutgers history tables. Source snapshots are checked into `backend/data/my-class-grades-2026-12-06.json`, including exact letter-grade counts, exact displayed semester totals, source URLs, and the displayed non-letter percentages. These are publisher-displayed records, not an independently obtained Rutgers workbook. No professor identity is inferred.

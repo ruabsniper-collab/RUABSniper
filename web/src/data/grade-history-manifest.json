@@ -3,7 +3,7 @@
   "download": "https://files.grades.llc/rutgers/20a826d3/rutgers-20a826d3-2026-09-21-1.xlsx",
   "sha256": "23ba5658bec86df80005dd6c57a3e9c944b4c9a10cc92fd6f1168a987afdfa76",
   "releasedFileDate": "2026-12-06",
-  "dataPath": "/data/grades/2026-12-06",
+  "dataPath": "/data/grades/2026-12-06-engineering",
   "grades": [
     "A",
     "B",
@@ -285,16 +285,16 @@
     "38",
     "77"
   ],
-  "courses": 5753,
+  "courses": 5872,
   "sectionTerms": 43532,
   "gradeTotals": [
-    564661,
-    169768,
-    168984,
-    94452,
-    85583,
-    40822,
-    66881,
+    620220,
+    185197,
+    186560,
+    101184,
+    93530,
+    44265,
+    69600,
     75,
     11208,
     91,
@@ -317,7 +317,7 @@
     "year": 2026,
     "code": 1
   },
-  "coverageNote": "SAS: Winter 2021–Spring 2026. Other included New Brunswick schools: Spring 2026, plus older terms for Academic Mentoring and Intro Financial Accounting.",
+  "coverageNote": "SAS: Winter 2021–Spring 2026. Engineering: combined 2021–2025 letter grades plus Spring 2026 where available. Other included New Brunswick schools: Spring 2026, plus older terms for Academic Mentoring and Intro Financial Accounting.",
   "sources": [
     {
       "id": "sas",
@@ -442,6 +442,49 @@
       ],
       "unclassifiedOtherGrades": 953,
       "coverage": "Academic Mentoring: Fall 2021–Fall 2025; Intro Financial Accounting: Spring 2021–Fall 2025. No professor attribution. Accounting non-letter marks are not individually classified."
+    },
+    {
+      "id": "mcgEngineering2026",
+      "label": "My Class Grades published Engineering histories",
+      "source": "https://myclassgrades.com/school/rutgers?q=14%3A",
+      "snapshot": "backend/data/engineering-grades-2026-12-06.json",
+      "sha256": "0448f1949177b31be49133efbd129010cfeff1a1502c9bc469f22dfc10e9f04e",
+      "importedRows": 273,
+      "importedLetterGrades": 109405,
+      "importedGradeTotals": [
+        55559,
+        15429,
+        17576,
+        6732,
+        7947,
+        3443,
+        2719,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "newCourses": 119,
+      "period": {
+        "from": {
+          "year": 2021,
+          "code": 1
+        },
+        "to": {
+          "year": 2025,
+          "code": 9
+        }
+      },
+      "coverage": "Combined Spring 2021–Fall 2025 letter-grade distributions for 273 Engineering courses across eight subjects. No individual semester, section count, professor attribution, or non-letter outcome totals are inferred."
     }
   ],
   "unclassifiedOtherGrades": 953
