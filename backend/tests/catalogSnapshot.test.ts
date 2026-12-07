@@ -100,7 +100,86 @@ test("background warming deduplicates; new queries and GPA filters use local met
     isOpen = false;
     assert.equal((await run({ query: "biology", availability: "open" })).length, 0, "Cached catalog cannot keep seats open");
     assert.equal(seats, 5); assert.equal(snapshots, 2);
+    assert.equal((await run({query:'biolgy',minRatingCount:10})).length,2,'A typo uses local catalog data and retains RMP filtering');
+    assert.deepEqual((await run({query:'seminra'})).map((s:Section)=>s.index_number),['12346'],'Alternate listing titles stay separate during typo recovery');
+    assert.equal((await run({query:'12347'})).length,0,'Index numbers are never corrected to another section');
+    assert.equal((await run({query:'NSs',searchScope:'core'})).length,0,'Core codes remain exact');
+    assert.equal(snapshots,2,'Keystrokes do not download the catalog again');
   } finally { globalThis.fetch = originalFetch; await vite.close(); }
+});
+
+test('a cold typo miss shares catalog warming, respects filters, and cancels promptly without cancelling other searches',async()=>{
+  const vite=await server();const originalFetch=globalThis.fetch;
+  let downloads=0,release!:()=>void,catalogStarted!:()=>void,failDownloads=false;
+  const started=new Promise<void>(resolve=>{catalogStarted=resolve;});
+  let gate=Promise.resolve();
+  globalThis.fetch=async input=>{
+    const url=new URL(String(input),'https://example.test');
+    if(url.pathname==='/api/catalog'){downloads++;catalogStarted();await gate;if(failDownloads)throw new Error('offline');return new Response(JSON.stringify(packCatalog(2027,1,[course],[professor])));}
+    if(url.pathname==='/api/availability')return new Response(JSON.stringify({openIndexes:['12345'],checkedAt:new Date().toISOString()}));
+    if(url.pathname.endsWith('/courses'))return new Response('[]');
+    throw new Error('Unexpected request '+url.pathname);
+  };
+  try{
+    const {searchCourses}=await vite.ssrLoadModule('/src/lib/courses.ts');
+    const term={year:2027,code:1};
+    gate=new Promise<void>(resolve=>{release=resolve;});
+    const cancelled=new AbortController();
+    const first=searchCourses({term,query:'biolgy'},cancelled.signal);
+    const failure=assert.rejects(first,/cancel|abort/i);
+    await started;
+    cancelled.abort();await failure;
+    const second=searchCourses({term,query:'biolgy',subjectCode:'119',availability:'open'},new AbortController().signal);
+    release();const rows=await second;
+    assert.deepEqual(rows.map((s:Section)=>s.index_number),['12345']);
+    assert.equal(downloads,1);
+    assert.equal((await searchCourses({term,query:'biolgy',subjectCode:'160'},new AbortController().signal)).length,0);
+    failDownloads=true;
+    await assert.rejects(searchCourses({term:{year:2027,code:9},query:'biolgy'},new AbortController().signal),/Couldn't load matching courses/,'A source failure must not masquerade as no typo matches');
+  }finally{release?.();globalThis.fetch=originalFetch;await vite.close();}
+});
+
+test('reopened search restores only unexpired public metadata; denied or corrupt storage falls back to the network',async()=>{
+  const originalFetch=globalThis.fetch,originalNow=Date.now;
+  const descriptor=Object.getOwnPropertyDescriptor(globalThis,'caches');
+  const entries=new Map<string,Response>();
+  const key=(input:string|Request)=>new URL(typeof input==='string'?input:input.url,'https://example.test').href;
+  let downloads=0,seats=0,now=originalNow();
+  Date.now=()=>now;
+  const store={match:async(input:string|Request)=>entries.get(key(input))?.clone(),
+    put:async(input:string|Request,response:Response)=>{entries.set(key(input),response.clone());},
+    delete:async(input:string|Request)=>entries.delete(key(input)),keys:async()=>[...entries.keys()].map(url=>new Request(url))};
+  Object.defineProperty(globalThis,'caches',{configurable:true,value:{open:async()=>store}});
+  globalThis.fetch=async input=>{
+    const url=new URL(String(input),'https://example.test');
+    if(url.pathname==='/api/catalog'){downloads++;return new Response(JSON.stringify(packCatalog(2027,1,[course],[professor])));}
+    if(url.pathname==='/api/availability'){seats++;return new Response(JSON.stringify({openIndexes:[],checkedAt:new Date(now).toISOString()}));}
+    throw new Error('A restored catalog should not query '+url.pathname);
+  };
+  const servers:Awaited<ReturnType<typeof server>>[]=[];
+  try{
+    const open=async()=>{const vite=await server();servers.push(vite);return vite;};
+    const first=await open();
+    const {warmCatalogSnapshot}=await first.ssrLoadModule('/src/lib/catalogSnapshot.ts');
+    await warmCatalogSnapshot({year:2027,code:1});
+    // Read through the same asynchronous storage API after the background write.
+    const storage=await first.ssrLoadModule('/src/lib/catalogStorage.ts');
+    assert.ok(await storage.readStoredCatalog({year:2027,code:1}));
+    const serialized=await entries.values().next().value!.clone().text();
+    assert.doesNotMatch(serialized,/private_field|"open"|availabilityCheckedAt|test-key/);
+    const second=await open();
+    const restored=await second.ssrLoadModule('/src/lib/catalogSnapshot.ts');
+    await restored.warmCatalogSnapshot({year:2027,code:1});assert.equal(downloads,1,'App reopen reuses the saved public catalog');
+    const {searchCourses}=await second.ssrLoadModule('/src/lib/courses.ts');
+    const rows=await searchCourses({term:{year:2027,code:1},query:'biolgy'},new AbortController().signal);
+    assert.equal(rows.length,2);assert.ok(rows.every((s:Section)=>s.open===false));assert.equal(seats,1,'Saved data never claims old seats are still open');
+    now+=5*60_000+1;const third=await open();await(await third.ssrLoadModule('/src/lib/catalogSnapshot.ts')).warmCatalogSnapshot({year:2027,code:1});
+    assert.equal(downloads,2,'Expired storage does not extend its own lifetime');
+    entries.set(key('/api/catalog?year=2027&term=1'),new Response(JSON.stringify({expires:now+10000,body:{version:1,year:2027,code:1,builtAt:new Date(now).toISOString(),courses:[null],ratings:[]}})));
+    const fourth=await open();await(await fourth.ssrLoadModule('/src/lib/catalogSnapshot.ts')).warmCatalogSnapshot({year:2027,code:1});assert.equal(downloads,3);
+    Object.defineProperty(globalThis,'caches',{configurable:true,value:{open:async()=>{throw new Error('Storage denied');}}});
+    const fifth=await open();await(await fifth.ssrLoadModule('/src/lib/catalogSnapshot.ts')).warmCatalogSnapshot({year:2027,code:1});assert.equal(downloads,4);
+  }finally{globalThis.fetch=originalFetch;Date.now=originalNow;if(descriptor)Object.defineProperty(globalThis,'caches',descriptor);else Reflect.deleteProperty(globalThis,'caches');for(const vite of servers)await vite.close();}
 });
 
 test("matching cards render before a held seat feed, while availability filters wait and aborted searches stay cancelled", async () => {

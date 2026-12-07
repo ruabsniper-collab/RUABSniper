@@ -5,19 +5,15 @@ import { checkConflict, type ScheduleBlock } from "./schedule";
 import { militaryToMinutes } from "./time";
 import { listWatches } from "./watches";
 import { applyAvailability, filterByAvailability, getAvailability, verifyAvailability, type AvailabilityFilter } from "./availability";
-import { courseSearchFilter, matchesCatalogFilters, matchesCourseSearch, matchesProfessorFilters, sortSectionsByRating, type SearchScope } from "./courseSearch";
+import { courseSearchFilter, matchesCatalogFilters, filterCourseSearch, canBroadenCourseSearch, matchesProfessorFilters, sortSectionsByRating, type SearchScope } from "./courseSearch";
 import { filterAndSortByGpa, loadGradeSummaries } from "./gradeSummaries";
 import { loadProfessorRatings } from "./professorRatings";
-import { cachedCatalogSnapshot, cachedCourseSnapshot } from "./catalogSnapshot";
+import { cachedSectionSnapshot, cachedCourseSnapshot, warmCatalogSnapshot } from "./catalogSnapshot";
+import { sectionWithCourse } from "./sectionListings";
 
 const COURSE_COLUMNS = "id,term_year,term_code,campus,subject_code,subject_description,course_number,title,credits,core_codes,updated_at,course_string:raw->>courseString,section_listings:raw->section_listings";
 type CourseWithSections = Course & { sections: Section[] };
 const catalogCache = new Map<string, { expiresAt: number; courses: CourseWithSections[]; complete: boolean }>();
-
-function sectionWithCourse(section: Section, course: Course): SectionWithCourse {
-  const listing = course.section_listings?.[section.index_number];
-  return { ...section, courses: { ...course, ...listing, course_string: listing ? listing.course_string ?? null : course.course_string } };
-}
 
 // Real values SOC uses for meeting_times[].campus on the NB campus (verified
 // against a live courses.json pull): "BUSCH", "COLLEGE AVENUE",
@@ -165,9 +161,9 @@ export async function searchCourses(filters: SearchFilters, signal: AbortSignal,
   let sections: SectionWithCourse[];
 
   const scope = filters.searchScope ?? "all";
-  const snapshot = cachedCatalogSnapshot(term);
+  const snapshot = cachedSectionSnapshot(term);
   if (snapshot) {
-    sections = snapshot.flatMap(course => course.sections.map(section => sectionWithCourse(section, course)));
+    sections = snapshot;
     if (scope === "all" && q && /^\d{4,6}$/.test(q)) sections = sections.filter(section => section.index_number === q);
   } else if (scope === "all" && q && /^\d{4,6}$/.test(q)) {
     // Looks like an index number (real ones run 4-6 digits -- e.g. 17843,
@@ -240,10 +236,25 @@ export async function searchCourses(filters: SearchFilters, signal: AbortSignal,
     sections = courses.flatMap((c) => (c.sections ?? []).map((s) => sectionWithCourse(s, c)));
   }
 
+  // The database's literal search cannot recover a typo. Reuse the shared
+  // compact catalog on a cold miss, rather than downloading it for every key.
+  if(!snapshot && sections.length===0 && q && canBroadenCourseSearch(q,scope)){
+    await new Promise<void>((resolve,reject)=>{
+      const cancel=()=>reject(signal.reason ?? new DOMException("Search cancelled","AbortError"));
+      signal.addEventListener("abort",cancel,{once:true});
+      if(signal.aborted){cancel();signal.removeEventListener("abort",cancel);return;}
+      warmCatalogSnapshot(term).then(resolve,()=>reject(new Error("Couldn't load matching courses. Please try again.")))
+        .finally(()=>signal.removeEventListener("abort",cancel));
+    });
+    signal.throwIfAborted();
+    sections=cachedSectionSnapshot(term) ?? sections;
+  }
+
   if (filters.credits != null) sections = sections.filter((section) => section.courses.credits === filters.credits);
   sections = sections.filter(section => matchesCatalogFilters(section.courses, filters));
-  if (q && !(scope === "all" && /^\d{4,6}$/.test(q)))
-    sections = sections.filter(({ courses }) => matchesCourseSearch(courses, q, scope));
+  if (q && !(scope === "all" && /^\d{4,6}$/.test(q))) {
+    sections = filterCourseSearch(sections,q,scope);
+  }
   const gradeSummaries = gradeSummaryRequest ? await gradeSummaryRequest : null;
   if (gradeSummaries) sections = filterAndSortByGpa(sections, gradeSummaries, filters.minGpa);
 
@@ -289,9 +300,9 @@ export async function searchCourses(filters: SearchFilters, signal: AbortSignal,
  */
 export async function browseSections(term: Term, signal: AbortSignal, sortByRating = false, availability: AvailabilityFilter = "all", onPreview?: (sections: SectionWithCourse[]) => void): Promise<SectionWithCourse[]> {
   const availabilityRequest = getAvailability(term, signal).catch(() => null);
-  const snapshot = cachedCatalogSnapshot(term);
+  const snapshot = cachedSectionSnapshot(term);
   if (snapshot) {
-    let sections = snapshot.flatMap(course => course.sections.map(section => sectionWithCourse(section, course))).sort((a, b) => a.id.localeCompare(b.id));
+    let sections = [...snapshot].sort((a, b) => a.id.localeCompare(b.id));
     if (availability === "all") {
       sections = await attachRatings(sections.slice(0, 24), signal);
       if (sortByRating) sections = sortSectionsByRating(sections);

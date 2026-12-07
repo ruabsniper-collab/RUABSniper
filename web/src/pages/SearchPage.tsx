@@ -23,7 +23,7 @@ import { usePullToRefresh } from "../lib/usePullToRefresh";
 import type { SectionWithCourse } from "../types/db";
 import { CourseFilters, DEFAULT_COURSE_FILTERS, activeFilterCount, type CourseFilterValues } from "../components/CourseFilters";
 import { getCatalogOptions, type CatalogOptions } from "../lib/catalogOptions";
-import { warmCatalogSnapshot } from "../lib/catalogSnapshot";
+import { cachedCatalogSnapshot, warmCatalogSnapshot } from "../lib/catalogSnapshot";
 import { loadGradeSummaries } from "../lib/gradeSummaries";
 import { PageHeader } from "../components/PageHeader";
 import { TargetIcon } from "../components/icons";
@@ -56,11 +56,11 @@ export function SearchPage() {
     const warm = (force = false) => {
       void warmCatalogSnapshot(term, force).then(() => { if (active) setCatalogVersion(value => value + 1); }).catch(() => {});
     };
-    const timer = setTimeout(() => warm(), 500);
+    warm();
     const interval = setInterval(() => { if (document.visibilityState === "visible") warm(true); }, 4 * 60_000);
     const onVisible = () => { if (document.visibilityState === "visible") warm(); };
     document.addEventListener("visibilitychange", onVisible);
-    return () => { active = false; clearTimeout(timer); clearInterval(interval); document.removeEventListener("visibilitychange", onVisible); };
+    return () => { active = false; clearInterval(interval); document.removeEventListener("visibilitychange", onVisible); };
   }, [term]);
   const { availability, subjectCode, coreCodes, minRating, minRatingCount, creditsFilter, includeUnrated, requireRmpMatch,
     sortByRating, minGpa, sortByGpa, locations, filterDays, earliestStartText, latestEndText, hideConflicts, travelBuffer } = filters;
@@ -188,7 +188,7 @@ export function SearchPage() {
 
   useEffect(() => {
     setVisibleCount(SECTION_BATCH_SIZE);
-    const handle = setTimeout(runSearch, query.trim() ? 200 : 0);
+    const handle = setTimeout(runSearch, query.trim() ? cachedCatalogSnapshot(term) ? 60 : 200 : 0);
     return () => {
       clearTimeout(handle);
       searchRequest.current?.abort();

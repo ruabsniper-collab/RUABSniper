@@ -13,6 +13,7 @@
     "test:registration": "node --import tsx --test tests/registrationPage.test.ts",
     "test:search": "node --import tsx --test tests/courseSearch.test.ts tests/courseFilters.test.ts tests/catalogSnapshot.test.ts",
     "test:grades": "node --import tsx --test tests/gradeHistory.test.ts",
+    "test:rmp": "node --import tsx --test tests/rmpRefresh.test.ts",
     "test:schedule-import": "node --import tsx --test tests/scheduleImport.test.ts",
     "typecheck": "tsc --noEmit"
   },

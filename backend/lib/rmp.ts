@@ -53,6 +53,26 @@ const SEARCH_QUERY = `
 
 const REQUEST_TIMEOUT_MS = 20_000;
 
+/** Refresh the already matched profile without searching for a different person. */
+export async function getProfessor(legacyId:string):Promise<RmpCandidate>{
+  if(!/^\d+$/.test(legacyId))throw new Error("Invalid RMP profile ID");
+  const res=await fetch(ENDPOINT,{
+    method:"POST",headers:{"Content-Type":"application/json",Authorization:AUTH_HEADER},
+    body:JSON.stringify({query:`query RuabsniperTeacherRefresh($id:ID!){node(id:$id){... on Teacher {
+      legacyId firstName lastName department avgRating numRatings wouldTakeAgainPercent avgDifficulty school { legacyId }
+    }}}`,variables:{id:Buffer.from(`Teacher-${legacyId}`).toString("base64")}}),
+    signal:AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+  });
+  if(!res.ok)throw new Error(`RMP profile ${res.status} ${res.statusText}`);
+  const json=await res.json() as {data?:{node?:RmpCandidate & {school?:{legacyId:string|number}}};errors?:unknown};
+  const node=json.data?.node;
+  if(json.errors || !node || String(node.legacyId)!==legacyId || String(node.school?.legacyId)!==RUTGERS_RMP_SCHOOL_ID ||
+    !Number.isSafeInteger(node.numRatings) || node.numRatings!<0 ||
+    typeof node.avgRating!=="number" || !Number.isFinite(node.avgRating) || node.avgRating<0 || node.avgRating>5)
+    throw new Error("RMP profile could not be verified; keeping the previous ratings");
+  return {...node,legacyId:String(node.legacyId)};
+}
+
 export async function searchProfessors(
   nameText: string,
   schoolNumericId = RUTGERS_RMP_SCHOOL_ID,

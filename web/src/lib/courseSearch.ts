@@ -2,6 +2,73 @@ import type { Course, ProfessorRmpMatch, SectionWithCourse } from "../types/db";
 
 export type SearchScope = "all" | "subject" | "core";
 
+const aliases: Record<string, string> = { calc: "calculus", chem: "chemistry", orgo: "organic", phys: "physics",
+  psych: "psychology", acct: "accounting", mgmt: "management", engg: "engineering", sci: "science", lab: "laboratory",
+  intro: "introduction", gen: "general", i: "1", ii: "2", iii: "3", iv: "4" };
+const normalize = (text: string) => text.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
+  .replace(/([a-z])(\d)/g,"$1 $2").replace(/(\d)([a-z])/g,"$1 $2").replace(/[^a-z0-9]+/g, " ").trim();
+const words = (text: string) => normalize(text).split(/\s+/).filter(Boolean).map(word => aliases[word] ?? word);
+const documents = new WeakMap<Course, { title: string[]; subject: string[] }>();
+function phraseAtWord(text:string,query:string):boolean {
+  let at=text.indexOf(query);
+  while(at>=0){if(at===0 || !/[a-z0-9]/.test(text[at-1]))return true;at=text.indexOf(query,at+1);}
+  return false;
+}
+
+/** One insertion, deletion, substitution or adjacent transposition. No matrix allocation. */
+function oneTypo(a: string, b: string): boolean {
+  if (a.length < 4 || b.length < 3 || Math.abs(a.length - b.length) > 1) return false;
+  let i=0; while(i<a.length && i<b.length && a[i]===b[i]) i++;
+  if(i===a.length || i===b.length) return true;
+  if(a.length===b.length) return a.slice(i+1)===b.slice(i+1) ||
+    a[i]===b[i+1] && a[i+1]===b[i] && a.slice(i+2)===b.slice(i+2);
+  return a.length>b.length ? a.slice(i+1)===b.slice(i) : a.slice(i)===b.slice(i+1);
+}
+
+export function canBroadenCourseSearch(query: string, scope: SearchScope): boolean {
+  return scope !== "core" && !/^[\d\s:-]+$/.test(query) && words(query).some(word=>/^[a-z]{4,}$/.test(word));
+}
+
+/** Compile once per query; stable catalog objects reuse their normalized words. */
+export function createCourseSearch(query: string, scope: SearchScope = "all", allowTypos=true): (course: Course) => boolean {
+  const q=query.trim().toLowerCase(), tokens=words(query);
+  const broaden=canBroadenCourseSearch(query,scope);
+  const evaluate=(course:Course) => {
+    if(!q) return true;
+    const subject=/^\d{1,3}$/.test(q) ? course.subject_code===q.padStart(3,"0") : phraseAtWord(course.subject_description?.toLowerCase()??"",q);
+    const core=course.core_codes.some(code=>code.toLowerCase()===q);
+    if(scope==="core") return core;
+    if(subject || scope==="all" && (core || phraseAtWord(course.title.toLowerCase(),q) || course.course_number===q ||
+      course.course_string?.toLowerCase()===q)) return true;
+    if(!broaden) return false;
+    let doc=documents.get(course);
+    if(!doc){doc={title:words(course.title),subject:words(course.subject_description??"")};documents.set(course,doc);}
+    const candidates=scope==="subject" ? doc.subject : [...doc.title,...doc.subject,course.subject_code,course.course_number];
+    let typos=0;
+    return tokens.every(token=>{
+      if(candidates.some(word=>word===token || word.startsWith(token))) return true;
+      if(!allowTypos || ++typos>1 || !/^[a-z]{4,}$/.test(token)) return false;
+      return candidates.some(word=>oneTypo(token,word) || word.length>token.length &&
+        (oneTypo(token,word.slice(0,token.length)) || oneTypo(token,word.slice(0,token.length+1))));
+    });
+  };
+  const matched=new WeakMap<Course,boolean>();
+  return course=>{
+    const previous=matched.get(course);
+    if(previous!==undefined)return previous;
+    const result=evaluate(course);matched.set(course,result);return result;
+  };
+}
+
+/** Prefer real word/prefix matches; broaden spelling only when those are empty. */
+export function filterCourseSearch<T extends {courses:Course}>(rows:T[],query:string,scope:SearchScope="all"):T[]{
+  const strict=createCourseSearch(query,scope,false);
+  const exact=rows.filter(row=>strict(row.courses));
+  if(exact.length || !canBroadenCourseSearch(query,scope))return exact;
+  const tolerant=createCourseSearch(query,scope);
+  return rows.filter(row=>tolerant(row.courses));
+}
+
 export function sortSectionsByRating(sections: SectionWithCourse[]): SectionWithCourse[] {
   const score = (section: SectionWithCourse) => {
     const rating = section.professorRating;
@@ -33,15 +100,7 @@ export function courseSearchFilter(query: string, scope: SearchScope): string {
 }
 
 export function matchesCourseSearch(course: Course, query: string, scope: SearchScope): boolean {
-  const q = query.trim().toLowerCase();
-  if (!q) return true;
-  const subject = /^\d{1,3}$/.test(q)
-    ? course.subject_code === q.padStart(3, "0")
-    : Boolean(course.subject_description?.toLowerCase().includes(q));
-  const core = course.core_codes.some(code => code.toLowerCase() === q);
-  if (scope === "subject") return subject;
-  if (scope === "core") return core;
-  return subject || core || course.title.toLowerCase().includes(q) || course.course_number === q;
+  return createCourseSearch(query,scope)(course);
 }
 
 export function matchesProfessorFilters(section: SectionWithCourse, filters: {
