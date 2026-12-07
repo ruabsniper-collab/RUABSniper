@@ -2,7 +2,7 @@
 // instructor currently appearing in the `sections` table.
 //
 // Run manually: `npm run match-professors`
-// Run in CI: .github/workflows/match-professors.yml (nightly)
+// Run in CI: .github/workflows/match-professors.yml (every four hours)
 //
 // Every match carries a confidence score and is never presented as
 // certain — see backend/lib/rmp.ts for the matching heuristic, and the
@@ -10,10 +10,10 @@
 
 import "dotenv/config";
 import { supabaseAdmin } from "../lib/supabaseAdmin.js";
-import { searchProfessors, pickBestMatch, profileUrl, splitSocName } from "../lib/rmp.js";
+import { searchProfessors, getProfessor, pickBestMatch, profileUrl, splitSocName } from "../lib/rmp.js";
+import { planRmpRefresh, type SavedRmpMatch } from "../lib/rmpRefresh.js";
 
-const MAX_PER_RUN = 400; // keep each run reasonably short; nightly cron catches the rest
-const RE_MATCH_AFTER_DAYS = 14;
+const RUN_BUDGET_MS = 15*60_000;
 const REQUEST_DELAY_MS = 250; // be polite to RMP's endpoint
 const REQUEST_TIMEOUT_MS = 20_000; // see the comment on the upsert() call below
 
@@ -32,6 +32,7 @@ async function distinctInstructorNames(): Promise<string[]> {
     const { data, error } = await supabaseAdmin
       .from("sections")
       .select("instructors")
+      .order("id")
       .range(from, from + pageSize - 1)
       .abortSignal(AbortSignal.timeout(REQUEST_TIMEOUT_MS));
     if (error) throw error;
@@ -47,7 +48,7 @@ async function distinctInstructorNames(): Promise<string[]> {
   return [...names];
 }
 
-async function alreadyFreshNames(): Promise<Set<string>> {
+async function savedMatches(): Promise<SavedRmpMatch[]> {
   // Paginated for the same reason distinctInstructorNames() already is:
   // Supabase/PostgREST caps an unpaginated select at 1000 rows by default.
   // Once professor_rmp_matches passed 1000 rows, an unpaginated query here
@@ -56,37 +57,38 @@ async function alreadyFreshNames(): Promise<Set<string>> {
   // same ~1000 professors instead of making progress through the rest.
   // Verified live: two runs in a row logged "1000 already fresh" and the
   // table's actual row count didn't move at all between them.
-  const cutoff = new Date(Date.now() - RE_MATCH_AFTER_DAYS * 24 * 60 * 60 * 1000).toISOString();
-  const names = new Set<string>();
+  const matches:SavedRmpMatch[]=[];
   const pageSize = 1000;
   for (let from = 0; ; from += pageSize) {
     const { data, error } = await supabaseAdmin
       .from("professor_rmp_matches")
-      .select("instructor_name")
-      .gte("updated_at", cutoff)
+      .select("instructor_name,rmp_legacy_id,updated_at,confidence,match_method")
+      .order("instructor_name")
       .range(from, from + pageSize - 1)
       .abortSignal(AbortSignal.timeout(REQUEST_TIMEOUT_MS));
     if (error) throw error;
     if (!data || data.length === 0) break;
-    for (const row of data) names.add(row.instructor_name as string);
+    matches.push(...data as SavedRmpMatch[]);
     if (data.length < pageSize) break;
   }
-  return names;
+  return matches;
 }
 
 async function main() {
-  const [allNames, fresh] = await Promise.all([distinctInstructorNames(), alreadyFreshNames()]);
-  const pending = allNames.filter((n) => !fresh.has(n)).slice(0, MAX_PER_RUN);
+  const started=Date.now();
+  const [allNames, saved] = await Promise.all([distinctInstructorNames(), savedMatches()]);
+  const pending = planRmpRefresh(allNames,saved);
 
   console.log(
-    `[match] ${allNames.length} distinct instructors, ${fresh.size} already fresh, matching ${pending.length} this run`,
+    `[match] ${allNames.length} distinct instructors, checking ${pending.length} overdue profiles (daily ratings, weekly unmatched retries)`,
   );
 
   let matched = 0;
   let unmatched = 0;
   let failed = 0;
 
-  for (const socName of pending) {
+  for (const {name:socName,previous} of pending) {
+    if(Date.now()-started>=RUN_BUDGET_MS){console.log("[match] time budget reached; remaining profiles stay overdue for the next run");break;}
     try {
       // RMP's search endpoint returns noticeably worse (often just wrong)
       // results for SOC's "Last, First" order than for natural "First
@@ -97,8 +99,9 @@ async function main() {
       // sent to RMP changes.
       const { first, last } = splitSocName(socName);
       const queryText = first ? `${first} ${last}` : last;
-      const candidates = await searchProfessors(queryText);
-      const result = pickBestMatch(socName, candidates);
+      const result = previous?.rmp_legacy_id && previous.confidence>=0.72 && previous.match_method!=="none"
+        ? {candidate:await getProfessor(previous.rmp_legacy_id),confidence:previous.confidence,method:previous.match_method}
+        : pickBestMatch(socName, await searchProfessors(queryText));
 
       // Checking `error` here matters: without it, a failed write (a
       // transient Supabase hiccup, a rate limit, whatever) silently vanishes
@@ -136,6 +139,10 @@ async function main() {
     } catch (err) {
       failed++;
       console.error(`[match] failed for "${socName}":`, err instanceof Error ? err.message : err);
+      if(err instanceof Error && /RMP (?:profile|graphql) (?:403|429)\b/.test(err.message)){
+        console.error("[match] RMP is refusing requests; stopping this batch and retaining existing data");
+        break;
+      }
     }
     await sleep(REQUEST_DELAY_MS);
   }
@@ -143,6 +150,7 @@ async function main() {
   console.log(
     `[match] done: ${matched} matched, ${unmatched} unmatched, ${failed} failed (will retry next run) this run`,
   );
+  if(failed>0 && matched+unmatched===0)throw new Error("RMP refresh failed for every attempted profile; existing ratings were retained");
 }
 
 main().then(

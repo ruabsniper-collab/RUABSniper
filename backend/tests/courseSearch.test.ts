@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { courseSearchFilter, matchesCourseSearch, matchesProfessorFilters, sortSectionsByRating } from "../../web/src/lib/courseSearch.js";
+import { courseSearchFilter, filterCourseSearch, matchesCourseSearch, matchesProfessorFilters, sortSectionsByRating } from "../../web/src/lib/courseSearch.js";
 import type { Course, ProfessorRmpMatch, SectionWithCourse } from "../../web/src/types/db.js";
 import { filterByAvailability } from "../../web/src/lib/availability.js";
 
@@ -25,6 +25,29 @@ test("search filter quotes punctuation and escapes wildcard input", () => {
   assert.equal(filter, 'subject_description.ilike.' + JSON.stringify('%Women\'s, "Gender" (Studies)%'));
   assert.equal(courseSearchFilter("119", "subject"), "subject_code.eq.119");
   assert.equal(courseSearchFilter("100%", "subject"), "subject_description.ilike." + JSON.stringify("%100\\%%"));
+});
+
+test("smart search handles single typos, swapped letters, reordered words and catalog abbreviations", () => {
+  for(const query of ['biolgy','biollogy','biologu','bioloyg','biology general','gen bio','scienecs'])
+    assert.equal(matchesCourseSearch(course,query,'all'),true,query);
+  const organic={...course,title:'ORGANIC CHEM',subject_description:'Chemistry'};
+  for(const query of ['organic chemsitry','orgo chemistry','chem organic','chemisry'])
+    assert.equal(matchesCourseSearch(organic,query,'all'),true,query);
+  assert.equal(matchesCourseSearch({...course,title:'CALC II',subject_description:'Mathematics'},'calculus','all'),true);
+  assert.equal(matchesCourseSearch({...course,title:'CALC II',subject_description:'Mathematics'},'calc2','all'),true);
+  assert.equal(matchesCourseSearch(course,'biology 101','all'),true);
+  assert.equal(matchesCourseSearch(course,'biolgy 101','all'),true);
+  assert.equal(matchesCourseSearch(course,'biolgy 102','all'),false,'Typos never change the requested course number');
+  assert.equal(matchesCourseSearch({...course,title:'PHYSICS FOR SCI LAB'},'phsyics science lab','all'),true);
+  assert.equal(matchesCourseSearch({...course,title:'PHYSICS FOR SCI'},'physics lab','all'),false,'A lecture cannot inherit lab results');
+  for(const query of ['totally unrelated','biolgy generla','12346','NSs','01:119:102'])
+    assert.equal(matchesCourseSearch(course,query,'all'),false,query);
+  assert.equal(matchesCourseSearch(course,'NSs','core'),false,'Core codes remain exact');
+  assert.equal(matchesCourseSearch(course,'biolgy','core'),false);
+  assert.equal(matchesCourseSearch(organic,'organic','subject'),false,'Subject scope does not leak title-only matches');
+  assert.equal(matchesCourseSearch({...course,title:'PHYSICS FOR SCI'},'phsy','all'),true,'A typo in a partial word still works');
+  const rows=[{courses:{...course,title:'LOGISTICS'}},{courses:{...course,title:'LOGIC'}}];
+  assert.deepEqual(filterCourseSearch(rows,'logic').map(r=>r.courses.title),['LOGIC'],'An exact word beats approximate prefix matches');
 });
 
 test("minimum rating count excludes low, missing, and uncertain counts, including co-teachers", () => {
