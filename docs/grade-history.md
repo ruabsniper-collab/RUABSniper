@@ -1,5 +1,17 @@
 # Rutgers grade history
 
+## All-school extension (December 6)
+
+The `/data/grades/2026-12-06-all-schools/` release preserves all 5,878 previously covered courses and adds **841,188 letter grades across 4,788 exact course histories**. This includes 2,703 new course identities, bringing the full dataset to **8,581 courses, 241 subject codes and 23 school codes**. Older distributions now extend ROTC, SC&I, Education, Mason Gross, Social Work, Bloustein, SEBS, Psychology, Pharmacy, Business, labor studies and Nursing, including their published graduate listings. SAS and Engineering retain their existing records.
+
+Exact public chart counts are retained in `backend/data/all-school-grades-2026-12-06.json`, with independently reconciled transfer fingerprints, school totals and a source SHA-256 in the manifest. The sorted My Class Grades catalog has 703 pages / 8,432 listings with some grade data. We reviewed pages 1–179 and every non-SAS page (244–703); the remaining SAS-only pages retain the original, more detailed Rutgers semester workbook. Some listings have only non-letter outcomes or no letter chart and do not yield a GPA. Following a browser interruption, overlapping pages were reread; 18 identical vectors were deduplicated, and 27 already-covered Finance/Accounting vectors were excluded rather than summed.
+
+These additional records are **combined Spring 2021–Fall 2025 letter distributions**, labeled “2021–2025 combined,” with Spring 2026 retained separately. GPA, A-rate, cards and filters use the same weighted counts. Non-letter outcome totals, professor attribution, section counts and individual-semester breakdowns are not inferred. The underlying historical non-SAS workbooks were not independently obtained; these are publisher-displayed Rutgers distributions. No source links are added to the app interface.
+
+Course matching remains exact. In particular, older graduate Social Work `19:910` histories are not assigned to current `19:912`, `19:913` or `19:914` listings by title. The current catalog also includes school codes `22`, `26`, `50` and `75`; no usable historical letter distributions for those exact codes were found in this public catalog, and this update does not imply complete Rutgers coverage. A small or missing published sample remains small or missing.
+
+Rebuild with `node backend/scripts/import-all-school-grade-history.mjs` after the Finance release. It always starts from that immutable release, independently rejects intersecting periods, validates identities/counts/totals, creates any newly covered subject files, and regenerates summaries and manifest totals. Repeating it is idempotent. Older versioned assets remain available for existing clients. No database migration or Ubuntu worker update is required.
+
 ## Finance extension (December 6)
 
 The `/data/grades/2026-12-06-finance/` release retains every Engineering-release record and adds **27,602 letter grades across 26 Finance courses (`33:390`)**, including six new course IDs. There are now 5,878 courses in the full dataset. Exact published chart counts from all three Finance catalog pages are retained in `backend/data/finance-grades-2026-12-06.json`, with its SHA-256 in the source manifest.

@@ -16,7 +16,7 @@ export function gradeRecordKey(record: GradeTerm): string {
 const cache = new Map<string, Record<string, GradeTerm[]>>();
 const POINTS: Record<string, number> = { A: 4, "B+": 3.5, B: 3, "C+": 2.5, C: 2, D: 1, F: 0, XF: 0 };
 const DISPLAY_GRADES = ["A", "B+", "B", "C+", "C", "D", "F"];
-const COMBINED_HISTORY_SOURCES = ["mcgEngineering2026", "mcgFinance2026"];
+const COMBINED_HISTORY_SOURCES = ["mcgEngineering2026", "mcgFinance2026", "mcgAllSchools2026"];
 
 // Course averages cluster much higher than individual passing grades.
 // Share these bands between course cards and the selected history summary.

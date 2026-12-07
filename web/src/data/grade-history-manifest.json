@@ -3,7 +3,7 @@
   "download": "https://files.grades.llc/rutgers/20a826d3/rutgers-20a826d3-2026-09-21-1.xlsx",
   "sha256": "23ba5658bec86df80005dd6c57a3e9c944b4c9a10cc92fd6f1168a987afdfa76",
   "releasedFileDate": "2026-12-06",
-  "dataPath": "/data/grades/2026-12-06-finance",
+  "dataPath": "/data/grades/2026-12-06-all-schools",
   "grades": [
     "A",
     "B",
@@ -36,6 +36,7 @@
     "016",
     "020",
     "035",
+    "047",
     "050",
     "067",
     "070",
@@ -48,6 +49,7 @@
     "098",
     "107",
     "115",
+    "116",
     "117",
     "119",
     "122",
@@ -83,6 +85,7 @@
     "215",
     "216",
     "217",
+    "218",
     "219",
     "220",
     "230",
@@ -128,6 +131,7 @@
     "381",
     "382",
     "390",
+    "395",
     "400",
     "420",
     "440",
@@ -136,9 +140,11 @@
     "455",
     "460",
     "470",
+    "475",
     "489",
     "490",
     "501",
+    "503",
     "505",
     "506",
     "507",
@@ -147,6 +153,7 @@
     "512",
     "522",
     "533",
+    "534",
     "535",
     "540",
     "545",
@@ -179,6 +186,7 @@
     "635",
     "640",
     "642",
+    "643",
     "650",
     "652",
     "663",
@@ -271,6 +279,7 @@
     "09",
     "10",
     "11",
+    "13",
     "14",
     "15",
     "16",
@@ -285,16 +294,16 @@
     "38",
     "77"
   ],
-  "courses": 5878,
+  "courses": 8581,
   "sectionTerms": 43532,
   "gradeTotals": [
-    629409,
-    192210,
-    192292,
-    103671,
-    96027,
-    44599,
-    69950,
+    1166451,
+    289877,
+    311038,
+    132447,
+    128615,
+    54684,
+    86234,
     75,
     11208,
     91,
@@ -317,7 +326,7 @@
     "year": 2026,
     "code": 1
   },
-  "coverageNote": "SAS: Winter 2021–Spring 2026. Engineering and Finance: combined 2021–2025 letter grades plus Spring 2026 where available. Other included New Brunswick schools: Spring 2026, plus older terms for Academic Mentoring and Intro Financial Accounting.",
+  "coverageNote": "Published grade histories across Rutgers schools. SAS retains semester records; other schools include combined Spring 2021–Fall 2025 letter grades and separate Spring 2026 records where available. Coverage varies by exact course; unavailable grades and school-code mappings are not inferred.",
   "sources": [
     {
       "id": "sas",
@@ -528,6 +537,49 @@
         }
       },
       "coverage": "Combined Spring 2021–Fall 2025 letter-grade distributions for 26 Finance courses (33:390). No individual semester, section count, professor attribution, or non-letter outcome totals are inferred."
+    },
+    {
+      "id": "mcgAllSchools2026",
+      "label": "My Class Grades published Rutgers histories",
+      "source": "https://myclassgrades.com/school/rutgers?hasGrades=1&sort=course_code",
+      "snapshot": "backend/data/all-school-grades-2026-12-06.json",
+      "sha256": "eebd6dae7912da64cd3306933c0a8efb0c18609e34e775d08d6cee24d659a591",
+      "importedRows": 4788,
+      "importedLetterGrades": 841188,
+      "importedGradeTotals": [
+        537042,
+        97667,
+        118746,
+        28776,
+        32588,
+        10085,
+        16284,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0
+      ],
+      "newCourses": 2703,
+      "period": {
+        "from": {
+          "year": 2021,
+          "code": 1
+        },
+        "to": {
+          "year": 2025,
+          "code": 9
+        }
+      },
+      "coverage": "Combined Spring 2021–Fall 2025 letter-grade distributions, matched by exact school/subject/course code. Previously covered periods are excluded. No individual semester, section count, professor attribution, or non-letter outcome totals are inferred."
     }
   ],
   "unclassifiedOtherGrades": 953
