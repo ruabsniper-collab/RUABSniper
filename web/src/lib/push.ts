@@ -89,6 +89,22 @@ export async function disablePush(): Promise<void> {
   await supabase.from("push_subscriptions").delete().eq("device_id", getDeviceId());
 }
 
+/** A real server-to-device push, rather than a locally displayed notification. */
+export async function sendTestNotification(): Promise<void> {
+  if (await getPushStatus() !== "subscribed") throw new Error("Enable notifications before sending a test.");
+  const registration = await navigator.serviceWorker.getRegistration();
+  const subscription = (await registration?.pushManager.getSubscription())?.toJSON();
+  if (!subscription?.endpoint || !subscription.keys) throw new Error("Enable notifications again, then retry.");
+  const response = await fetch("/api/test-notification", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ deviceId: getDeviceId(), endpoint: subscription.endpoint, ...subscription.keys }),
+    signal: AbortSignal.timeout(20_000),
+  });
+  const result = await response.json();
+  if (!response.ok || result.accepted !== true) throw new Error(result.error || "Couldn't send the test.");
+}
+
 /**
  * Best-effort nudge for people who never noticed the Settings toggle or
  * dismissed the NotificationPrompt banner: called right after a watch is

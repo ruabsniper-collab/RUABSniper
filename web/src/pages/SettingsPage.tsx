@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { disablePush, enablePush, getPushStatus, type PushStatus } from "../lib/push";
+import { disablePush, enablePush, getPushStatus, sendTestNotification, type PushStatus } from "../lib/push";
 import { getTheme, setTheme, type ThemePref } from "../lib/theme";
 import { haptic } from "../lib/haptics";
 import { showToast } from "../lib/toast";
@@ -10,7 +10,7 @@ const STATUS_COPY: Record<PushStatus, string> = {
   unsupported: "This browser doesn't support push notifications.",
   denied: "Notifications are blocked for this site — re-enable them in your browser's site settings.",
   unsubscribed: "Not enabled yet.",
-  subscribed: "Enabled — you'll get a real push the moment a sniped section opens.",
+  subscribed: "Enabled for this browser. Send a test to check delivery on this device.",
 };
 
 const THEME_OPTIONS: { value: ThemePref; label: string }[] = [
@@ -23,11 +23,38 @@ export function SettingsPage() {
   const [status, setStatus] = useState<PushStatus | "checking">("checking");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [testing, setTesting] = useState(false);
+  const [testSent, setTestSent] = useState(false);
+  const [cooldown, setCooldown] = useState(false);
   const [theme, setThemeState] = useState<ThemePref>(getTheme());
 
   useEffect(() => {
-    getPushStatus().then(setStatus);
+    const refresh = () => { getPushStatus().then(setStatus).catch(() => setError("Couldn't check notification settings.")); };
+    refresh();
+    window.addEventListener("focus", refresh);
+    return () => window.removeEventListener("focus", refresh);
   }, []);
+
+  useEffect(() => {
+    if (!cooldown) return;
+    const timer = window.setTimeout(() => setCooldown(false), 30_000);
+    return () => window.clearTimeout(timer);
+  }, [cooldown]);
+
+  async function handleTest() {
+    setTesting(true);
+    setTestSent(false);
+    setError(null);
+    try {
+      await sendTestNotification();
+      setTestSent(true);
+      setCooldown(true);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't send the test.");
+    } finally {
+      setTesting(false);
+    }
+  }
 
   function handleThemeChange(pref: ThemePref) {
     setTheme(pref);
@@ -122,17 +149,28 @@ export function SettingsPage() {
       <div className="card">
         <h3>Seat-open notifications</h3>
         <p className="hint">{status === "checking" ? "Checking…" : STATUS_COPY[status]}</p>
-        {error && <p className="error-text">{error}</p>}
+        {error && <p className="error-text" role="alert">{error}</p>}
         {status === "unsubscribed" && (
           <button className="btn" style={{ marginTop: 8 }} onClick={handleEnable} disabled={busy}>
             Enable notifications
           </button>
         )}
         {status === "subscribed" && (
-          <button className="btn btn-secondary" style={{ marginTop: 8 }} onClick={handleDisable} disabled={busy}>
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 8, marginTop: 8 }}>
+          <button className="btn" onClick={handleTest} disabled={busy || testing || cooldown}>
+            {testing ? "Sending…" : cooldown ? "Wait 30 seconds to test again" : "Send test notification"}
+          </button>
+          <button className="btn btn-secondary" onClick={handleDisable} disabled={busy || testing}>
             Turn off notifications
           </button>
+          </div>
         )}
+        {testSent && <p className="hint" role="status" style={{ marginTop: 8 }}>Test sent. Check your notification panel for “RUAB Sniper test notification.” Delivery to your screen isn't confirmed automatically.</p>}
+        <p className="hint" style={{ marginTop: 8 }}>
+          No test notification? On Android, allow notifications for your browser in phone Settings.
+          On iPhone, check Settings → Notifications → RUAB Sniper. If it arrives silently, check
+          Focus / Do Not Disturb and notification sound and banner settings.
+        </p>
         <p className="hint" style={{ marginTop: 8 }}>
           On iPhone, real push only works after you "Add to Home Screen" first (Share → Add to Home
           Screen) — a regular Safari tab can't receive push. Everything else works fine either way.
