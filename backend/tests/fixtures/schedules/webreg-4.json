@@ -1,0 +1,369 @@
+{
+  "text": "8:00 AM\nMonday\nTuesday\nWednesday\n9:00 AM\n0:00 AM\n10:20 AM - 11:40 AM\nGENERALBIOLOGY\n1:00 AM I| 01:119:116:N1:13601\n4.0） BI0-108CCID\n2:00 PM\n1:00 PM\n2:00 PM\n3:00 PM\n4:00 PM\n2:00 PM - 3:20 PM\nBIO RESEARCH LAB\n01:119:117:33:1366\n2.0) HCK-138 5C/t\n3:50 PM - 5:10 PM\nGENERALBIOLOGY\n101 : 119:116:N1:1360\n4.0) HCK-138 DC/D\n5:00 PM\n6:00 PM\n7:00 PM\n8:00 PM\n9:00 PM\n5:40 PM - 7:00 PM\nART HISTORY\nPOST1400\n01:082:106:01:13339\n(3.0) VH-105 College\nAvenue\n5:40PM- 7:00PM\nART HISTORY\nPOST1400\n01:082:106:01:13339\n（3.0） VH-105\n-College\nAvenue\n0:00 PM\nThursday\n8:30 AM - 12:30 PM\nBIO RESEARCH LAB\n01:119:117:33:13664\n（2.0） 8/0-101 CCID\nFrida\n3:50 PM - 5:10 PM\nGENERALBIOLOGY\n| 01:119:116:N1:13601\n(4.0) HCK-138 DC/D",
+  "lines": [
+    {
+      "text": "8:00 AM",
+      "left": 2,
+      "top": 286,
+      "width": 38,
+      "height": 8
+    },
+    {
+      "text": "Monday",
+      "left": 82,
+      "top": 275,
+      "width": 48,
+      "height": 10
+    },
+    {
+      "text": "Tuesday",
+      "left": 203,
+      "top": 275,
+      "width": 40,
+      "height": 9
+    },
+    {
+      "text": "Wednesday",
+      "left": 313,
+      "top": 275,
+      "width": 57,
+      "height": 10
+    },
+    {
+      "text": "9:00 AM",
+      "left": 2,
+      "top": 343,
+      "width": 38,
+      "height": 8
+    },
+    {
+      "text": "0:00 AM",
+      "left": 2,
+      "top": 401,
+      "width": 38,
+      "height": 8
+    },
+    {
+      "text": "10:20 AM - 11:40 AM",
+      "left": 51,
+      "top": 429,
+      "width": 88,
+      "height": 8
+    },
+    {
+      "text": "GENERALBIOLOGY",
+      "left": 51,
+      "top": 444,
+      "width": 101,
+      "height": 8
+    },
+    {
+      "text": "1:00 AM I| 01:119:116:N1:13601",
+      "left": 0,
+      "top": 454,
+      "width": 147,
+      "height": 14
+    },
+    {
+      "text": "4.0） BI0-108CCID",
+      "left": 51,
+      "top": 463,
+      "width": 92,
+      "height": 10
+    },
+    {
+      "text": "2:00 PM",
+      "left": 2,
+      "top": 515,
+      "width": 38,
+      "height": 8
+    },
+    {
+      "text": "1:00 PM",
+      "left": 2,
+      "top": 573,
+      "width": 38,
+      "height": 8
+    },
+    {
+      "text": "2:00 PM",
+      "left": 2,
+      "top": 630,
+      "width": 38,
+      "height": 8
+    },
+    {
+      "text": "3:00 PM",
+      "left": 2,
+      "top": 687,
+      "width": 38,
+      "height": 9
+    },
+    {
+      "text": "4:00 PM",
+      "left": 1,
+      "top": 745,
+      "width": 39,
+      "height": 8
+    },
+    {
+      "text": "2:00 PM - 3:20 PM",
+      "left": 288,
+      "top": 640,
+      "width": 78,
+      "height": 7
+    },
+    {
+      "text": "BIO RESEARCH LAB",
+      "left": 288,
+      "top": 654,
+      "width": 103,
+      "height": 8
+    },
+    {
+      "text": "01:119:117:33:1366",
+      "left": 288,
+      "top": 660,
+      "width": 85,
+      "height": 18
+    },
+    {
+      "text": "2.0) HCK-138 5C/t",
+      "left": 290,
+      "top": 673,
+      "width": 91,
+      "height": 10
+    },
+    {
+      "text": "3:50 PM - 5:10 PM",
+      "left": 170,
+      "top": 744,
+      "width": 78,
+      "height": 8
+    },
+    {
+      "text": "GENERALBIOLOGY",
+      "left": 169,
+      "top": 759,
+      "width": 101,
+      "height": 15
+    },
+    {
+      "text": "101 : 119:116:N1:1360",
+      "left": 170,
+      "top": 765,
+      "width": 95,
+      "height": 18
+    },
+    {
+      "text": "4.0) HCK-138 DC/D",
+      "left": 170,
+      "top": 778,
+      "width": 93,
+      "height": 10
+    },
+    {
+      "text": "5:00 PM",
+      "left": 2,
+      "top": 802,
+      "width": 38,
+      "height": 8
+    },
+    {
+      "text": "6:00 PM",
+      "left": 2,
+      "top": 860,
+      "width": 38,
+      "height": 8
+    },
+    {
+      "text": "7:00 PM",
+      "left": 2,
+      "top": 917,
+      "width": 38,
+      "height": 8
+    },
+    {
+      "text": "8:00 PM",
+      "left": 2,
+      "top": 974,
+      "width": 38,
+      "height": 8
+    },
+    {
+      "text": "9:00 PM",
+      "left": 2,
+      "top": 1031,
+      "width": 38,
+      "height": 8
+    },
+    {
+      "text": "5:40 PM - 7:00 PM",
+      "left": 51,
+      "top": 849,
+      "width": 78,
+      "height": 8
+    },
+    {
+      "text": "ART HISTORY",
+      "left": 51,
+      "top": 864,
+      "width": 69,
+      "height": 8
+    },
+    {
+      "text": "POST1400",
+      "left": 51,
+      "top": 874,
+      "width": 54,
+      "height": 8
+    },
+    {
+      "text": "01:082:106:01:13339",
+      "left": 51,
+      "top": 884,
+      "width": 89,
+      "height": 8
+    },
+    {
+      "text": "(3.0) VH-105 College",
+      "left": 51,
+      "top": 893,
+      "width": 103,
+      "height": 13
+    },
+    {
+      "text": "Avenue",
+      "left": 50,
+      "top": 900,
+      "width": 37,
+      "height": 11
+    },
+    {
+      "text": "5:40PM- 7:00PM",
+      "left": 284,
+      "top": 846,
+      "width": 87,
+      "height": 14
+    },
+    {
+      "text": "ART HISTORY",
+      "left": 288,
+      "top": 864,
+      "width": 69,
+      "height": 8
+    },
+    {
+      "text": "POST1400",
+      "left": 288,
+      "top": 874,
+      "width": 55,
+      "height": 8
+    },
+    {
+      "text": "01:082:106:01:13339",
+      "left": 288,
+      "top": 884,
+      "width": 89,
+      "height": 8
+    },
+    {
+      "text": "（3.0） VH-105",
+      "left": 288,
+      "top": 893,
+      "width": 57,
+      "height": 13
+    },
+    {
+      "text": "-College",
+      "left": 351,
+      "top": 893,
+      "width": 40,
+      "height": 10
+    },
+    {
+      "text": "Avenue",
+      "left": 287,
+      "top": 900,
+      "width": 36,
+      "height": 11
+    },
+    {
+      "text": "0:00 PM",
+      "left": 1,
+      "top": 1089,
+      "width": 39,
+      "height": 8
+    },
+    {
+      "text": "Thursday",
+      "left": 437,
+      "top": 275,
+      "width": 47,
+      "height": 10
+    },
+    {
+      "text": "8:30 AM - 12:30 PM",
+      "left": 406,
+      "top": 322,
+      "width": 84,
+      "height": 12
+    },
+    {
+      "text": "BIO RESEARCH LAB",
+      "left": 407,
+      "top": 339,
+      "width": 103,
+      "height": 7
+    },
+    {
+      "text": "01:119:117:33:13664",
+      "left": 406,
+      "top": 344,
+      "width": 91,
+      "height": 16
+    },
+    {
+      "text": "（2.0） 8/0-101 CCID",
+      "left": 406,
+      "top": 357,
+      "width": 91,
+      "height": 10
+    },
+    {
+      "text": "Frida",
+      "left": 564,
+      "top": 275,
+      "width": 27,
+      "height": 9
+    },
+    {
+      "text": "3:50 PM - 5:10 PM",
+      "left": 407,
+      "top": 740,
+      "width": 78,
+      "height": 16
+    },
+    {
+      "text": "GENERALBIOLOGY",
+      "left": 406,
+      "top": 759,
+      "width": 101,
+      "height": 17
+    },
+    {
+      "text": "| 01:119:116:N1:13601",
+      "left": 409,
+      "top": 768,
+      "width": 94,
+      "height": 12
+    },
+    {
+      "text": "(4.0) HCK-138 DC/D",
+      "left": 406,
+      "top": 779,
+      "width": 95,
+      "height": 9
+    }
+  ]
+}

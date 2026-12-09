@@ -11,12 +11,13 @@ export type ScheduleImportRow = {
 
 export function toImportRow(d: ScheduleBlockDraft): ScheduleImportRow {
   return { ...d, id: randomUUID(), startText: d.start ? formatMilitaryTime(d.start) : "",
-    endText: d.end ? formatMilitaryTime(d.end) : "", included: !d.dayGuessed && !d.timeGuessed && Boolean(d.start && d.end),
+    endText: d.end ? formatMilitaryTime(d.end) : "", included: d.label !== "Imported class" && !d.dayGuessed && !d.timeGuessed && Boolean(d.start && d.end),
     dayGuessed: Boolean(d.dayGuessed), timeGuessed: Boolean(d.timeGuessed) };
 }
 
 export function importRowError(row: ScheduleImportRow): string | null {
   if (!row.label.trim()) return "Enter a class name.";
+  if (row.label === "Imported class") return "Check and enter the class name.";
   if (row.dayGuessed || !/^[MTWHFSU]$/.test(row.day)) return "Choose the correct day.";
   if (row.timeGuessed) return "Check AM/PM and confirm or edit the times.";
   const start = parseTimeToMilitary(row.startText), end = parseTimeToMilitary(row.endText);

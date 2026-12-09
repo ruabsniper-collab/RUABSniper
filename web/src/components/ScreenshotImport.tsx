@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { addScheduleBlocks, loadMySchedule } from "../lib/schedule";
 import { runScheduleOcr, parseScheduleImage, parseScheduleText } from "../lib/scheduleOcr";
-import { DAY_LABELS } from "../lib/time";
+import { DAY_LABELS, timeInputValue } from "../lib/time";
 import { CAMPUS_PICKER_OPTIONS } from "../lib/campus";
 import { loadImageCanvas, sampleRegionColor } from "../lib/colorSample";
-import { prepareScheduleImage } from "../lib/scheduleImage";
+import { prepareCalendarRetry, prepareScheduleImage } from "../lib/scheduleImage";
 import { importRowError, prepareScheduleImport, toImportRow, type ScheduleImportRow as DraftRow } from "../lib/scheduleImport";
 
 const DAYS = ["M", "T", "W", "H", "F", "S", "U"];
@@ -25,6 +25,7 @@ export function ScreenshotImport({ onImported }: { onImported: () => void }) {
   const [drafts, setDrafts] = useState<DraftRow[]>([]);
   const [skippedMsg, setSkippedMsg] = useState<string | null>(null);
   const [foundCount, setFoundCount] = useState(0);
+  const [scanMessage, setScanMessage] = useState("");
   useEffect(() => () => scanRef.current?.abort(), []);
   useEffect(() => () => { if (imageUrl) URL.revokeObjectURL(imageUrl); }, [imageUrl]);
 
@@ -50,8 +51,22 @@ export function ScreenshotImport({ onImported }: { onImported: () => void }) {
     setFoundCount(0);
 
     try {
-      const base64 = await prepareScheduleImage(file, scan.signal);
-      const result = await runScheduleOcr(base64, scan.signal);
+      setScanMessage("Reading your schedule…");
+      let base64 = await prepareScheduleImage(file, scan.signal);
+      let result = await runScheduleOcr(base64, scan.signal);
+      let parsed = parseScheduleImage(result);
+      if (parsed.length === 0 || parsed.some(row => row.dayGuessed || row.label === "Imported class")) {
+        const retryImage = await prepareCalendarRetry(base64, result.lines, scan.signal);
+        if (retryImage) {
+          setScanMessage("Small calendar detected. Taking a closer look…");
+          try {
+            const retry = await runScheduleOcr(retryImage, scan.signal);
+            const retryRows = parseScheduleImage(retry);
+            const score = (rows: typeof parsed) => rows.reduce((sum, row) => sum + (row.dayGuessed ? 0 : 2) + (row.label === "Imported class" ? 0 : 1), 0);
+            if (score(retryRows) > score(parsed)) { result = retry; parsed = retryRows; base64 = retryImage; }
+          } catch (error) { if (scan.signal.aborted) throw error; /* Keep the first reading if the optional retry fails. */ }
+        }
+      }
       if (scan.signal.aborted) return;
       setRawText(result.text);
 
@@ -133,7 +148,7 @@ export function ScreenshotImport({ onImported }: { onImported: () => void }) {
         />
       )}
 
-      {status === "scanning" && <><p className="hint" role="status">Preparing the image and reading your schedule…</p>
+      {status === "scanning" && <><p className="hint" role="status">{scanMessage || "Preparing your screenshot…"}</p>
         <button className="btn btn-secondary" onClick={() => { scanRef.current?.abort(); setStatus("idle"); }}>Cancel scan</button></>}
       {status !== "scanning" && lastFileRef.current && <button className="btn btn-secondary" onClick={() => { if (lastFileRef.current) void scanFile(lastFileRef.current); }}>Scan again</button>}
       {error && <p className="error-text">{error}</p>}
@@ -181,6 +196,7 @@ export function ScreenshotImport({ onImported }: { onImported: () => void }) {
           <p className="meta" style={{ fontStyle: "italic" }}>
             from: "{d.sourceLine}"
           </p>
+          {d.label === "Imported class" && <p className="warning-box">Couldn't read the class name. Enter it above before including this meeting.</p>}
           {d.dayGuessed && (
             <p className="warning-box">
               Couldn't confidently read this class's day. Choose the correct day before including it.
@@ -202,21 +218,26 @@ export function ScreenshotImport({ onImported }: { onImported: () => void }) {
               </button>
             ))}
           </div>
-          <div className="row-flex">
+          <div className="schedule-times">
+            <label><span>Start time</span>
             <input
               className="input"
-              placeholder="Start, e.g. 3:50 PM"
+              type="time"
+              step={60}
               aria-label="Start time"
-              value={d.startText}
+              value={timeInputValue(d.startText)}
               onChange={(e) => updateDraft(i, { startText: e.target.value, timeGuessed: false })}
             />
+            </label><label><span>End time</span>
             <input
               className="input"
-              placeholder="End, e.g. 5:10 PM"
+              type="time"
+              step={60}
               aria-label="End time"
-              value={d.endText}
+              value={timeInputValue(d.endText)}
               onChange={(e) => updateDraft(i, { endText: e.target.value, timeGuessed: false })}
             />
+            </label>
           </div>
           <label className="row-flex" style={{ alignItems: "center", gap: 8 }}>
             <span className="filter-label" style={{ whiteSpace: "nowrap" }}>
