@@ -1,7 +1,39 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {getProfessor} from '../lib/rmp.js';
+import {getProfessor,pickBestMatch,resolveProfessorMatch,type RmpCandidate} from '../lib/rmp.js';
+import {compatibleProfessorFirstName} from '../../web/src/lib/professorIdentity.js';
 import {planRmpRefresh,type SavedRmpMatch} from '../lib/rmpRefresh.js';
+
+const candidate=(firstName:string,lastName='Shah',legacyId='3022419'):RmpCandidate=>({firstName,lastName,legacyId,
+  department:null,avgRating:4,numRatings:20,wouldTakeAgainPercent:null,avgDifficulty:null});
+
+test('shared surnames never compensate for a different first name',()=>{
+  for(const [soc,wrong]of [['shah, rajiv','Manan'],['shah, zeal','Manan'],['shah, paru','Karan'],['ahmed, shahan','Saladin']]){
+    assert.equal(pickBestMatch(soc,[candidate(wrong,soc.split(',')[0])]).method,'none');
+    assert.equal(compatibleProfessorFirstName(soc,wrong),false);
+  }
+  assert.equal(pickBestMatch('shah, rajiv',[candidate('Manan'),candidate('Rajiv','Shah','123')]).candidate?.legacyId,'123');
+  assert.equal(compatibleProfessorFirstName('ponnusamy, chitra', 'Chitra'),true);
+  assert.equal(compatibleProfessorFirstName('garcia, jose','José'),true);
+});
+
+test('ambiguous initials and bare surnames do not pick whichever person has more reviews',()=>{
+  const people=[candidate('Manan'),candidate('Maya','Shah','123')];
+  assert.equal(pickBestMatch('shah',people).method,'none');
+  assert.equal(pickBestMatch('shah, m',people).method,'none');
+  assert.equal(pickBestMatch('nikpour',[candidate('Fereydoun','Nikpour')]).candidate?.firstName,'Fereydoun');
+});
+
+test('refresh re-searches a wrong cached identity instead of preserving the wrong profile',async()=>{
+  const original=globalThis.fetch;let calls=0;
+  globalThis.fetch=async()=>{
+    calls++;
+    return new Response(JSON.stringify(calls===1?{data:{node:{...candidate('Manan'),school:{legacyId:825}}}}:
+      {data:{newSearch:{teachers:{edges:[{node:candidate('Manan')}]}}}}));
+  };
+  try{assert.equal((await resolveProfessorMatch('shah, rajiv','3022419')).method,'none');assert.equal(calls,2);}
+  finally{globalThis.fetch=original;}
+});
 
 test('known RMP profiles refresh daily, unknown matches retry weekly, and oldest overdue names cannot starve',()=>{
   const now=Date.parse('2026-12-07T00:00:00Z'),day=86_400_000;

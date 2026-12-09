@@ -1076,7 +1076,13 @@ button:focus-visible {
 .schedule-times { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .schedule-times label { display: grid; gap: 8px; min-width: 0; }
 .schedule-times label > span { color: var(--muted); font-size: 12px; font-weight: 600; }
-.schedule-times input { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; }
+.schedule-times input[type="time"] { display: block; width: 100%; min-width: 0; max-width: 100%; inline-size: 100%; min-inline-size: 0; max-inline-size: 100%; box-sizing: border-box; -webkit-appearance: none; appearance: none; }
+.schedule-times input[type="time"]::-webkit-date-and-time-value { min-width: 0; text-align: left; }
+.schedule-times label { overflow: hidden; padding: 2px; }
+
+@media (max-width: 600px) {
+  .schedule-times { grid-template-columns: minmax(0, 1fr); }
+}
 
 @media (min-width: 680px) {
   .app-main { padding-top: 40px; }

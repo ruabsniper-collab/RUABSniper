@@ -7,6 +7,7 @@
 // "no match" rather than crashing the whole ingest run.
 
 import { distance } from "fastest-levenshtein";
+import { compatibleProfessorFirstName } from "../../web/src/lib/professorIdentity.js";
 
 const ENDPOINT = "https://www.ratemyprofessors.com/graphql";
 // Well-known public token used by RMP's own web client for unauthenticated
@@ -142,23 +143,28 @@ export type MatchResult =
 
 /**
  * Fuzzy-matches a SOC instructor name against RMP search results.
- * Gate: last name must be reasonably close (>= 0.6) before a first-name/full
- * -name score is trusted — avoids matching "J. Smith" to an unrelated Smith.
+ * Gates: the surname must be close (>= 0.9) and a supplied given name must
+ * agree independently. A shared surname cannot outweigh a different first name.
  *
  * When SOC gives no first name at all (a bare last name, no comma — this
  * happens for real, verified live against several Fall 2026 instructors
  * like "NIKPOUR" and "DESORBO"), don't blend in a full-name comparison —
  * `similarity(" nikpour", "fereydoun nikpour")` scores badly no matter how
  * right the match is, since half the comparison is empty. Score on the last
- * name alone instead, just held to a much higher bar than the 0.6 gate,
- * since a bare surname is a weaker identifier than a full name.
+ * name alone only when the search results identify one distinct person.
+ * Initial-only names require that same disambiguation.
  */
 export function pickBestMatch(socName: string, candidates: RmpCandidate[]): MatchResult {
   const { first, last } = splitSocName(socName);
   if (!last || candidates.length === 0) return { method: "none", confidence: 0, candidate: null };
 
   let best: { score: number; candidate: RmpCandidate } | null = null;
-  for (const c of candidates) {
+  // A surname or initial alone is ambiguous when several distinct people fit it.
+  const eligible = candidates.filter(c => similarity(last, c.lastName ?? "") >= 0.9 &&
+    (!first || compatibleProfessorFirstName(socName, c.firstName)));
+  if ((!first || normalize(first).length === 1) && new Set(eligible.map(c => normalize(c.firstName))).size > 1)
+    return { method: "none", confidence: 0, candidate: null };
+  for (const c of eligible) {
     const lastSim = similarity(last, c.lastName ?? "");
     if (lastSim < 0.6) continue;
     const score = first
@@ -176,4 +182,15 @@ export function pickBestMatch(socName: string, candidates: RmpCandidate[]): Matc
   if (best.score >= 0.97) return { method: "exact", confidence: best.score, candidate: best.candidate };
   if (best.score >= 0.72) return { method: "fuzzy", confidence: best.score, candidate: best.candidate };
   return { method: "none", confidence: 0, candidate: null };
+}
+
+/** Verify cached identity as well as profile ID before retaining an old match. */
+export async function resolveProfessorMatch(socName: string, previousId?: string | null): Promise<MatchResult> {
+  const { first, last } = splitSocName(socName);
+  if (previousId && first && normalize(first).length > 1) {
+    const profile = await getProfessor(previousId);
+    const verified = pickBestMatch(socName, [profile]);
+    if (verified.candidate) return verified;
+  }
+  return pickBestMatch(socName, await searchProfessors(first ? `${first} ${last}` : last));
 }
