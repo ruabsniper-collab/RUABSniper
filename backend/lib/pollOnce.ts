@@ -18,6 +18,8 @@ import { forEachConcurrent } from "../../web/server/concurrent.js";
 import { createCycleLookup } from "../../web/server/cycleLookup.js";
 import { AlertTiming } from "../../web/server/alertTiming.js";
 import { SectionLabelCache, type SectionLabelEntry } from "./sectionLabels.js";
+import { readWatchPages } from "../../web/server/watchPages.js";
+import type { DeliveryPool } from "./deliveryPool.js";
 
 const closeConfirmations = new CloseConfirmationState();
 
@@ -32,9 +34,13 @@ type WatchRow = {
 };
 
 async function loadWatches(): Promise<WatchRow[]> {
-  const { data, error } = await supabaseAdmin.from("watches").select("id,device_id,term_year,term_code,index_number,last_status,notified_at");
-  if (error) throw error;
-  return (data ?? []) as WatchRow[];
+  return readWatchPages(async (after, limit) => {
+    let query = supabaseAdmin.from("watches").select("id,device_id,term_year,term_code,index_number,last_status,notified_at").order("id").limit(limit);
+    if (after) query = query.gt("id", after);
+    const { data, error } = await query.abortSignal(AbortSignal.timeout(10_000));
+    if (error) throw error;
+    return (data ?? []) as WatchRow[];
+  });
 }
 
 const LABEL_COLUMNS = "index_number,section_number,courses(subject_code,course_number,title,section_listings:raw->section_listings)";
@@ -79,7 +85,7 @@ async function sectionLabel(termYear: number, termCode: number, indexNumber: str
     .eq("term_year", termYear)
     .eq("term_code", termCode)
     .eq("index_number", indexNumber)
-    .maybeSingle();
+    .abortSignal(AbortSignal.timeout(2_000)).maybeSingle();
 
   return formatSectionLabel(indexNumber, data as LabelRow | null) ?? `index ${indexNumber}`;
 }
@@ -94,7 +100,7 @@ export type PollResult = {
   termErrors: { term: Term; message: string; retryAfterMs: number; feedMs: number }[];
 };
 
-export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: SectionLabelCache } = {}): Promise<PollResult> {
+export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: SectionLabelCache; deliveryPool?: DeliveryPool } = {}): Promise<PollResult> {
   const labelLookup = createCycleLookup<string>();
   type Feed = ({ ok: true; openSet: Set<string> } | { ok: false; error: unknown }) & { feedMs: number };
   const feeds = new Map<string, Promise<Feed>>();
@@ -134,9 +140,9 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
     let closedAgain = 0;
     const openedLabels: string[] = [];
 
-    async function processWatch(w: WatchRow, openSet: Set<string>, detectedAt: number) {
+    async function processWatch(w: WatchRow, openSet: Set<string>, detectedAt: number, observedClosed?: boolean) {
       const isOpenNow = openSet.has(w.index_number);
-      const confirmedClosed = closeConfirmations.observe(w.id, isOpenNow, w.last_status, w.notified_at);
+      const confirmedClosed = observedClosed ?? closeConfirmations.observe(w.id, isOpenNow, w.last_status, w.notified_at);
 
       if (isOpenNow && (!w.last_status || w.notified_at === null)) {
         // Open + null notified_at means a previous delivery failed. Back off
@@ -169,7 +175,7 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
           .eq("last_status", w.last_status);
         claim = w.notified_at === null ? claim.is("notified_at", null) : claim.eq("notified_at", w.notified_at);
         const [{ data: claimed, error: claimErr }, label, subscription] = await Promise.all([
-          timing.measure("claim", () => claim.select("id")),
+          timing.measure("claim", () => claim.select("id").abortSignal(AbortSignal.timeout(10_000))),
           timing.measure("label", () => cachedLabel !== undefined ? Promise.resolve(cachedLabel) : labelLookup(`${w.term_year}:${w.term_code}:${w.index_number}`, () => sectionLabel(w.term_year, w.term_code, w.index_number).catch(() => `index ${w.index_number}`))),
           timing.measure("subscription", () => preparePushSubscription(w.device_id)),
         ]);
@@ -178,6 +184,7 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
         if (claimed && claimed.length > 0) {
           if (!w.last_status) opened++;
           if (!w.last_status) openedLabels.push(`${label} (device ${w.device_id})`);
+          if (!w.last_status && options.deliveryPool) console.log(`[poll-worker] OPENED: ${label} (device ${w.device_id})`);
           const delivery = await timing.measure("push", () => sendPushToDevice(w.device_id, {
             title: "A seat opened up!",
             body: label,
@@ -194,7 +201,7 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
             // status, and let the next eligible cycle retry while still open.
             const { error } = await supabaseAdmin.from("watches")
               .update({ notified_at: null })
-              .eq("id", w.id).eq("last_status", true).eq("notified_at", claimedAt);
+              .eq("id", w.id).eq("last_status", true).eq("notified_at", claimedAt).abortSignal(AbortSignal.timeout(10_000));
             if (error) throw error;
           }
         }
@@ -204,7 +211,7 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
         let closing = supabaseAdmin.from("watches").update({ last_status: false, notified_at: null })
           .eq("id", w.id).eq("device_id", w.device_id).eq("last_status", true);
         closing = w.notified_at === null ? closing.is("notified_at", null) : closing.eq("notified_at", w.notified_at);
-        const { data: closed, error } = await closing.select("id");
+        const { data: closed, error } = await closing.select("id").abortSignal(AbortSignal.timeout(10_000));
         if (error) throw error;
         closedAgain += closed?.length ?? 0;
       }
@@ -224,7 +231,20 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
         return;
       }
       const detectedAt = performance.now();
-      await forEachConcurrent(watches.filter(w => w.term_year === term.year && w.term_code === term.code), w => processWatch(w, openSet, detectedAt), 16);
+      const termWatches = watches.filter(w => w.term_year === term.year && w.term_code === term.code);
+      if (options.deliveryPool) {
+        const pool = options.deliveryPool;
+        for (const w of termWatches) {
+          if (pool.has(w.id)) continue;
+          const isOpen = openSet.has(w.index_number);
+          const closed = closeConfirmations.observe(w.id, isOpen, w.last_status, w.notified_at);
+          if ((isOpen && (!w.last_status || w.notified_at === null) && canRetryPush(w.device_id)) || closed)
+            pool.tryStart(w.id, () => processWatch(w, openSet, detectedAt, closed));
+        }
+      } else {
+        // One-shot/serverless callers must finish their work before exiting.
+        await forEachConcurrent(termWatches, w => processWatch(w, openSet, detectedAt), 16);
+      }
     }, 4);
 
     // Start public metadata work after current openings have been dispatched.

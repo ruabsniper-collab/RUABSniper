@@ -36,6 +36,7 @@ import { pollOnce, createWorkerLabelCache } from "../lib/pollOnce.js";
 import { termLabel } from "../lib/term.js";
 import type { Term } from "../lib/term.js";
 import { POLL_INTERVAL_MS, POLL_JITTER_MS, pollDelay } from "../lib/pollTiming.js";
+import { DeliveryPool } from "../lib/deliveryPool.js";
 
 const HEARTBEAT_EVERY = 60;
 
@@ -56,6 +57,7 @@ async function main() {
   let cycleTotalMs = 0;
   let longestCycleMs = 0;
   const labelCache = createWorkerLabelCache();
+  const deliveryPool = new DeliveryPool();
   console.log("[poll-worker] public course-label preloading enabled");
 
   while (!stopping) {
@@ -63,7 +65,7 @@ async function main() {
     let requestedDelayMs = 0;
     iteration++;
     try {
-      const result = await pollOnce({ prefetchTerms, labelCache });
+      const result = await pollOnce({ prefetchTerms, labelCache, deliveryPool });
       requestedDelayMs = Math.max(0, ...result.termErrors.map(error => error.retryAfterMs));
       prefetchTerms = [...result.termsChecked, ...result.termErrors].map(item => item.term);
       // A failed feed is reported in the result rather than thrown.
@@ -74,15 +76,13 @@ async function main() {
       for (const { term, message } of result.termErrors) {
         console.error(`[poll-worker] fetch failed for ${termLabel(term)}: ${message}`);
       }
-      for (const label of result.openedLabels) {
-        console.log(`[poll-worker] OPENED: ${label}`);
-      }
       if (result.closedAgain > 0) {
         console.log(`[poll-worker] ${result.closedAgain} watch(es) closed again`);
       }
       if (iteration % HEARTBEAT_EVERY === 0) {
         console.log(`[poll-worker] alive — iteration ${iteration}, ${result.checked} watch(es) tracked, current cycle ${Math.round(performance.now() - startedAt)}ms, previous cycles avg ${Math.round(cycleTotalMs / Math.max(1, iteration - 1))}ms, max ${Math.round(longestCycleMs)}ms`);
         console.log(`[poll-worker] reads — watches ${Math.round(result.watchReadMs)}ms, slowest feed ${Math.round(Math.max(0, ...[...result.termsChecked, ...result.termErrors].map(item => item.feedMs)))}ms`);
+        console.log(`[poll-worker] deliveries — ${deliveryPool.active}/${deliveryPool.limit} in flight, ${deliveryPool.failures} task failures`);
       }
     } catch (err) {
       consecutiveFailures++;
@@ -99,6 +99,7 @@ async function main() {
     await sleep(delay);
   }
 
+  await deliveryPool.idle();
   await labelCache.idle();
   console.log("[poll-worker] stopping (signal received)");
 }

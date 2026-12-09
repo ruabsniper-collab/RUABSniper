@@ -28,6 +28,7 @@ import { PushRetryState, type PushDeliveryResult } from "../server/pushRetry.js"
 import { forEachConcurrent } from "../server/concurrent.js";
 import { createCycleLookup } from "../server/cycleLookup.js";
 import { AlertTiming } from "../server/alertTiming.js";
+import { readWatchPages } from "../server/watchPages.js";
 
 const pushRetries = new PushRetryState();
 
@@ -163,12 +164,19 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }, index ${indexNumber})`;
   }
 
-  const { data: watchData, error: watchError } = await supabaseAdmin.from("watches").select("*");
-  if (watchError) {
-    res.status(500).json({ error: watchError.message });
+  let watches: WatchRow[];
+  try {
+    watches = await readWatchPages(async (after, limit) => {
+      let query = supabaseAdmin.from("watches").select("*").order("id").limit(limit);
+      if (after) query = query.gt("id", after);
+      const { data, error } = await query.abortSignal(AbortSignal.timeout(10_000));
+      if (error) throw error;
+      return (data ?? []) as WatchRow[];
+    });
+  } catch {
+    res.status(500).json({ error: "Couldn't read the complete watch list." });
     return;
   }
-  const watches = (watchData ?? []) as WatchRow[];
   if (watches.length === 0) {
     res.status(200).json({ opened: 0, closedAgain: 0, checked: 0, note: "no active watches" });
     return;

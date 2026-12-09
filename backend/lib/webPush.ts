@@ -36,7 +36,7 @@ export type PushSubscriptionLookup = { data: { endpoint: string; p256dh: string;
 
 export async function preparePushSubscription(deviceId: string): Promise<PushSubscriptionLookup> {
   try {
-    const { data, error } = await supabaseAdmin.from("push_subscriptions").select("endpoint, p256dh, auth").eq("device_id", deviceId).maybeSingle();
+    const { data, error } = await supabaseAdmin.from("push_subscriptions").select("endpoint, p256dh, auth").eq("device_id", deviceId).abortSignal(AbortSignal.timeout(10_000)).maybeSingle();
     return { data: data as PushSubscriptionLookup["data"], error };
   } catch (error) { return { data: null, error }; }
 }
