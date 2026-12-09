@@ -6,6 +6,55 @@ import { parseScheduleText, parseScheduleImage, toPositionedLines, type Position
 import { prepareScheduleImport, toImportRow } from "../../web/src/lib/scheduleImport.js";
 import { prepareScheduleImage } from "../../web/src/lib/scheduleImage.js";
 import { addScheduleBlocks, loadMySchedule } from "../../web/src/lib/schedule.js";
+import { readFileSync } from "node:fs";
+import { calendarCropBounds } from "../../web/src/lib/scheduleImage.js";
+import { timeInputValue, parseTimeToMilitary } from "../../web/src/lib/time.js";
+
+// Provider overlays from the supplied screenshots, restricted to the calendar.
+function fixture(name: string) {
+  return JSON.parse(readFileSync(new URL(`./fixtures/schedules/webreg-${name}.json`, import.meta.url), "utf8"));
+}
+
+test("real WebReg screenshot preserves all five Organic Chemistry and Religion meetings", () => {
+  const rows = parseScheduleImage(fixture("2"));
+  assert.equal(rows.length, 5);
+  assert.deepEqual(rows.filter(r => r.courseKey === "160:307").map(r => [r.day, r.start, r.end]), [
+    ["T", "1020", "1140"], ["F", "1020", "1140"], ["F", "1415", "1510"],
+  ]);
+  assert.ok(rows.filter(r => r.courseKey === "840:211").every(r => r.label === "RELIGION IN ASIA"));
+});
+
+test("cropped biology calendar separates course codes and axis labels from titles", () => {
+  const rows = parseScheduleImage(fixture("4"));
+  assert.equal(rows.length, 7);
+  const biology = rows.filter(r => r.courseKey === "119:116");
+  assert.equal(biology.length, 3);
+  assert.ok(biology.every(r => r.label.replace(/\s/g, "") === "GENERALBIOLOGYII"));
+  assert.deepEqual(rows.filter(r => r.courseKey === "082:106").map(r => [r.day, r.label, r.start, r.end]), [
+    ["W", "ART HISTORY POST1400", "1740", "1900"], ["M", "ART HISTORY POST1400", "1740", "1900"],
+  ]);
+  assert.ok(rows.every(r => !r.dayGuessed));
+});
+
+test("small calendar retry recovers three meetings and leaves unreadable titles unselected", () => {
+  const before = parseScheduleImage(fixture("3"));
+  const after = parseScheduleImage(fixture("3-crop"));
+  assert.equal(before.length, 1);
+  assert.equal(after.length, 3);
+  assert.deepEqual(after.map(r => [r.day, r.start, r.end]), [["M", "0830", "1130"], ["T", "1400", "1520"], ["H", "1400", "1520"]]);
+  assert.equal(after[0].label, "PHYSICS FOR SCI LAB");
+  assert.equal(toImportRow(after[2]).included, false);
+  assert.deepEqual(calendarCropBounds(fixture("3").lines, 1280), { top: 244, bottom: 784 });
+  assert.equal(calendarCropBounds([], 1280), null);
+});
+
+test("native time values retain midnight, noon, AM/PM and exact minutes", () => {
+  for (const [text, expected] of [["12:00 AM", "00:00"], ["12:00 PM", "12:00"], ["3:50 PM", "15:50"], ["10:20 AM", "10:20"]]) {
+    assert.equal(timeInputValue(text), expected);
+    assert.equal(parseTimeToMilitary(timeInputValue(text)), expected.replace(":", ""));
+  }
+  assert.equal(timeInputValue("not a time"), "");
+});
 
 test("recognizes spaced OCR, dotted/compact times, and both day placements", () => {
   for (const [line, days, start, end] of [

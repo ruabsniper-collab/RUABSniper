@@ -1,0 +1,250 @@
+{
+  "text": "Monday\nTuesday\nWednesday\nThursday\nFriday\n8:00 AM\n9:00 AM\n8:30 AM - 11:30 AM\nPHYSICS FOR SCI\n10:00 AM\nLAB\n（O0（E） A8C2Z\nBusch\n11:00 AM\n12:00 PM\n1:00 PM\n2:00 PM\n3:00 PM\n2:00 PM - 3:20 PM\nRELIGIONINASIA\n01:840.2110116650\n(3.0)1042 ©College\nAvenue\n2:00 PM - 3:20 PM\n4:00 PM\nWed\n005\nWid\n0019\nNd\n002\nNd\no0\nWid\n00-6",
+  "lines": [
+    {
+      "text": "Monday",
+      "left": 215,
+      "top": 68,
+      "width": 88,
+      "height": 19
+    },
+    {
+      "text": "Tuesday",
+      "left": 438,
+      "top": 68,
+      "width": 91,
+      "height": 19
+    },
+    {
+      "text": "Wednesday",
+      "left": 645,
+      "top": 69,
+      "width": 125,
+      "height": 18
+    },
+    {
+      "text": "Thursday",
+      "left": 882,
+      "top": 68,
+      "width": 99,
+      "height": 20
+    },
+    {
+      "text": "Friday",
+      "left": 1126,
+      "top": 68,
+      "width": 71,
+      "height": 20
+    },
+    {
+      "text": "8:00 AM",
+      "left": 61,
+      "top": 90,
+      "width": 74,
+      "height": 17
+    },
+    {
+      "text": "9:00 AM",
+      "left": 61,
+      "top": 199,
+      "width": 74,
+      "height": 17
+    },
+    {
+      "text": "8:30 AM - 11:30 AM",
+      "left": 154,
+      "top": 163,
+      "width": 160,
+      "height": 16
+    },
+    {
+      "text": "PHYSICS FOR SCI",
+      "left": 154,
+      "top": 190,
+      "width": 173,
+      "height": 26
+    },
+    {
+      "text": "10:00 AM",
+      "left": 52,
+      "top": 310,
+      "width": 83,
+      "height": 17
+    },
+    {
+      "text": "LAB",
+      "left": 154,
+      "top": 210,
+      "width": 43,
+      "height": 16
+    },
+    {
+      "text": "（O0（E） A8C2Z",
+      "left": 154,
+      "top": 242,
+      "width": 158,
+      "height": 30
+    },
+    {
+      "text": "Busch",
+      "left": 154,
+      "top": 261,
+      "width": 56,
+      "height": 20
+    },
+    {
+      "text": "11:00 AM",
+      "left": 53,
+      "top": 418,
+      "width": 82,
+      "height": 17
+    },
+    {
+      "text": "12:00 PM",
+      "left": 52,
+      "top": 527,
+      "width": 83,
+      "height": 18
+    },
+    {
+      "text": "1:00 PM",
+      "left": 63,
+      "top": 637,
+      "width": 72,
+      "height": 17
+    },
+    {
+      "text": "2:00 PM",
+      "left": 61,
+      "top": 745,
+      "width": 74,
+      "height": 17
+    },
+    {
+      "text": "3:00 PM",
+      "left": 62,
+      "top": 855,
+      "width": 73,
+      "height": 17
+    },
+    {
+      "text": "2:00 PM - 3:20 PM",
+      "left": 380,
+      "top": 761,
+      "width": 151,
+      "height": 21
+    },
+    {
+      "text": "RELIGIONINASIA",
+      "left": 381,
+      "top": 793,
+      "width": 173,
+      "height": 16
+    },
+    {
+      "text": "01:840.2110116650",
+      "left": 373,
+      "top": 804,
+      "width": 180,
+      "height": 27
+    },
+    {
+      "text": "(3.0)1042 ©College",
+      "left": 380,
+      "top": 827,
+      "width": 191,
+      "height": 21
+    },
+    {
+      "text": "Avenue",
+      "left": 380,
+      "top": 840,
+      "width": 65,
+      "height": 23
+    },
+    {
+      "text": "2:00 PM - 3:20 PM",
+      "left": 832,
+      "top": 761,
+      "width": 151,
+      "height": 23
+    },
+    {
+      "text": "4:00 PM",
+      "left": 60,
+      "top": 965,
+      "width": 75,
+      "height": 17
+    },
+    {
+      "text": "Wed",
+      "left": 106,
+      "top": 1073,
+      "width": 29,
+      "height": 18
+    },
+    {
+      "text": "005",
+      "left": 61,
+      "top": 1073,
+      "width": 40,
+      "height": 18
+    },
+    {
+      "text": "Wid",
+      "left": 106,
+      "top": 1183,
+      "width": 29,
+      "height": 17
+    },
+    {
+      "text": "0019",
+      "left": 60,
+      "top": 1183,
+      "width": 41,
+      "height": 17
+    },
+    {
+      "text": "Nd",
+      "left": 106,
+      "top": 1293,
+      "width": 29,
+      "height": 17
+    },
+    {
+      "text": "002",
+      "left": 62,
+      "top": 1293,
+      "width": 39,
+      "height": 17
+    },
+    {
+      "text": "Nd",
+      "left": 106,
+      "top": 1402,
+      "width": 29,
+      "height": 17
+    },
+    {
+      "text": "o0",
+      "left": 61,
+      "top": 1402,
+      "width": 40,
+      "height": 17
+    },
+    {
+      "text": "Wid",
+      "left": 106,
+      "top": 1511,
+      "width": 29,
+      "height": 17
+    },
+    {
+      "text": "00-6",
+      "left": 61,
+      "top": 1511,
+      "width": 40,
+      "height": 17
+    }
+  ]
+}

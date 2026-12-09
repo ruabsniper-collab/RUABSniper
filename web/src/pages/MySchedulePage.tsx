@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   addScheduleBlock,
+  addScheduleBlocks,
   createSchedule,
   deleteSchedule,
   getActiveScheduleId,
@@ -30,7 +31,7 @@ export function MySchedulePage() {
   const [renameValue, setRenameValue] = useState("");
   const [addMode, setAddMode] = useState<"manual" | "screenshot">("manual");
   const [label, setLabel] = useState("");
-  const [day, setDay] = useState("M");
+  const [days, setDays] = useState<string[]>(["M"]);
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
   const [campus, setCampus] = useState("");
@@ -103,9 +104,13 @@ export function MySchedulePage() {
     const startMilitary = parseTimeToMilitary(start);
     const endMilitary = parseTimeToMilitary(end);
     if (!label.trim()) return setError('Give it a name, e.g. "CS 111".');
-    if (!startMilitary || !endMilitary) return setError('Use a time like "3:50 PM" or "15:50" for both fields.');
+    if (!days.length) return setError("Choose at least one day.");
+    if (!startMilitary || !endMilitary) return setError("Choose a start and end time.");
+    if (endMilitary <= startMilitary) return setError("End time must be later than start time.");
     setError(null);
-    addScheduleBlock({ label: label.trim(), day, start: startMilitary, end: endMilitary, campus: campus || undefined });
+    try {
+      addScheduleBlocks(days.map(day => ({ label: label.trim(), day, start: startMilitary, end: endMilitary, campus: campus || undefined })));
+    } catch { return setError("Couldn't save this class. Please check your browser storage and try again."); }
     refresh();
     haptic("confirm");
     showToast(`Added ${label.trim()} to ${activeSchedule?.name ?? "schedule"}`, "success");
@@ -231,23 +236,26 @@ export function MySchedulePage() {
           </label>
           <div className="schedule-days" role="group" aria-label="Day of the week">
             {DAYS.map((d) => (
-              <button key={d} className={`day-chip ${day === d ? "active" : ""}`} aria-pressed={day === d} onClick={() => setDay(d)}>
+              <button key={d} className={`day-chip ${days.includes(d) ? "active" : ""}`} aria-pressed={days.includes(d)} onClick={() => setDays(current => current.includes(d) ? current.filter(day => day !== d) : [...current, d])}>
                 {DAY_LABELS[d]}
               </button>
             ))}
           </div>
+          <p className="hint">Select every day this class meets at the same time.</p>
           <div className="schedule-times">
             <label><span>Start time</span>
             <input
               className="input"
-              placeholder="Start, e.g. 3:50 PM"
+              type="time"
+              step={60}
               value={start}
               onChange={(e) => setStart(e.target.value)}
             />
             </label><label><span>End time</span>
             <input
               className="input"
-              placeholder="End, e.g. 5:10 PM"
+              type="time"
+              step={60}
               value={end}
               onChange={(e) => setEnd(e.target.value)}
             />

@@ -45,6 +45,12 @@ export function parseTimeToMilitary(input: string): string | null {
   return null;
 }
 
+/** Convert readable import text into the value expected by a native time picker. */
+export function timeInputValue(text: string): string {
+  const military = parseTimeToMilitary(text);
+  return military ? `${military.slice(0, 2)}:${military.slice(2)}` : "";
+}
+
 export const DAY_LABELS: Record<string, string> = {
   M: "Mon",
   T: "Tue",

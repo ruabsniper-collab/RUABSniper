@@ -1,0 +1,117 @@
+{
+  "text": "Monday\n8:00 AM\nA092U-11٠1٨A1\n900AM BEYSICSFORSCI\n10:00 AM\n11:00 AM\n12:00 PM\n2:00 PM\n2:00 PM - 3:20 PM\n2:00 PM- 3:20 PM\n3:00 PM\n4:00 PM\n5:00 PM\n7:00 PM\n8:00 PM\n9:00 PM",
+  "lines": [
+    {
+      "text": "Monday",
+      "left": 74,
+      "top": 267,
+      "width": 25,
+      "height": 6
+    },
+    {
+      "text": "8:00 AM",
+      "left": 21,
+      "top": 274,
+      "width": 24,
+      "height": 6
+    },
+    {
+      "text": "A092U-11٠1٨A1",
+      "left": 50,
+      "top": 298,
+      "width": 54,
+      "height": 4
+    },
+    {
+      "text": "900AM BEYSICSFORSCI",
+      "left": 21,
+      "top": 308,
+      "width": 88,
+      "height": 12
+    },
+    {
+      "text": "10:00 AM",
+      "left": 18,
+      "top": 348,
+      "width": 27,
+      "height": 5
+    },
+    {
+      "text": "11:00 AM",
+      "left": 18,
+      "top": 384,
+      "width": 27,
+      "height": 5
+    },
+    {
+      "text": "12:00 PM",
+      "left": 18,
+      "top": 420,
+      "width": 27,
+      "height": 6
+    },
+    {
+      "text": "2:00 PM",
+      "left": 21,
+      "top": 493,
+      "width": 24,
+      "height": 5
+    },
+    {
+      "text": "2:00 PM - 3:20 PM",
+      "left": 127,
+      "top": 496,
+      "width": 50,
+      "height": 10
+    },
+    {
+      "text": "2:00 PM- 3:20 PM",
+      "left": 278,
+      "top": 499,
+      "width": 50,
+      "height": 5
+    },
+    {
+      "text": "3:00 PM",
+      "left": 21,
+      "top": 530,
+      "width": 24,
+      "height": 5
+    },
+    {
+      "text": "4:00 PM",
+      "left": 20,
+      "top": 566,
+      "width": 25,
+      "height": 6
+    },
+    {
+      "text": "5:00 PM",
+      "left": 21,
+      "top": 602,
+      "width": 24,
+      "height": 6
+    },
+    {
+      "text": "7:00 PM",
+      "left": 21,
+      "top": 675,
+      "width": 24,
+      "height": 6
+    },
+    {
+      "text": "8:00 PM",
+      "left": 21,
+      "top": 712,
+      "width": 24,
+      "height": 5
+    },
+    {
+      "text": "9:00 PM",
+      "left": 21,
+      "top": 748,
+      "width": 24,
+      "height": 6
+    }
+  ]
+}

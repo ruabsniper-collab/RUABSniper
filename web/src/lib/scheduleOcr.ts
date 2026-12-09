@@ -244,6 +244,14 @@ function timeRange(text: string): RegExpMatchArray | null {
 }
 
 function uniqueDrafts(drafts: ScheduleBlockDraft[]): ScheduleBlockDraft[] {
+  // Repeated meetings may have a wrapped numeral or word spacing read better in another cell.
+  for (const draft of drafts) {
+    if (!draft.courseKey) continue;
+    const compact = (label: string) => label.replace(/\W/g, "").toLowerCase();
+    const candidates = drafts.filter(other => other.courseKey === draft.courseKey && compact(other.label).startsWith(compact(draft.label)));
+    const best = candidates.sort((a, b) => compact(b.label).length - compact(a.label).length || b.label.split(" ").length - a.label.split(" ").length)[0];
+    if (best) draft.label = best.label;
+  }
   const seen = new Set<string>();
   return drafts.filter(draft => {
     const key = [draft.day, draft.start, draft.end, draft.courseKey, draft.label.toLowerCase()].join("|");
@@ -312,9 +320,14 @@ export function parseScheduleText(text: string): ScheduleBlockDraft[] {
 // own courses table keys on -- capturing them lets a schedule block imported
 // this way be recognized as "the same course" as a section found in Search,
 // not just matched on time (see courseKey on ScheduleBlockDraft).
-const COURSE_CODE_RE = /^\d{2}\s*:\s*(\d{3})\s*:\s*(\d{3})/;
+const COURSE_CODE_RE = /(?<!\d)(?:1)?\d{2}\s*:\s*(\d{3})\s*:\s*(\d{3})/;
 // "(4.0)" credits, printed right after the code line.
-const CREDITS_RE = /^\(\d/;
+const CREDITS_RE = /^(?:[(（]\s*)?\d\.\d\s*[)）]/;
+
+function cleanTitle(text: string): string {
+  return text.replace(/^\d{1,2}\s*:\s*\d{2}\s*[AP]M\s*/i, "")
+    .replace(/^[|]+\s*/, "").trim();
+}
 
 /**
  * A WebReg Calendar-view screenshot names each day exactly once, as a
@@ -419,12 +432,17 @@ export function parseScheduleImage(
       if (timeRange(next.text)) break; // this column's own next class -- stop
       const codeMatch = trimmed.match(COURSE_CODE_RE);
       if (codeMatch) {
+        const prefix = cleanTitle(trimmed.slice(0, codeMatch.index));
+        // Roman numerals often share the course-code line in narrow WebReg cells.
+        if (prefix) titleParts.push(/^[I|/]{2}$/.test(prefix) ? "II" : prefix);
         courseKey = `${codeMatch[1]}:${codeMatch[2]}`;
         codeLineIndex = j;
         break;
       }
-      if (CREDITS_RE.test(trimmed)) break; // this column's own credits line -- stop
-      if (titleParts.length < 3) titleParts.push(trimmed);
+      if (CREDITS_RE.test(trimmed) || /^[(（][\dO]/.test(trimmed) ||
+          (/^[\d(（]/.test(trimmed) && (trimmed.match(/\d/g)?.length ?? 0) >= 8)) break;
+      const title = cleanTitle(trimmed);
+      if (title && titleParts.length < 4) titleParts.push(title);
     }
 
     // Campus/room text (e.g. "(3.0) SC-203 College Avenue") sits on or right

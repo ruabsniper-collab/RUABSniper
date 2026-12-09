@@ -1,0 +1,250 @@
+{
+  "text": "Monday\nTuesday\nWednesday\nThursday\nFriday\n8:00 AM\n9:00 AM\n10:00 AM\n10:20 AM - 11:40 AM\nORGANIC\nCHEMISTRY\n10:20 AM - 11:40 AM\nORGANIC\nCHEMISTRY\n11:00 AM\n01:160:307:04:13913\n(4.0)HCK-138 DC/D\n01:160:307:04:13913\n(4.0)HCK-138 C/D\n12:00 PM\n3:00 PM\n2:00 PM - 3:20 PM\nRELIGION IN ASIA\n01:840:211:01:16650\n3.0) HH-B3 ©College\nAvenue\n2:00 PM - 3:20 PM\nRELIGIONINASIA\n01:840:211:01:16650\n(3.0) HH-B3 CCollege\nAvenue\n2:15 PM - 3:10 PM\nORGANIC\nCHEMISTRY\n01:160:307:04:13913",
+  "lines": [
+    {
+      "text": "Monday",
+      "left": 146,
+      "top": 544,
+      "width": 62,
+      "height": 13
+    },
+    {
+      "text": "Tuesday",
+      "left": 298,
+      "top": 544,
+      "width": 64,
+      "height": 13
+    },
+    {
+      "text": "Wednesday",
+      "left": 442,
+      "top": 544,
+      "width": 84,
+      "height": 13
+    },
+    {
+      "text": "Thursday",
+      "left": 602,
+      "top": 544,
+      "width": 74,
+      "height": 13
+    },
+    {
+      "text": "Friday",
+      "left": 766,
+      "top": 544,
+      "width": 52,
+      "height": 13
+    },
+    {
+      "text": "8:00 AM",
+      "left": 42,
+      "top": 559,
+      "width": 50,
+      "height": 10
+    },
+    {
+      "text": "9:00 AM",
+      "left": 42,
+      "top": 634,
+      "width": 50,
+      "height": 10
+    },
+    {
+      "text": "10:00 AM",
+      "left": 36,
+      "top": 708,
+      "width": 56,
+      "height": 11
+    },
+    {
+      "text": "10:20 AM - 11:40 AM",
+      "left": 261,
+      "top": 745,
+      "width": 113,
+      "height": 10
+    },
+    {
+      "text": "ORGANIC",
+      "left": 260,
+      "top": 764,
+      "width": 66,
+      "height": 10
+    },
+    {
+      "text": "CHEMISTRY",
+      "left": 260,
+      "top": 777,
+      "width": 77,
+      "height": 10
+    },
+    {
+      "text": "10:20 AM - 11:40 AM",
+      "left": 722,
+      "top": 745,
+      "width": 114,
+      "height": 10
+    },
+    {
+      "text": "ORGANIC",
+      "left": 722,
+      "top": 764,
+      "width": 64,
+      "height": 10
+    },
+    {
+      "text": "CHEMISTRY",
+      "left": 722,
+      "top": 777,
+      "width": 78,
+      "height": 10
+    },
+    {
+      "text": "11:00 AM",
+      "left": 37,
+      "top": 782,
+      "width": 55,
+      "height": 10
+    },
+    {
+      "text": "01:160:307:04:13913",
+      "left": 260,
+      "top": 791,
+      "width": 115,
+      "height": 9
+    },
+    {
+      "text": "(4.0)HCK-138 DC/D",
+      "left": 260,
+      "top": 802,
+      "width": 122,
+      "height": 12
+    },
+    {
+      "text": "01:160:307:04:13913",
+      "left": 721,
+      "top": 791,
+      "width": 118,
+      "height": 9
+    },
+    {
+      "text": "(4.0)HCK-138 C/D",
+      "left": 721,
+      "top": 802,
+      "width": 123,
+      "height": 12
+    },
+    {
+      "text": "12:00 PM",
+      "left": 36,
+      "top": 857,
+      "width": 56,
+      "height": 10
+    },
+    {
+      "text": "3:00 PM",
+      "left": 43,
+      "top": 1080,
+      "width": 49,
+      "height": 11
+    },
+    {
+      "text": "2:00 PM - 3:20 PM",
+      "left": 260,
+      "top": 1018,
+      "width": 101,
+      "height": 9
+    },
+    {
+      "text": "RELIGION IN ASIA",
+      "left": 260,
+      "top": 1037,
+      "width": 117,
+      "height": 10
+    },
+    {
+      "text": "01:840:211:01:16650",
+      "left": 260,
+      "top": 1050,
+      "width": 114,
+      "height": 10
+    },
+    {
+      "text": "3.0) HH-B3 ©College",
+      "left": 261,
+      "top": 1061,
+      "width": 126,
+      "height": 15
+    },
+    {
+      "text": "Avenue",
+      "left": 261,
+      "top": 1072,
+      "width": 38,
+      "height": 12
+    },
+    {
+      "text": "2:00 PM - 3:20 PM",
+      "left": 568,
+      "top": 1018,
+      "width": 101,
+      "height": 9
+    },
+    {
+      "text": "RELIGIONINASIA",
+      "left": 568,
+      "top": 1037,
+      "width": 118,
+      "height": 10
+    },
+    {
+      "text": "01:840:211:01:16650",
+      "left": 567,
+      "top": 1050,
+      "width": 115,
+      "height": 10
+    },
+    {
+      "text": "(3.0) HH-B3 CCollege",
+      "left": 568,
+      "top": 1061,
+      "width": 129,
+      "height": 17
+    },
+    {
+      "text": "Avenue",
+      "left": 567,
+      "top": 1072,
+      "width": 44,
+      "height": 12
+    },
+    {
+      "text": "2:15 PM - 3:10 PM",
+      "left": 721,
+      "top": 1037,
+      "width": 102,
+      "height": 9
+    },
+    {
+      "text": "ORGANIC",
+      "left": 722,
+      "top": 1056,
+      "width": 66,
+      "height": 10
+    },
+    {
+      "text": "CHEMISTRY",
+      "left": 721,
+      "top": 1068,
+      "width": 81,
+      "height": 11
+    },
+    {
+      "text": "01:160:307:04:13913",
+      "left": 721,
+      "top": 1082,
+      "width": 121,
+      "height": 14
+    }
+  ]
+}
