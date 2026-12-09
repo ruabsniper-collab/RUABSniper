@@ -43,6 +43,7 @@ let failFeed = false;
 let feedRetryAfter: string | undefined;
 let delays = { label: 0, claim: 0, subscription: 0, push: 0 };
 let listingTitles: Record<string, string> = {};
+let watchDelayMs = 0;
 
 // Advance the confirmation window without waiting in wall-clock time.
 // Other timers (including library timers) retain their real behavior.
@@ -58,6 +59,7 @@ function matches(row: Watch | { device_id: string }, url: URL): boolean {
   return [...url.searchParams].every(([key, value]) => {
     if (!["id", "device_id", "last_status", "notified_at"].includes(key)) return true;
     const actual = (row as unknown as Record<string, unknown>)[key];
+    if (value.startsWith("in.(")) return value.slice(4,-1).split(",").map(item=>item.replaceAll('"','')).includes(String(actual));
     if (value.startsWith("gt.")) return String(actual) > value.slice(3);
     return value === "is.null" ? actual === null : String(actual) === value.slice(3);
   });
@@ -76,6 +78,7 @@ globalThis.fetch = async (input, options = {}) => {
   const table = url.pathname.split("/").at(-1);
   const method = options.method ?? "GET";
   if (table === "watches" && method === "GET") {
+    if (watchDelayMs) await new Promise(resolve=>realSetTimeout(resolve,watchDelayMs));
     await holdWatches;
     const rows = watches.filter(w => matches(w, url)).sort((a,b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
     return failWatchRead ? new Response(JSON.stringify({ message: "Unavailable" }), { status: 503 }) : json(rows.slice(0, Number(url.searchParams.get("limit") ?? 1000)));
@@ -97,7 +100,7 @@ globalThis.fetch = async (input, options = {}) => {
       devices.forEach(d => subscriptions.delete(d));
       return new Response(null, { status: 204 });
     }
-    return json(devices.map(d => ({ endpoint: `https://push.example.test/${d}`, p256dh: "test", auth: "test" })));
+    return json(devices.map(d => ({ device_id: d, endpoint: `https://push.example.test/${d}`, p256dh: "test", auth: "test" })));
   }
   if (table === "sections") {
     onLookup?.("label");
@@ -259,7 +262,76 @@ function setup(prefix: string, count = 1) {
   failWatchRead = false; failFeed = false;
   feedRetryAfter = undefined;
   delays = { label: 0, claim: 0, subscription: 0, push: 0 }; listingTitles = {};
+  watchDelayMs = 0;
 }
+
+test("early subscription reads overlap watch reads and measurably shorten dispatch",async()=>{
+  setup('early-warm');const cache=createWorkerLabelCache();cache.warm([{year:2027,code:1,index:'13913'}]);await cache.idle();
+  const elapsed:{baseline:number[];early:number[]}={baseline:[],early:[]};
+  const log=console.log;console.log=()=>{};
+  try{
+    for(let i=0;i<3;i++)for(const mode of ['baseline','early'] as const){
+      setup(`early-compare-${mode}-${i}`);watchDelayMs=120;
+      delays={label:0,subscription:200,claim:70,push:30};
+      const before=performance.now();
+      await pollOnce({labelCache:cache,prefetchTerms:[{year:2027,code:1}],...(mode==='early'?{watchHints:watches.map(w=>({...w}))}:{})});
+      elapsed[mode].push(performance.now()-before);assert.equal(sends.length,1);
+    }
+    const median=(samples:number[])=>[...samples].sort((a,b)=>a-b)[1];
+    assert.ok(median(elapsed.baseline)-median(elapsed.early)>60,'Early read removes the overlapping watch-list wait');
+    console.log=log;console.log(`[subscription-comparison] ${JSON.stringify({controlledDelaysMs:{watch:120,subscription:200,claim:70,push:30},baselineMedianMs:Math.round(median(elapsed.baseline)),earlyMedianMs:Math.round(median(elapsed.early)),phoneMeasured:false})}`);
+  }finally{console.log=log;}
+});
+
+test("a verified early opening can dispatch before the broad watch-list read returns",async()=>{
+  setup('early-dispatch');const hints=watches.map(w=>({...w}));const pool=new DeliveryPool();
+  let release!:()=>void,dispatched!:()=>void;
+  holdWatches=new Promise<void>(resolve=>{release=resolve;});
+  const sent=new Promise<void>(resolve=>{dispatched=resolve;});onSend=()=>{dispatched();};
+  const log=console.log;console.log=()=>{};
+  const running=pollOnce({watchHints:hints,prefetchTerms:[{year:2027,code:1}],deliveryPool:pool});
+  try{
+    await Promise.race([sent,new Promise((_,reject)=>realSetTimeout(()=>reject(Error('Dispatch waited for the watch list')),1000))]);
+    assert.equal(sends.length,1);
+  }finally{release();await running;await pool.idle();console.log=log;}
+  assert.equal(sends.length,1,'The normal watch scan cannot send a duplicate after early delivery');
+});
+
+test("early-dispatch claims still reject removed watches and race safely with fallback",async()=>{
+  setup('early-claim-removed');const hints=watches.map(w=>({...w}));watches=[];const pool=new DeliveryPool();
+  await pollOnce({watchHints:hints,prefetchTerms:[{year:2027,code:1}],deliveryPool:pool});await pool.idle();assert.equal(sends.length,0);
+  setup('early-race');
+  await Promise.all([pollOnce({watchHints:watches.map(w=>({...w})),prefetchTerms:[{year:2027,code:1}],deliveryPool:pool}),run('fallback')]);
+  await pool.idle();assert.equal(sends.length,1);
+});
+
+test("subscription hints cannot authorize a removed watch, and newly added devices use a fresh lookup",async()=>{
+  setup('early-removed');const hints=watches.map(w=>({...w}));watches=[];
+  let lookups=0;onLookup=kind=>{if(kind==='subscription')lookups++;};
+  await pollOnce({watchHints:hints,prefetchTerms:[{year:2027,code:1}]});
+  assert.equal(sends.length,0);assert.equal(lookups,1);
+  setup('early-new');
+  await pollOnce({watchHints:hints,prefetchTerms:[{year:2027,code:1}]});assert.equal(sends.length,1);
+});
+
+test("no subscription preflight for closed seats or an already-full delivery pool",async()=>{
+  setup('early-closed');let lookups=0;onLookup=kind=>{if(kind==='subscription')lookups++;};
+  const hints=watches.map(w=>({...w}));open.clear();
+  await pollOnce({watchHints:hints,prefetchTerms:[{year:2027,code:1}]});assert.equal(lookups,0);
+  setup('early-full');lookups=0;onLookup=kind=>{if(kind==='subscription')lookups++;};
+  const pool=new DeliveryPool(1);let release!:()=>void;
+  pool.tryStart('occupied',()=>new Promise(resolve=>{release=resolve;}));
+  try{await pollOnce({watchHints:watches.map(w=>({...w})),prefetchTerms:[{year:2027,code:1}],deliveryPool:pool});assert.equal(lookups,0);}
+  finally{release();await pool.idle();}
+});
+
+test("fresh recipient batches are not reused across cycles and share one lookup for a shared opening",async()=>{
+  setup('early-batch',20);watches.forEach(w=>{w.index_number='13913';});
+  let reads=0;onLookup=kind=>{if(kind==='subscription')reads++;};
+  await pollOnce({watchHints:watches.map(w=>({...w})),prefetchTerms:[{year:2027,code:1}]});assert.equal(reads,1);assert.equal(sends.length,20);
+  watches.forEach(w=>{w.last_status=false;w.notified_at=null;});subscriptions.clear();
+  await pollOnce({watchHints:watches.map(w=>({...w})),prefetchTerms:[{year:2027,code:1}]});assert.equal(reads,2);assert.equal(sends.length,20,'Unsubscribed devices are not sent stale subscriptions');
+});
 
 async function closeSustained(mode: "worker" | "fallback") {
   await run(mode);

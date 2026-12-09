@@ -34,6 +34,16 @@ function ensureConfigured(): boolean {
 export type PushPayload = { title: string; body: string; url?: string };
 export type PushSubscriptionLookup = { data: { endpoint: string; p256dh: string; auth: string } | null; error: unknown };
 
+/** One fresh lookup for an opening's recipients; never cached across poll cycles. */
+export async function preparePushSubscriptions(deviceIds: string[]): Promise<Map<string, PushSubscriptionLookup>> {
+  try {
+    const { data, error } = await supabaseAdmin.from("push_subscriptions").select("device_id,endpoint,p256dh,auth")
+      .in("device_id", deviceIds).abortSignal(AbortSignal.timeout(10_000));
+    const rows = new Map((data ?? []).map(row => [row.device_id, row]));
+    return new Map(deviceIds.map(id => [id, { data: rows.get(id) ?? null, error }]));
+  } catch (error) { return new Map(deviceIds.map(id => [id, { data: null, error }])); }
+}
+
 export async function preparePushSubscription(deviceId: string): Promise<PushSubscriptionLookup> {
   try {
     const { data, error } = await supabaseAdmin.from("push_subscriptions").select("endpoint, p256dh, auth").eq("device_id", deviceId).abortSignal(AbortSignal.timeout(10_000)).maybeSingle();
