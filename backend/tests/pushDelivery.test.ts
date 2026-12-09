@@ -7,6 +7,9 @@ import { CloseConfirmationState } from "../../web/server/closeConfirmation.js";
 import { pollDelay, retryAfterDelay } from "../lib/pollTiming.js";
 import { AlertTiming } from "../../web/server/alertTiming.js";
 import { SectionLabelCache, type SectionLabelKey } from "../lib/sectionLabels.js";
+import { DeliveryPool } from "../lib/deliveryPool.js";
+import { forEachConcurrent } from "../../web/server/concurrent.js";
+import { readWatchPages } from "../../web/server/watchPages.js";
 
 // All traffic is intercepted. These tests never read .env or send real pushes.
 process.env.SUPABASE_URL = "https://example.test";
@@ -55,6 +58,7 @@ function matches(row: Watch | { device_id: string }, url: URL): boolean {
   return [...url.searchParams].every(([key, value]) => {
     if (!["id", "device_id", "last_status", "notified_at"].includes(key)) return true;
     const actual = (row as unknown as Record<string, unknown>)[key];
+    if (value.startsWith("gt.")) return String(actual) > value.slice(3);
     return value === "is.null" ? actual === null : String(actual) === value.slice(3);
   });
 }
@@ -71,7 +75,11 @@ globalThis.fetch = async (input, options = {}) => {
   assert.equal(url.hostname, "example.test", "No real network requests allowed");
   const table = url.pathname.split("/").at(-1);
   const method = options.method ?? "GET";
-  if (table === "watches" && method === "GET") { await holdWatches; return failWatchRead ? new Response(JSON.stringify({ message: "Unavailable" }), { status: 503 }) : json(watches.filter(w => matches(w, url))); }
+  if (table === "watches" && method === "GET") {
+    await holdWatches;
+    const rows = watches.filter(w => matches(w, url)).sort((a,b) => a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+    return failWatchRead ? new Response(JSON.stringify({ message: "Unavailable" }), { status: 503 }) : json(rows.slice(0, Number(url.searchParams.get("limit") ?? 1000)));
+  }
   if (table === "watches" && method === "PATCH") {
     if (delays.claim) await new Promise(resolve => realSetTimeout(resolve, delays.claim));
     if (holdClaim) await holdClaim();
@@ -134,7 +142,111 @@ async function run(mode: "worker" | "fallback") {
   const response = { status(code: number) { status = code; return { json(value: unknown) { body = value; } }; } };
   await pollApi({ query: { secret: "test-secret" } }, response);
   assert.equal(status, 200, JSON.stringify(body));
+  return body;
 }
+
+test("load: 500 devices with 5,000 watches are all checked using one shared semester feed", async () => {
+  for (const mode of ["worker", "fallback"] as const) {
+    setup(`load-${mode}`, 5000);
+    watches.forEach((watch, i) => { watch.device_id = `person-${Math.floor(i / 10)}`; });
+    open.clear();
+    let feeds = 0; onFeed = () => { feeds++; };
+    const result = await run(mode) as { checked: number };
+    assert.equal(result.checked, 5000);
+    assert.equal(feeds, 1);
+    assert.equal(sends.length, 0);
+  }
+});
+
+test("load: stalled deliveries do not hold the next seat check or start duplicate work", async () => {
+  setup("load-stalled", 100);
+  const pool = new DeliveryPool(32);
+  let release!: () => void, started!: () => void;
+  const ready = new Promise<void>(resolve => { started = resolve; });
+  holdPush = { device: watches.map(w => w.device_id), gate: new Promise<void>(resolve => { release = resolve; }) };
+  onSend = () => { if (sends.length === 32) started(); };
+  let feeds = 0; onFeed = () => { feeds++; };
+  const log = console.log; console.log = () => {};
+  try {
+    await pollOnce({ deliveryPool: pool });
+    await Promise.race([ready, new Promise((_, reject) => realSetTimeout(() => reject(Error("Deliveries never started")), 2000))]);
+    assert.equal(pool.active, 32);
+    await pollOnce({ deliveryPool: pool });
+    assert.equal(feeds, 2, "Detection continues while all 32 pushes are stalled");
+    assert.equal(sends.length, 32, "No duplicate or unbounded work is started");
+    assert.equal(watches.filter(w => w.last_status).length, 32, "Overflow watches remain unclaimed for a fresh check");
+  } finally { release(); await pool.idle(); console.log = log; }
+});
+
+test("load: a shared opening for 300 devices drains in bounded batches without missed or duplicate alerts", async () => {
+  setup("load-300", 300); watches.forEach(w => { w.index_number = "13913"; });
+  const pool = new DeliveryPool(32);
+  let peak = 0, cycles = 0;
+  const log = console.log; console.log = () => {};
+  const began = performance.now();
+  try {
+    while (sends.length < 300 && cycles < 20) {
+      cycles++;
+      await pollOnce({ deliveryPool: pool }); peak = Math.max(peak, pool.active);
+      await pool.idle();
+    }
+    assert.equal(sends.length, 300); assert.equal(new Set(sends).size, 300);
+    assert.ok(peak <= 32); assert.equal(pool.failures, 0);
+    console.log = log;
+    console.log(`[simulated-load] ${JSON.stringify({ devices: 300, sharedSection: true, sends: sends.length, cycles, peak, elapsedMs: Math.round(performance.now() - began), network: "mocked; not a real capacity or phone-latency measurement" })}`);
+  } finally { await pool.idle(); console.log = log; }
+});
+
+test("failed concurrent tasks do not skip the remaining recipients", async () => {
+  const attempted: number[] = [];
+  await assert.rejects(forEachConcurrent(Array.from({length:100},(_,i)=>i),async i=>{ attempted.push(i); if(i<16) throw Error("Failed recipient"); },16));
+  assert.equal(new Set(attempted).size, 100);
+  let errors=0; const pool = new DeliveryPool(2, () => { errors++; });
+  pool.tryStart("bad",async()=>{throw Error("Failed delivery");}); await pool.idle();
+  assert.equal(errors,1); assert.equal(pool.active,0);
+  assert.equal(pool.tryStart("good",async()=>{}),true); await pool.idle();
+});
+
+test("overflow recipients are rechecked against fresh seats rather than sent stale queued alerts", async () => {
+  setup("load-fresh-overflow",64);
+  const pool = new DeliveryPool(32);
+  let release!: () => void, started!: () => void;
+  const ready = new Promise<void>(resolve => { started = resolve; });
+  holdPush = {device:watches.map(w=>w.device_id),gate:new Promise<void>(resolve=>{release=resolve;})};
+  onSend=()=>{if(sends.length===32)started();};
+  const log=console.log;console.log=()=>{};
+  try{
+    await pollOnce({deliveryPool:pool});await ready;
+    open.clear();release();await pool.idle();
+    await pollOnce({deliveryPool:pool});await pool.idle();
+    assert.equal(sends.length,32,"No alert for the remaining 32 once the seat has closed");
+  }finally{release();await pool.idle();console.log=log;}
+});
+
+test("removing a watch before a background claim finishes prevents delivery",async()=>{
+  setup("load-remove"); const pool=new DeliveryPool();
+  let release!:()=>void,entered!:()=>void;
+  const ready=new Promise<void>(resolve=>{entered=resolve;});
+  const gate=new Promise<void>(resolve=>{release=resolve;});
+  holdClaim=async()=>{entered();await gate;};
+  const log=console.log;console.log=()=>{};
+  try{
+    await pollOnce({deliveryPool:pool});await ready;
+    watches=[];release();await pool.idle();assert.equal(sends.length,0);
+  }finally{release();await pool.idle();console.log=log;}
+});
+
+test("a failed watch page rejects the whole read; keysets survive removals before the cursor",async()=>{
+  const data=Array.from({length:1100},(_,i)=>({id:String(i).padStart(5,'0')}));
+  const seen=await readWatchPages(async(after,limit)=>{
+    if(after)data.splice(0,10);
+    return data.filter(row=>!after||row.id>after).slice(0,limit);
+  });
+  assert.equal(seen.length,1100);assert.equal(new Set(seen.map(row=>row.id)).size,1100);
+  await assert.rejects(readWatchPages(async(after,limit)=>{
+    if(after)throw Error("Read failed");return data.slice(0,limit);
+  }),/Read failed/);
+});
 
 function setup(prefix: string, count = 1) {
   watches = Array.from({ length: count }, (_, i) => ({ id: `${prefix}-${i}`, device_id: `${prefix}-${i}`, term_year: 2027, term_code: 1, index_number: String(13913 + i), last_status: false, notified_at: null }));
