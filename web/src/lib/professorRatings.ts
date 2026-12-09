@@ -1,5 +1,6 @@
 import { supabase } from "./supabase";
 import type { ProfessorRmpMatch } from "../types/db";
+import { compatibleProfessorFirstName } from "./professorIdentity";
 
 const TTL_MS = 10 * 60_000;
 const cache = new Map<string, { expires: number; rating: ProfessorRmpMatch | null }>();
@@ -72,6 +73,6 @@ export async function loadProfessorRatings(names: string[], signal?: AbortSignal
   for (const rating of loaded) cache.set(rating.instructor_name, { expires, rating });
   return new Map(unique.flatMap(name => {
     const rating = cache.get(name)?.rating;
-    return rating ? [[name, rating] as const] : [];
+    return rating && compatibleProfessorFirstName(name, rating.rmp_first_name) ? [[name, rating] as const] : [];
   }));
 }

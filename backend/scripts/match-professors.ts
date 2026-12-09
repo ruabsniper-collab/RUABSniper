@@ -10,7 +10,7 @@
 
 import "dotenv/config";
 import { supabaseAdmin } from "../lib/supabaseAdmin.js";
-import { searchProfessors, getProfessor, pickBestMatch, profileUrl, splitSocName } from "../lib/rmp.js";
+import { profileUrl, resolveProfessorMatch } from "../lib/rmp.js";
 import { planRmpRefresh, type SavedRmpMatch } from "../lib/rmpRefresh.js";
 
 const RUN_BUDGET_MS = 15*60_000;
@@ -97,11 +97,7 @@ async function main() {
       // hughes" put him first. So reformat before searching; pickBestMatch
       // still scores against the original socName/split, only the text
       // sent to RMP changes.
-      const { first, last } = splitSocName(socName);
-      const queryText = first ? `${first} ${last}` : last;
-      const result = previous?.rmp_legacy_id && previous.confidence>=0.72 && previous.match_method!=="none"
-        ? {candidate:await getProfessor(previous.rmp_legacy_id),confidence:previous.confidence,method:previous.match_method}
-        : pickBestMatch(socName, await searchProfessors(queryText));
+      const result = await resolveProfessorMatch(socName, previous?.rmp_legacy_id);
 
       // Checking `error` here matters: without it, a failed write (a
       // transient Supabase hiccup, a rate limit, whatever) silently vanishes
