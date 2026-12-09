@@ -11,7 +11,7 @@
 
 import { supabaseAdmin } from "./supabaseAdmin.js";
 import { fetchOpenIndexes, SocFeedError } from "./soc.js";
-import { canRetryPush, preparePushSubscription, sendPushToDevice } from "./webPush.js";
+import { canRetryPush, preparePushSubscription, preparePushSubscriptions, sendPushToDevice, type PushSubscriptionLookup } from "./webPush.js";
 import { termKey, type Term } from "./term.js";
 import { CloseConfirmationState } from "../../web/server/closeConfirmation.js";
 import { forEachConcurrent } from "../../web/server/concurrent.js";
@@ -23,7 +23,7 @@ import type { DeliveryPool } from "./deliveryPool.js";
 
 const closeConfirmations = new CloseConfirmationState();
 
-type WatchRow = {
+export type WatchRow = {
   id: string;
   device_id: string;
   term_year: number;
@@ -100,8 +100,13 @@ export type PollResult = {
   termErrors: { term: Term; message: string; retryAfterMs: number; feedMs: number }[];
 };
 
-export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: SectionLabelCache; deliveryPool?: DeliveryPool } = {}): Promise<PollResult> {
+export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: SectionLabelCache; deliveryPool?: DeliveryPool;
+  watchHints?: WatchRow[]; onWatches?: (watches: WatchRow[]) => void } = {}): Promise<PollResult> {
   const labelLookup = createCycleLookup<string>();
+  const subscriptionLookup = createCycleLookup<PushSubscriptionLookup>();
+  const earlySubscriptions = new Map<string, Promise<PushSubscriptionLookup>>();
+  const preflightReads: Promise<unknown>[] = [];
+  let dispatchHint: ((watch: WatchRow, openSet: Set<string>, detectedAt: number) => Promise<void>) | undefined;
   type Feed = ({ ok: true; openSet: Set<string> } | { ok: false; error: unknown }) & { feedMs: number };
   const feeds = new Map<string, Promise<Feed>>();
   const fetchFeed = (term: Term) => {
@@ -111,17 +116,51 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
       // Handle failures immediately, including a prefetched term whose last
       // watch was removed while this read was in flight.
       const started = performance.now();
-      request = fetchOpenIndexes(term).then(openSet => ({ ok: true as const, openSet, feedMs: performance.now() - started }), error => ({ ok: false as const, error, feedMs: performance.now() - started }));
+      request = fetchOpenIndexes(term).then(openSet => {
+        // Hints cannot authorize sends. The atomic claim must still match a currently existing
+        // watch and its exact delivery generation, even when the watch-list read is still pending.
+        // Bound speculative work to one batch of at most 32 devices per semester.
+        const devices = [...new Set((options.watchHints ?? []).filter(w => w.term_year === term.year && w.term_code === term.code &&
+          openSet.has(w.index_number) && (!w.last_status || w.notified_at === null) &&
+          !options.deliveryPool?.has(w.id) && canRetryPush(w.device_id)).map(w => w.device_id))]
+          .slice(0, Math.max(0, (options.deliveryPool?.limit ?? 32) - (options.deliveryPool?.active ?? 0)))
+          .filter(id => !earlySubscriptions.has(id));
+        if (devices.length) {
+          const read = preparePushSubscriptions(devices);
+          preflightReads.push(read);
+          for (const id of devices) earlySubscriptions.set(id, read.then(rows => rows.get(id)!));
+        }
+        if (options.deliveryPool && dispatchHint) {
+          const detectedAt = performance.now();
+          for (const w of options.watchHints ?? []) {
+            if (w.term_year === term.year && w.term_code === term.code && devices.includes(w.device_id) &&
+                openSet.has(w.index_number) && (!w.last_status || w.notified_at === null) && canRetryPush(w.device_id)) {
+              const dispatch = dispatchHint;
+              options.deliveryPool.tryStart(w.id, () => dispatch(w, openSet, detectedAt));
+            }
+          }
+        }
+        return { ok: true as const, openSet, feedMs: performance.now() - started };
+      }, error => ({ ok: false as const, error, feedMs: performance.now() - started }));
       feeds.set(key, request);
     }
     return request;
   };
-  // Only terms are remembered. Watches and seats are read afresh every cycle,
-  // so pausing/removing a watch takes effect before any delivery can be claimed.
+  // Previous watches are scheduling hints only. Seats and subscription data are fresh;
+  // the atomic claim must still find the current watch and exact delivery generation.
   for (const term of (options.prefetchTerms ?? []).slice(0, 4)) void fetchFeed(term);
   try {
+    const termsChecked: PollResult["termsChecked"] = [];
+    const termErrors: PollResult["termErrors"] = [];
+    let opened = 0;
+    let closedAgain = 0;
+    const openedLabels: string[] = [];
+    // Start verified opening work as soon as its fresh feed arrives. The database claim,
+    // rather than an old hint or the broad watch-list query, is the send authorization.
+    dispatchHint = (watch, openSet, detectedAt) => processWatch(watch, openSet, detectedAt, false);
     const watchReadStarted = performance.now();
     const watches = await loadWatches();
+    options.onWatches?.(watches.map(w => ({ ...w })));
     const watchReadMs = performance.now() - watchReadStarted;
     closeConfirmations.retain(new Set(watches.map(w => w.id)));
     if (watches.length === 0) {
@@ -132,13 +171,6 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
     const termsToCheck = new Map<string, Term>();
     for (const w of watches)
       termsToCheck.set(termKey({ year: w.term_year, code: w.term_code }), { year: w.term_year, code: w.term_code });
-
-    const termsChecked: PollResult["termsChecked"] = [];
-    const termErrors: PollResult["termErrors"] = [];
-
-    let opened = 0;
-    let closedAgain = 0;
-    const openedLabels: string[] = [];
 
     async function processWatch(w: WatchRow, openSet: Set<string>, detectedAt: number, observedClosed?: boolean) {
       const isOpenNow = openSet.has(w.index_number);
@@ -177,9 +209,9 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
         const [{ data: claimed, error: claimErr }, label, subscription] = await Promise.all([
           timing.measure("claim", () => claim.select("id").abortSignal(AbortSignal.timeout(10_000))),
           timing.measure("label", () => cachedLabel !== undefined ? Promise.resolve(cachedLabel) : labelLookup(`${w.term_year}:${w.term_code}:${w.index_number}`, () => sectionLabel(w.term_year, w.term_code, w.index_number).catch(() => `index ${w.index_number}`))),
-          timing.measure("subscription", () => preparePushSubscription(w.device_id)),
+          timing.measure("subscription", () => earlySubscriptions.get(w.device_id) ?? subscriptionLookup(w.device_id, () => preparePushSubscription(w.device_id))),
         ]);
-        const logTiming = (outcome: Parameters<AlertTiming["summary"]>[0]) => console.log(`[alert-timing] ${JSON.stringify({ runtime: "worker", year: w.term_year, term: w.term_code, index: w.index_number, labelCached: cachedLabel !== undefined, ...timing.summary(outcome) })}`);
+        const logTiming = (outcome: Parameters<AlertTiming["summary"]>[0]) => console.log(`[alert-timing] ${JSON.stringify({ runtime: "worker", year: w.term_year, term: w.term_code, index: w.index_number, labelCached: cachedLabel !== undefined, subscriptionPrefetched: earlySubscriptions.has(w.device_id), ...timing.summary(outcome) })}`);
         if (claimErr) { logTiming("claim-error"); throw claimErr; }
         if (claimed && claimed.length > 0) {
           if (!w.last_status) opened++;
@@ -255,5 +287,8 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
     // A failed watch read or removed semester must not leave feed work
     // running past this cycle and overlap the next one.
     await Promise.all(feeds.values());
+    // A one-shot invocation cannot leave unfinished reads after returning.
+    // Persistent worker deliveries own their in-flight reads; awaiting here would undo the overlap.
+    if (!options.deliveryPool) await Promise.all(preflightReads);
   }
 }

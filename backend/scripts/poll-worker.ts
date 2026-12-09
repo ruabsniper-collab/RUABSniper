@@ -37,6 +37,7 @@ import { termLabel } from "../lib/term.js";
 import type { Term } from "../lib/term.js";
 import { POLL_INTERVAL_MS, POLL_JITTER_MS, pollDelay } from "../lib/pollTiming.js";
 import { DeliveryPool } from "../lib/deliveryPool.js";
+import type { WatchRow } from "../lib/pollOnce.js";
 
 const HEARTBEAT_EVERY = 60;
 
@@ -54,6 +55,7 @@ async function main() {
   let consecutiveFailures = 0;
   let iteration = 0;
   let prefetchTerms: Term[] = [];
+  let watchHints: WatchRow[] = [];
   let cycleTotalMs = 0;
   let longestCycleMs = 0;
   const labelCache = createWorkerLabelCache();
@@ -65,7 +67,7 @@ async function main() {
     let requestedDelayMs = 0;
     iteration++;
     try {
-      const result = await pollOnce({ prefetchTerms, labelCache, deliveryPool });
+      const result = await pollOnce({ prefetchTerms, labelCache, deliveryPool, watchHints, onWatches: watches => { watchHints = watches; } });
       requestedDelayMs = Math.max(0, ...result.termErrors.map(error => error.retryAfterMs));
       prefetchTerms = [...result.termsChecked, ...result.termErrors].map(item => item.term);
       // A failed feed is reported in the result rather than thrown.
