@@ -24,7 +24,11 @@ The one-minute web fallback remains request-scoped and reads its own complete wa
 
 Notification tests include mirror/revision-specific checks and end-to-end mocked poller checks for immediate additions, missed changes, closure/reopening, retry recovery, and fallback races. A simulated hour of 12,000 seat cycles with 150 idle watches required 60 full snapshots instead of 12,000: **99.5% fewer full watch-list downloads**, plus a 34-byte revision response per cycle, excluding stream messages and other API traffic. The cadence was not reduced.
 
-A live read-only check confirmed subscription readiness and 100 mirror reads with zero additional snapshots in idle steady state. It did not run the seat poller, change watches or send notifications. This checked the mirror component before the revision safeguard was added. The new SQL function still needs applying and live timing/permission checks before release.
+The SQL function was installed in RUAB's production database on December 11, 2026. Permission checks confirmed security-invoker execution with an empty search path, denied execution for anon/authenticated, and granted execution for service_role. A live EXPLAIN ANALYZE reported 5.254 ms execution time for the function call.
+
+Seven alternating live API samples per path from the Windows development laptop returned 28,698 JSON bytes for the full watch list versus 34 bytes for the compact response. Median round trips were 203 ms and 202 ms, respectively. This small, variable network sample showed no meaningful latency regression; it is not an Ubuntu benchmark or phone-delivery measurement.
+
+A live read-only check of the complete worker watch source, including the revision safeguard, confirmed subscription readiness and 100 subsequent reads in 23,139 ms: 100 compact checks, zero additional snapshots, 150 rows, realtime mode, and no revision fallback. It did not run the seat poller, change watches or send notifications. The simulated hour's estimated watch-sync JSON reduction, including compact responses, is 99.27%; this excludes stream messages, HTTP overhead and other application traffic.
 
 Realtime is not a durable event log, so it is not used alone to certify unchanged watches. Compact revision checks detect silent changes at the existing cycle cadence, rather than waiting for the periodic reconciliation. A detected connection failure immediately returns to the original fresh-read behavior. Revision errors or a missing SQL function likewise force fresh reads; compact checks are retried after 30 seconds. Production additions/removals should be observed after installation.
 
@@ -32,7 +36,7 @@ During an extended Realtime outage, traffic rises because correctness takes prio
 
 ## Activation
 
-First apply `docs/sql/watch-bandwidth-revision.sql` in RUAB Sniper's SQL Editor. It is security-invoker, executes with an empty search path, and revokes execute privileges from PUBLIC/anon/authenticated; only service_role receives execute access. It changes no watch rows and adds no tables, triggers, or new client privileges. Verify the fingerprint response, anonymous denial and live query timing before publishing.
+RUAB's production database already has `docs/sql/watch-bandwidth-revision.sql` installed and verified. For a separate environment, apply that file first. It is security-invoker, executes with an empty search path, and revokes execute privileges from PUBLIC/anon/authenticated; only service_role receives execute access. It changes no watch rows and adds no tables, triggers, or new client privileges. Verify the fingerprint response, anonymous denial and live query timing before publishing to another environment.
 
 After publication, run on Ubuntu:
 
