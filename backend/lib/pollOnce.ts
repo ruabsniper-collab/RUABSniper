@@ -33,7 +33,7 @@ export type WatchRow = {
   notified_at: string | null;
 };
 
-async function loadWatches(): Promise<WatchRow[]> {
+export async function loadWatches(): Promise<WatchRow[]> {
   return readWatchPages(async (after, limit) => {
     let query = supabaseAdmin.from("watches").select("id,device_id,term_year,term_code,index_number,last_status,notified_at").order("id").limit(limit);
     if (after) query = query.gt("id", after);
@@ -101,7 +101,8 @@ export type PollResult = {
 };
 
 export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: SectionLabelCache; deliveryPool?: DeliveryPool;
-  watchHints?: WatchRow[]; onWatches?: (watches: WatchRow[]) => void } = {}): Promise<PollResult> {
+  watchHints?: WatchRow[]; onWatches?: (watches: WatchRow[]) => void;
+  watchSource?: { read(): Promise<WatchRow[]>; put(row: WatchRow): void; invalidate(): void } } = {}): Promise<PollResult> {
   const labelLookup = createCycleLookup<string>();
   const subscriptionLookup = createCycleLookup<PushSubscriptionLookup>();
   const earlySubscriptions = new Map<string, Promise<PushSubscriptionLookup>>();
@@ -159,7 +160,7 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
     // rather than an old hint or the broad watch-list query, is the send authorization.
     dispatchHint = (watch, openSet, detectedAt) => processWatch(watch, openSet, detectedAt, false);
     const watchReadStarted = performance.now();
-    const watches = await loadWatches();
+    const watches = await (options.watchSource?.read() ?? loadWatches());
     options.onWatches?.(watches.map(w => ({ ...w })));
     const watchReadMs = performance.now() - watchReadStarted;
     closeConfirmations.retain(new Set(watches.map(w => w.id)));
@@ -212,8 +213,9 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
           timing.measure("subscription", () => earlySubscriptions.get(w.device_id) ?? subscriptionLookup(w.device_id, () => preparePushSubscription(w.device_id))),
         ]);
         const logTiming = (outcome: Parameters<AlertTiming["summary"]>[0]) => console.log(`[alert-timing] ${JSON.stringify({ runtime: "worker", year: w.term_year, term: w.term_code, index: w.index_number, labelCached: cachedLabel !== undefined, subscriptionPrefetched: earlySubscriptions.has(w.device_id), ...timing.summary(outcome) })}`);
-        if (claimErr) { logTiming("claim-error"); throw claimErr; }
+        if (claimErr) { options.watchSource?.invalidate(); logTiming("claim-error"); throw claimErr; }
         if (claimed && claimed.length > 0) {
+          options.watchSource?.put({ ...w, last_status: true, notified_at: claimedAt });
           if (!w.last_status) opened++;
           if (!w.last_status) openedLabels.push(`${label} (device ${w.device_id})`);
           if (!w.last_status && options.deliveryPool) console.log(`[poll-worker] OPENED: ${label} (device ${w.device_id})`);
@@ -231,12 +233,14 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
           if (delivery === "retry") {
             // Release only this attempt's claim. Retain the truthful OPEN
             // status, and let the next eligible cycle retry while still open.
-            const { error } = await supabaseAdmin.from("watches")
+            const { data: released, error } = await supabaseAdmin.from("watches")
               .update({ notified_at: null })
-              .eq("id", w.id).eq("last_status", true).eq("notified_at", claimedAt).abortSignal(AbortSignal.timeout(10_000));
-            if (error) throw error;
+              .eq("id", w.id).eq("last_status", true).eq("notified_at", claimedAt).select("id").abortSignal(AbortSignal.timeout(10_000));
+            if (error) { options.watchSource?.invalidate(); throw error; }
+            if (released?.length) options.watchSource?.put({ ...w, last_status: true, notified_at: null });
+            else options.watchSource?.invalidate();
           }
-        }
+        } else options.watchSource?.invalidate(); // A removed/changed watch must not remain a stale candidate.
       } else if (confirmedClosed) {
         // Re-arm only after sustained closure, and only for the generation
         // we read. A delayed close must not erase a newer opening claim.
@@ -244,8 +248,10 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
           .eq("id", w.id).eq("device_id", w.device_id).eq("last_status", true);
         closing = w.notified_at === null ? closing.is("notified_at", null) : closing.eq("notified_at", w.notified_at);
         const { data: closed, error } = await closing.select("id").abortSignal(AbortSignal.timeout(10_000));
-        if (error) throw error;
+        if (error) { options.watchSource?.invalidate(); throw error; }
         closedAgain += closed?.length ?? 0;
+        if (closed?.length) options.watchSource?.put({ ...w, last_status: false, notified_at: null });
+        else options.watchSource?.invalidate();
       }
     }
 
