@@ -38,6 +38,7 @@ import type { Term } from "../lib/term.js";
 import { POLL_INTERVAL_MS, POLL_JITTER_MS, pollDelay } from "../lib/pollTiming.js";
 import { DeliveryPool } from "../lib/deliveryPool.js";
 import type { WatchRow } from "../lib/pollOnce.js";
+import { createWorkerWatches } from "../lib/workerWatches.js";
 
 const HEARTBEAT_EVERY = 60;
 
@@ -60,6 +61,7 @@ async function main() {
   let longestCycleMs = 0;
   const labelCache = createWorkerLabelCache();
   const deliveryPool = new DeliveryPool();
+  const watchSync = createWorkerWatches();
   console.log("[poll-worker] public course-label preloading enabled");
 
   while (!stopping) {
@@ -67,7 +69,7 @@ async function main() {
     let requestedDelayMs = 0;
     iteration++;
     try {
-      const result = await pollOnce({ prefetchTerms, labelCache, deliveryPool, watchHints, onWatches: watches => { watchHints = watches; } });
+      const result = await pollOnce({ prefetchTerms, labelCache, deliveryPool, watchHints, watchSource: watchSync.source, onWatches: watches => { watchHints = watches; } });
       requestedDelayMs = Math.max(0, ...result.termErrors.map(error => error.retryAfterMs));
       prefetchTerms = [...result.termsChecked, ...result.termErrors].map(item => item.term);
       // A failed feed is reported in the result rather than thrown.
@@ -85,6 +87,7 @@ async function main() {
         console.log(`[poll-worker] alive — iteration ${iteration}, ${result.checked} watch(es) tracked, current cycle ${Math.round(performance.now() - startedAt)}ms, previous cycles avg ${Math.round(cycleTotalMs / Math.max(1, iteration - 1))}ms, max ${Math.round(longestCycleMs)}ms`);
         console.log(`[poll-worker] reads — watches ${Math.round(result.watchReadMs)}ms, slowest feed ${Math.round(Math.max(0, ...[...result.termsChecked, ...result.termErrors].map(item => item.feedMs)))}ms`);
         console.log(`[poll-worker] deliveries — ${deliveryPool.active}/${deliveryPool.limit} in flight, ${deliveryPool.failures} task failures`);
+        console.log(`[poll-worker] watch bandwidth — ${JSON.stringify(watchSync.stats())}`);
       }
     } catch (err) {
       consecutiveFailures++;
@@ -103,6 +106,7 @@ async function main() {
 
   await deliveryPool.idle();
   await labelCache.idle();
+  await watchSync.close();
   console.log("[poll-worker] stopping (signal received)");
 }
 

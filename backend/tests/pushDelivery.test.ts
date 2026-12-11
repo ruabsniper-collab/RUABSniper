@@ -10,6 +10,7 @@ import { SectionLabelCache, type SectionLabelKey } from "../lib/sectionLabels.js
 import { DeliveryPool } from "../lib/deliveryPool.js";
 import { forEachConcurrent } from "../../web/server/concurrent.js";
 import { readWatchPages } from "../../web/server/watchPages.js";
+import { WatchMirror } from "../lib/watchMirror.js";
 
 // All traffic is intercepted. These tests never read .env or send real pushes.
 process.env.SUPABASE_URL = "https://example.test";
@@ -135,7 +136,7 @@ async function fakeSend(subscription: webpush.PushSubscription, payload?: string
 webpush.sendNotification = fakeSend;
 const webPushCopy = createRequire(new URL("../../web/package.json", import.meta.url))("web-push") as typeof webpush;
 webPushCopy.sendNotification = fakeSend;
-const { pollOnce, createWorkerLabelCache } = await import("../lib/pollOnce.js");
+const { pollOnce, createWorkerLabelCache, loadWatches } = await import("../lib/pollOnce.js");
 const { default: pollApi } = await import("../../web/api/poll.js");
 
 async function run(mode: "worker" | "fallback") {
@@ -159,6 +160,32 @@ test("load: 500 devices with 5,000 watches are all checked using one shared seme
     assert.equal(feeds, 1);
     assert.equal(sends.length, 0);
   }
+});
+
+test("live watch inserts dispatch next cycle without an additional full watch download",async()=>{
+  setup('mirror-add');open.clear();let reads=0;
+  const mirror=new WatchMirror(async()=>{reads++;return loadWatches();});mirror.setConnected(true);
+  await pollOnce({watchSource:mirror});
+  const added={...watches[0],id:'mirror-new',device_id:'mirror-new',index_number:'15561'};
+  watches.push(added);subscriptions.add(added.device_id);open.add(added.index_number);mirror.put(added);
+  await pollOnce({watchSource:mirror});assert.deepEqual(sends,['mirror-new']);assert.equal(reads,1);
+  await pollOnce({watchSource:mirror});assert.equal(sends.length,1,'Local claim patches prevent repeated candidate work');
+});
+
+test("a missed delete event still cannot pass the database claim and triggers immediate reconciliation",async()=>{
+  setup('mirror-delete');let reads=0;
+  const mirror=new WatchMirror(async()=>{reads++;return loadWatches();});mirror.setConnected(true);await mirror.read();
+  watches=[];await pollOnce({watchSource:mirror});assert.equal(sends.length,0);
+  assert.equal((await mirror.read()).length,0);assert.equal(reads,2);
+});
+
+test("mirrored state preserves closure, reopening, retries and fallback duplicate protection",async()=>{
+  setup('mirror-lifecycle');const mirror=new WatchMirror(loadWatches,()=>clock);mirror.setConnected(true);failOnce.add(watches[0].device_id);
+  await pollOnce({watchSource:mirror});assert.equal((await mirror.read())[0].notified_at,null);
+  clock+=5001;await Promise.all([pollOnce({watchSource:mirror}),run('fallback')]);assert.equal(sends.length,2);
+  open.clear();await pollOnce({watchSource:mirror});clock+=6001;await pollOnce({watchSource:mirror});
+  assert.equal((await mirror.read())[0].last_status,false);
+  open.add('13913');await pollOnce({watchSource:mirror});assert.equal(sends.length,3);
 });
 
 test("load: stalled deliveries do not hold the next seat check or start duplicate work", async () => {

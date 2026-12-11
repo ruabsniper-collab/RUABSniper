@@ -1,0 +1,56 @@
+import { supabaseAdmin } from "./supabaseAdmin.js";
+import { loadWatches, type WatchRow } from "./pollOnce.js";
+import { WatchMirror } from "./watchMirror.js";
+import { WatchRevision } from "./watchRevision.js";
+
+function validRow(value: Record<string, unknown>): value is WatchRow & Record<string, unknown> {
+  return typeof value.id === "string" && typeof value.device_id === "string" &&
+    Number.isInteger(value.term_year) && Number.isInteger(value.term_code) && typeof value.index_number === "string" &&
+    typeof value.last_status === "boolean" && (value.notified_at === null || typeof value.notified_at === "string");
+}
+
+export function createWorkerWatches() {
+  const mirror = new WatchMirror<WatchRow>(loadWatches);
+  let retryRevisionAt = 0;
+  let streamReady = false;
+  const revision = new WatchRevision(async () => {
+    const { data, error } = await supabaseAdmin.rpc("worker_watch_revision").abortSignal(AbortSignal.timeout(10_000));
+    if (error) throw error;
+    if (typeof data !== "string" || !/^[a-f0-9]{32}$/.test(data)) throw new Error("Invalid watch revision");
+    return data;
+  }, async () => { mirror.invalidate(); await mirror.read(); });
+  const channel = supabaseAdmin.channel("poll-worker-watches").on("postgres_changes", {
+    event: "*", schema: "public", table: "watches",
+  }, payload => {
+    if (payload.eventType === "DELETE" && typeof payload.old.id === "string") mirror.remove(payload.old.id);
+    else if (payload.eventType !== "DELETE" && validRow(payload.new)) mirror.put(payload.new);
+    else mirror.invalidate(); // Never silently trust a malformed or partial stream event.
+  }).subscribe(status => {
+    streamReady = status === "SUBSCRIBED";
+    mirror.setConnected(status === "SUBSCRIBED");
+    console.log(`[poll-worker] watch sync: ${status === "SUBSCRIBED" ? "realtime connected; reconciling" : `${status}; fresh-read fallback`}`);
+  });
+  const source = {
+    read: async () => {
+      if (!streamReady || !supabaseAdmin.realtime.isConnected()) {
+        mirror.setConnected(false);
+        return mirror.read();
+      }
+      if (Date.now() >= retryRevisionAt) {
+        try { await revision.check(); }
+        catch {
+          // Preserve the original fresh-read behavior if SQL is missing or a revision cannot be verified.
+          retryRevisionAt = Date.now() + 30_000;
+          console.warn("[poll-worker] revision check unavailable; using fresh reads, retrying compact checks in 30 seconds");
+        }
+      }
+      if (Date.now() < retryRevisionAt) mirror.invalidate();
+      return mirror.read();
+    },
+    put: (row: WatchRow) => mirror.put(row),
+    invalidate: () => mirror.invalidate(),
+  };
+  return { mirror, source, stats: () => ({ ...mirror.stats(), revisionChecks: revision.checks,
+    revisionResponseBytes: revision.checks * 34, revisionFallback: Date.now() < retryRevisionAt }),
+    close: async () => { await supabaseAdmin.removeChannel(channel); supabaseAdmin.realtime.disconnect(); } };
+}
