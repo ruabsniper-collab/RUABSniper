@@ -11,6 +11,7 @@ import { DeliveryPool } from "../lib/deliveryPool.js";
 import { forEachConcurrent } from "../../web/server/concurrent.js";
 import { readWatchPages } from "../../web/server/watchPages.js";
 import { WatchMirror } from "../lib/watchMirror.js";
+import { SemesterPoller } from "../lib/semesterPoller.js";
 
 // All traffic is intercepted. These tests never read .env or send real pushes.
 process.env.SUPABASE_URL = "https://example.test";
@@ -141,6 +142,57 @@ const webPushCopy = createRequire(new URL("../../web/package.json", import.meta.
 webPushCopy.sendNotification = fakeSend;
 const { pollOnce, createWorkerLabelCache, loadWatches } = await import("../lib/pollOnce.js");
 const { default: pollApi } = await import("../../web/api/poll.js");
+const { fetchOpenIndexes } = await import("../lib/soc.js");
+
+test("independent feeds deliver a second healthy opening while another semester is still stalled, with no extra watch downloads", async () => {
+  setup("independent-feed", 2); watches[1].term_code = 9;
+  let release!: () => void;
+  holdTerm = { code: 9, gate: new Promise<void>(resolve => { release = resolve; }) };
+  const pool = new DeliveryPool();
+  const requests = new Map<number, number>(); let watchReads = 0;
+  onFeed = code => requests.set(code, (requests.get(code) ?? 0) + 1);
+  const log = console.log; console.log = () => {};
+  let secondSent!: () => void;
+  const ready = new Promise<void>(resolve => { secondSent = resolve; });
+  onSend = device => {
+    if (device === "independent-new") secondSent();
+    else if (device === watches[0].device_id) {
+      const added = { ...watches[0], id: "independent-new", device_id: "independent-new", index_number: "15561", last_status: false, notified_at: null };
+      watches.push(added); subscriptions.add(added.device_id); open.add(added.index_number);
+    }
+  };
+  const poller = new SemesterPoller((term, signal) => fetchOpenIndexes(term, "NB", signal), async (term, openSet, feedMs) => {
+    await pollOnce({ suppliedFeed: { term, openSet, feedMs }, warmLabels: false, deliveryPool: pool,
+      watchHints: watches.map(w => ({ ...w })),
+      watchSource: { read: async () => watches.map(w => ({ ...w })), put: () => {}, invalidate: () => {} },
+    });
+  }, error => assert.fail(String(error)));
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input, options) => {
+    if (String(input).includes("/watches?") && (!options?.method || options.method === "GET")) watchReads++;
+    return originalFetch(input, options);
+  };
+  let timeout: ReturnType<typeof realSetTimeout> | undefined;
+  try {
+    poller.reconcile([{ year: 2027, code: 1 }, { year: 2027, code: 9 }]);
+    await Promise.race([ready, new Promise((_, reject) => { timeout = realSetTimeout(() => reject(Error("Healthy semester stalled")), 2000); })]);
+    assert.deepEqual(sends, [watches[0].device_id, "independent-new"]);
+    assert.equal(requests.get(9), 1); assert.ok(requests.get(1)! >= 2);
+    assert.equal(watchReads, 0, "Shared snapshots do not add database reads per semester");
+    assert.equal(poller.errors, 0);
+  } finally {
+    clearTimeout(timeout); const closing = poller.close(); release(); await closing; await pool.idle();
+    globalThis.fetch = originalFetch; console.log = log;
+  }
+});
+
+test("supplied semester feed cannot notify another semester or fetch a second seat feed", async () => {
+  setup("supplied-term", 2); watches[1].term_code = 9;
+  let feeds = 0; onFeed = () => { feeds++; };
+  const result = await pollOnce({ suppliedFeed: { term: { year: 2027, code: 1 }, openSet: new Set(open), feedMs: 101 } });
+  assert.equal(feeds, 0); assert.deepEqual(sends, [watches[0].device_id]);
+  assert.equal(result.termsChecked.length, 1); assert.equal(result.termsChecked[0].feedMs, 101);
+});
 
 async function run(mode: "worker" | "fallback") {
   if (mode === "worker") return pollOnce();

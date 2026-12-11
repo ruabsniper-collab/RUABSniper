@@ -84,11 +84,11 @@ export async function fetchCourses(term: Term, campus = "NB"): Promise<SocCourse
  * Lighter-weight endpoint that returns only sections with open seats.
  * Used by the poller instead of the full courses.json to keep each run fast.
  */
-export async function fetchOpenIndexes(term: Term, campus = "NB"): Promise<Set<string>> {
+export async function fetchOpenIndexes(term: Term, campus = "NB", signal?: AbortSignal): Promise<Set<string>> {
   const url = `${BASE}/openSections.json?year=${term.year}&term=${term.code}&campus=${campus}`;
   const res = await fetch(url, {
     headers: { "User-Agent": "ruabsniper/0.1 (personal course tracker)" },
-    signal: AbortSignal.timeout(10_000),
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(10_000)]) : AbortSignal.timeout(10_000),
   });
   if (!res.ok) {
     throw new SocFeedError(`SOC openSections.json ${res.status} ${res.statusText} (${url})`, res.headers.get("retry-after"));

@@ -102,6 +102,7 @@ export type PollResult = {
 };
 
 export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: SectionLabelCache; deliveryPool?: DeliveryPool;
+  suppliedFeed?: { term: Term; openSet: Set<string>; feedMs: number }; warmLabels?: boolean;
   watchHints?: WatchRow[]; onWatches?: (watches: WatchRow[]) => void;
   watchSource?: { read(): Promise<WatchRow[]>; put(row: WatchRow): void; invalidate(): void } } = {}): Promise<PollResult> {
   const labelLookup = createCycleLookup<string>();
@@ -118,7 +119,8 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
       // Handle failures immediately, including a prefetched term whose last
       // watch was removed while this read was in flight.
       const started = performance.now();
-      request = fetchOpenIndexes(term).then(openSet => {
+      if (options.suppliedFeed && termKey(options.suppliedFeed.term) !== key) throw new Error("Supplied feed semester mismatch");
+      request = (options.suppliedFeed ? Promise.resolve(options.suppliedFeed.openSet) : fetchOpenIndexes(term)).then(openSet => {
         // Hints cannot authorize sends. The atomic claim must still match a currently existing
         // watch and its exact delivery generation, even when the watch-list read is still pending.
         // Bound speculative work to one batch of at most 32 devices per semester.
@@ -142,7 +144,7 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
             }
           }
         }
-        return { ok: true as const, openSet, feedMs: performance.now() - started };
+        return { ok: true as const, openSet, feedMs: options.suppliedFeed?.feedMs ?? performance.now() - started };
       }, error => ({ ok: false as const, error, feedMs: performance.now() - started }));
       feeds.set(key, request);
     }
@@ -166,12 +168,12 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
     const watchReadMs = performance.now() - watchReadStarted;
     closeConfirmations.retain(new Set(watches.map(w => w.id)));
     if (watches.length === 0) {
-      options.labelCache?.warm([]);
+      if (options.warmLabels !== false) options.labelCache?.warm([]);
       return { watchReadMs, checked: 0, opened: 0, closedAgain: 0, openedLabels: [], termsChecked: [], termErrors: [] };
     }
 
     const termsToCheck = new Map<string, Term>();
-    for (const w of watches)
+    for (const w of watches.filter(w => !options.suppliedFeed || w.term_year === options.suppliedFeed.term.year && w.term_code === options.suppliedFeed.term.code))
       termsToCheck.set(termKey({ year: w.term_year, code: w.term_code }), { year: w.term_year, code: w.term_code });
 
     async function processWatch(w: WatchRow, openSet: Set<string>, detectedAt: number, observedClosed?: boolean) {
@@ -290,7 +292,7 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
 
     // Start public metadata work after current openings have been dispatched.
     // It may span cycles, but has no authority over watch or delivery state.
-    options.labelCache?.warm(watches.map(w => ({ year: w.term_year, code: w.term_code, index: w.index_number })));
+    if (options.warmLabels !== false) options.labelCache?.warm(watches.map(w => ({ year: w.term_year, code: w.term_code, index: w.index_number })));
     return { watchReadMs, checked: watches.length, opened, closedAgain, openedLabels, termsChecked, termErrors };
   } finally {
     // A failed watch read or removed semester must not leave feed work
