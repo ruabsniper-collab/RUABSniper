@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { WatchMirror } from "../lib/watchMirror.js";
+import { WatchMirror, WATCH_RECONCILE_MS } from "../lib/watchMirror.js";
 import { WatchRevision } from "../lib/watchRevision.js";
 
 test("compact revision checks detect changes even if the change stream silently drops them",async()=>{
@@ -27,16 +27,39 @@ test("changes committed during a snapshot are rechecked rather than marking a la
   await guard.check();await guard.check();assert.equal(refreshes,2);
 });
 
-test("one hour of fast seat cycles uses 60 watch snapshots instead of 12,000",async()=>{
+test("one hour of fast seat cycles uses 12 watch snapshots instead of 12,000",async()=>{
   let now=0,reads=0;
   const rows=Array.from({length:150},(_,i)=>({id:String(i),device_id:`device-${i}`,index_number:String(10000+i),last_status:false,notified_at:null}));
-  const mirror=new WatchMirror(async()=>{reads++;return rows;},()=>now);mirror.setConnected(true);
+  const mirror=new WatchMirror(async()=>{reads++;return rows;},()=>now,WATCH_RECONCILE_MS);mirror.setConnected(true);
   const revision=new WatchRevision(async()=> 'a'.repeat(32),async()=>{mirror.invalidate();await mirror.read();});
   for(let i=0;i<12000;i++){await revision.check();assert.equal((await mirror.read()).length,150);now+=300;}
-  assert.equal(reads,60);
+  assert.equal(reads,12);
   const before=12000*Buffer.byteLength(JSON.stringify(rows)),after=mirror.snapshotBytes;
   assert.ok(after<=before/200);
   console.log(`[watch-bandwidth-simulation] ${JSON.stringify({cycles:12000,rows:150,oldSnapshots:12000,newSnapshots:reads,snapshotReductionPercent:Math.round((1-after/before)*10000)/100,revisionChecks:revision.checks,estimatedJsonReductionPercent:Math.round((1-(after+revision.checks*34)/before)*10000)/100,seatCadenceMs:300})}`);
+});
+
+test("delayed stream events cannot certify an older state over an already-observed database revision", async () => {
+  const current = [{ id: "watch", state: "new" }];
+  let reads = 0, overlap = true;
+  const mirror = new WatchMirror(async () => {
+    reads++;
+    if (overlap) {
+      overlap = false;
+      guard.invalidate(); mirror.invalidate();
+      mirror.put({ id: "watch", state: "old" });
+    }
+    return current;
+  }, Date.now, WATCH_RECONCILE_MS);
+  const guard = new WatchRevision(async () => "a".repeat(32), async () => { mirror.invalidate(); await mirror.read(); });
+  mirror.setConnected(true);
+  await guard.check();
+  // This is source.read's final authoritative read after the compact guard.
+  assert.deepEqual(await mirror.read(), current);
+  await guard.check(); assert.equal(reads, 3, "An event overlapping refresh prevents certification of that refresh");
+  guard.invalidate(); mirror.invalidate(); mirror.put({ id: "watch", state: "even older" });
+  await guard.check(); assert.deepEqual(await mirror.read(), current);
+  assert.equal(reads, 4, "An unchanged database revision still corrects a delayed event immediately");
 });
 
 test("inserts, updates and deletes are visible on the next read without waiting for a timer",async()=>{

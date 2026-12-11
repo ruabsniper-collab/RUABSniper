@@ -1,4 +1,6 @@
 type Change<T> = { type: "put"; row: T } | { type: "delete"; id: string };
+// The persistent worker also verifies the complete database revision every cycle.
+export const WATCH_RECONCILE_MS = 5 * 60_000;
 
 /** Realtime is the fast path; disconnects fail back to an authoritative read on every call. */
 export class WatchMirror<T extends { id: string }> {

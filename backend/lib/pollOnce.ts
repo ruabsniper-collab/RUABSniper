@@ -11,11 +11,12 @@
 
 import { supabaseAdmin } from "./supabaseAdmin.js";
 import { fetchOpenIndexes, SocFeedError } from "./soc.js";
-import { canRetryPush, preparePushSubscription, preparePushSubscriptions, sendPushToDevice, type PushSubscriptionLookup } from "./webPush.js";
+import { canRetryPush, preparePushSubscriptions, sendPushToDevice, type PushSubscriptionLookup } from "./webPush.js";
 import { termKey, type Term } from "./term.js";
 import { CloseConfirmationState } from "../../web/server/closeConfirmation.js";
 import { forEachConcurrent } from "../../web/server/concurrent.js";
 import { createCycleLookup } from "../../web/server/cycleLookup.js";
+import { createSubscriptionLookup } from "../../web/server/subscriptionLookup.js";
 import { AlertTiming } from "../../web/server/alertTiming.js";
 import { SectionLabelCache, type SectionLabelEntry } from "./sectionLabels.js";
 import { readWatchPages } from "../../web/server/watchPages.js";
@@ -104,7 +105,7 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
   watchHints?: WatchRow[]; onWatches?: (watches: WatchRow[]) => void;
   watchSource?: { read(): Promise<WatchRow[]>; put(row: WatchRow): void; invalidate(): void } } = {}): Promise<PollResult> {
   const labelLookup = createCycleLookup<string>();
-  const subscriptionLookup = createCycleLookup<PushSubscriptionLookup>();
+  const subscriptionLookup = createSubscriptionLookup(preparePushSubscriptions);
   const earlySubscriptions = new Map<string, Promise<PushSubscriptionLookup>>();
   const preflightReads: Promise<unknown>[] = [];
   let dispatchHint: ((watch: WatchRow, openSet: Set<string>, detectedAt: number) => Promise<void>) | undefined;
@@ -210,7 +211,7 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
         const [{ data: claimed, error: claimErr }, label, subscription] = await Promise.all([
           timing.measure("claim", () => claim.select("id").abortSignal(AbortSignal.timeout(10_000))),
           timing.measure("label", () => cachedLabel !== undefined ? Promise.resolve(cachedLabel) : labelLookup(`${w.term_year}:${w.term_code}:${w.index_number}`, () => sectionLabel(w.term_year, w.term_code, w.index_number).catch(() => `index ${w.index_number}`))),
-          timing.measure("subscription", () => earlySubscriptions.get(w.device_id) ?? subscriptionLookup(w.device_id, () => preparePushSubscription(w.device_id))),
+          timing.measure("subscription", () => earlySubscriptions.get(w.device_id) ?? subscriptionLookup(w.device_id)),
         ]);
         const logTiming = (outcome: Parameters<AlertTiming["summary"]>[0]) => console.log(`[alert-timing] ${JSON.stringify({ runtime: "worker", year: w.term_year, term: w.term_code, index: w.index_number, labelCached: cachedLabel !== undefined, subscriptionPrefetched: earlySubscriptions.has(w.device_id), ...timing.summary(outcome) })}`);
         if (claimErr) { options.watchSource?.invalidate(); logTiming("claim-error"); throw claimErr; }
@@ -272,7 +273,9 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
       const termWatches = watches.filter(w => w.term_year === term.year && w.term_code === term.code);
       if (options.deliveryPool) {
         const pool = options.deliveryPool;
-        for (const w of termWatches) {
+        // A long list of closure updates must not take every slot before a new opening.
+        const openingFirst = [...termWatches].sort((a, b) => Number(openSet.has(b.index_number)) - Number(openSet.has(a.index_number)));
+        for (const w of openingFirst) {
           if (pool.has(w.id)) continue;
           const isOpen = openSet.has(w.index_number);
           const closed = closeConfirmations.observe(w.id, isOpen, w.last_status, w.notified_at);

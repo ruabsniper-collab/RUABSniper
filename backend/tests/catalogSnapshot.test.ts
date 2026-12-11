@@ -3,13 +3,14 @@ import test from "node:test";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { packCatalog, unpackCatalog } from "../../web/server/catalogSnapshot.js";
+import { PublicReadCache } from "../../web/server/publicReadCache.js";
 import type { Course, Section, ProfessorRmpMatch } from "../../web/src/types/db.js";
 
 const course = { id: "bio", subject_code: "119", subject_description: "Biological Sciences", course_number: "101", course_string: "01:119:101", title: "GENERAL BIOLOGY", credits: 4, core_codes: ["NS"],
   section_listings: { "12346": { title: "BIOLOGY SEMINAR", credits: 1, core_codes: ["HST"], course_string: "11:119:101" } },
-  sections: ["12345", "12346"].map((index, i) => ({ id: `section${i}`, index_number: index, section_number: `0${i + 1}`, instructors: ["Professor"], meeting_times: [], comments: null, open: true, private_field: "not exported" } as unknown as Section)),
+  sections: ["12345", "12346"].map((index, i) => ({ id: `section${i}`, index_number: index, section_number: `0${i + 1}`, instructors: ["Professor, Pat"], meeting_times: [], comments: null, open: true, private_field: "not exported" } as unknown as Section)),
 } as Course & { sections: Section[] };
-const professor = { instructor_name: "professor", avg_rating: 4.8, num_ratings: 30, confidence: 1, match_method: "exact", profile_url: "https://www.ratemyprofessors.com/professor/123", difficulty: 2, would_take_again_percent: 90 } as ProfessorRmpMatch;
+const professor = { instructor_name: "professor, pat", rmp_first_name: "Pat", avg_rating: 4.8, num_ratings: 30, confidence: 1, match_method: "exact", profile_url: "https://www.ratemyprofessors.com/professor/123", difficulty: 2, would_take_again_percent: 90 } as ProfessorRmpMatch;
 
 test("compact snapshots preserve exact course listings and ratings but contain no cached seat claims", () => {
   const packed = packCatalog(2027, 1, [course], [professor]);
@@ -17,6 +18,8 @@ test("compact snapshots preserve exact course listings and ratings but contain n
   assert.equal(restored.courses[0].course_string, "01:119:101");
   assert.equal(restored.courses[0].section_listings!["12346"].course_string, "11:119:101");
   assert.equal(restored.ratings[0].avg_rating, 4.8);
+  assert.equal(restored.ratings[0].rmp_first_name, "Pat", "Compact data must preserve identity checks rather than hiding every RMP result");
+  assert.throws(() => unpackCatalog({ ...packed, version: 1 } as unknown as Parameters<typeof unpackCatalog>[0]), /Invalid catalog/);
   assert.ok(restored.courses[0].sections.every(section => section.open === null && section.availabilityCheckedAt === null));
   assert.doesNotMatch(JSON.stringify(packed), /private_field|not exported|"open"|availabilityCheckedAt/);
 });
@@ -31,7 +34,7 @@ async function server() {
 test("catalog API validates scope, covers later pages, and never caches failures", async () => {
   const vite = await server();
   const originalFetch = globalThis.fetch;
-  let reads = 0, failed = false;
+  let reads = 0, failed = false, now = 1_000;
   globalThis.fetch = async (input, options = {}) => {
     const url = new URL(String(input)); reads++;
     assert.equal(url.hostname, "example.test");
@@ -49,7 +52,7 @@ test("catalog API validates scope, covers later pages, and never caches failures
   };
   try {
     const { createCatalogHandler } = await vite.ssrLoadModule("/api/catalog.ts");
-    const handler = createCatalogHandler({ SUPABASE_URL: "https://example.test", VITE_SUPABASE_ANON_KEY: "test-key" });
+    const handler = createCatalogHandler({ SUPABASE_URL: "https://example.test", VITE_SUPABASE_ANON_KEY: "test-key" }, () => now);
     const run = async (query: object, method = "GET") => {
       let status = 0, body: any; const headers: Record<string, string> = {};
       await handler({ query, method }, { setHeader(name: string, value: string) { headers[name] = value; }, status(code: number) { status = code; return { json(value: unknown) { body = value; } }; } });
@@ -63,9 +66,72 @@ test("catalog API validates scope, covers later pages, and never caches failures
     assert.match(result.headers["Cache-Control"], /s-maxage=300/);
     assert.doesNotMatch(JSON.stringify(result.body), /test-key|"open"|private_field/);
     failed = true;
+    now += 300_000;
     const error = await run({ year: "2027", term: "1" });
     assert.equal(error.status, 502); assert.equal(error.headers["Cache-Control"], "no-store");
+    failed = false;
+    assert.equal((await run({ year: "2027", term: "1" })).status, 200, "Failed refreshes remain retryable");
   } finally { globalThis.fetch = originalFetch; await vite.close(); }
+});
+
+test("twenty catalog clients share paginated database reads; cached hits and other semesters reuse public metadata without extending its age", async () => {
+  const vite = await server(), originalFetch = globalThis.fetch;
+  let now = 1_000, reads = 0, ratings = 0;
+  globalThis.fetch = async input => {
+    const url = new URL(String(input));
+    assert.equal(url.hostname, "example.test");
+    reads++;
+    await new Promise(resolve => setTimeout(resolve, 20));
+    const isCourse = url.pathname.endsWith("/courses");
+    if (!isCourse) ratings++;
+    const offset = Number(url.searchParams.get("offset"));
+    return new Response(JSON.stringify(isCourse ? offset ? [{ ...course, id: "later" }] : Array(1000).fill(course) : [professor]),
+      { headers: { "content-range": isCourse ? `${offset}-${offset + 999}/1001` : "0-0/1" } });
+  };
+  try {
+    const { createCatalogHandler } = await vite.ssrLoadModule("/api/catalog.ts");
+    const handler = createCatalogHandler({ SUPABASE_URL: "https://example.test", VITE_SUPABASE_ANON_KEY: "test-key" }, () => now);
+    const run = async (code = 1, variant = 0) => {
+      let status = 0, body: any; const headers: Record<string, string> = {};
+      await handler({ query: { year: "2027", term: String(code), variant: String(variant) } }, {
+        setHeader(name: string, value: string) { headers[name] = value; },
+        status(code: number) { status = code; return { json(value: unknown) { body = value; } }; },
+      });
+      return { status, body, headers };
+    };
+    const coldStart = performance.now();
+    const responses = await Promise.all(Array.from({ length: 20 }, (_, i) => run(1, i)));
+    const coldMs = Math.round(performance.now() - coldStart);
+    assert.ok(responses.every(response => response.status === 200 && response.body.courses.length === 1001));
+    assert.equal(reads, 3, "Twenty origin requests share one three-page catalog build, rather than sixty page downloads");
+    now += 120_000;
+    const warmStart = performance.now(), warm = await run();
+    const warmMs = Math.round(performance.now() - warmStart);
+    assert.equal(reads, 3); assert.match(warm.headers["Cache-Control"], /s-maxage=180/);
+    assert.equal(warm.body.builtAt, responses[0].body.builtAt);
+    const fall = await run(9);
+    assert.equal(fall.body.code, 9); assert.equal(reads, 5); assert.equal(ratings, 1);
+    assert.match(fall.headers["Cache-Control"], /s-maxage=180/, "Reusing ratings cannot give old data a new five-minute lifetime");
+    now += 180_000;
+    await Promise.all([run(1), run(9)]);
+    assert.equal(reads, 10); assert.equal(ratings, 2, "Both catalogs refresh when their shared ratings expire");
+    assert.doesNotMatch(JSON.stringify(responses[0].body), /test-key|"open"|private_field/);
+    console.log(`[catalog-burst] ${JSON.stringify({ simulatedClients: 20, databaseReads: 3, unsharedReads: 60, coldMs, warmMs, liveDatabase: false })}`);
+  } finally { globalThis.fetch = originalFetch; await vite.close(); }
+});
+
+test("public cache bounds simultaneous refreshes, retries errors, and never serves expired results during an outage", async () => {
+  let now = 0, release!: (value: number) => void;
+  const cache = new PublicReadCache<number>(1, 300_000, () => now);
+  const one = cache.read("spring", () => new Promise(resolve => { release = resolve; }));
+  await Promise.resolve();
+  assert.equal(cache.read("spring", async () => 999), one);
+  await assert.rejects(cache.read("fall", async () => 2), /capacity/);
+  release(1); assert.equal((await one).value, 1);
+  now = 300_000;
+  await assert.rejects(cache.read("spring", async () => { throw Error("offline"); }), /offline/);
+  assert.equal((await cache.read("spring", async () => 2)).value, 2);
+  assert.equal((await cache.read("fall", async () => 3)).value, 3);
 });
 
 test("background warming deduplicates; new queries and GPA filters use local metadata and fresh seats", async () => {

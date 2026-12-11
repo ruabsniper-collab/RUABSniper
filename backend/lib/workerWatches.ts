@@ -1,6 +1,6 @@
 import { supabaseAdmin } from "./supabaseAdmin.js";
 import { loadWatches, type WatchRow } from "./pollOnce.js";
-import { WatchMirror } from "./watchMirror.js";
+import { WatchMirror, WATCH_RECONCILE_MS } from "./watchMirror.js";
 import { WatchRevision } from "./watchRevision.js";
 
 function validRow(value: Record<string, unknown>): value is WatchRow & Record<string, unknown> {
@@ -10,7 +10,7 @@ function validRow(value: Record<string, unknown>): value is WatchRow & Record<st
 }
 
 export function createWorkerWatches() {
-  const mirror = new WatchMirror<WatchRow>(loadWatches);
+  const mirror = new WatchMirror<WatchRow>(loadWatches, Date.now, WATCH_RECONCILE_MS);
   let retryRevisionAt = 0;
   let streamReady = false;
   const revision = new WatchRevision(async () => {
@@ -22,10 +22,15 @@ export function createWorkerWatches() {
   const channel = supabaseAdmin.channel("poll-worker-watches").on("postgres_changes", {
     event: "*", schema: "public", table: "watches",
   }, payload => {
+    // Stream delivery can lag a database snapshot. Require an authoritative
+    // read even if this event's database revision was already observed.
+    revision.invalidate();
+    mirror.invalidate();
     if (payload.eventType === "DELETE" && typeof payload.old.id === "string") mirror.remove(payload.old.id);
     else if (payload.eventType !== "DELETE" && validRow(payload.new)) mirror.put(payload.new);
     else mirror.invalidate(); // Never silently trust a malformed or partial stream event.
   }).subscribe(status => {
+    revision.invalidate();
     streamReady = status === "SUBSCRIBED";
     mirror.setConnected(status === "SUBSCRIBED");
     console.log(`[poll-worker] watch sync: ${status === "SUBSCRIBED" ? "realtime connected; reconciling" : `${status}; fresh-read fallback`}`);
@@ -51,6 +56,6 @@ export function createWorkerWatches() {
     invalidate: () => mirror.invalidate(),
   };
   return { mirror, source, stats: () => ({ ...mirror.stats(), revisionChecks: revision.checks,
-    revisionResponseBytes: revision.checks * 34, revisionFallback: Date.now() < retryRevisionAt }),
+    revisionResponseBytes: revision.checks * 34, revisionFallback: Date.now() < retryRevisionAt, reconcileMs: WATCH_RECONCILE_MS }),
     close: async () => { await supabaseAdmin.removeChannel(channel); supabaseAdmin.realtime.disconnect(); } };
 }

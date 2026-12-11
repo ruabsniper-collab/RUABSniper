@@ -9,6 +9,8 @@
 import webpush from "web-push";
 import { supabaseAdmin } from "./supabaseAdmin.js";
 import { PushRetryState, type PushDeliveryResult } from "../../web/server/pushRetry.js";
+import type { PushSubscriptionLookup, PushSubscriptionRow } from "../../web/server/subscriptionLookup.js";
+export type { PushSubscriptionLookup } from "../../web/server/subscriptionLookup.js";
 
 const retries = new PushRetryState();
 export const canRetryPush = (deviceId: string): boolean => retries.canAttempt(deviceId);
@@ -32,7 +34,6 @@ function ensureConfigured(): boolean {
 }
 
 export type PushPayload = { title: string; body: string; url?: string };
-export type PushSubscriptionLookup = { data: { endpoint: string; p256dh: string; auth: string } | null; error: unknown };
 
 /** One fresh lookup for an opening's recipients; never cached across poll cycles. */
 export async function preparePushSubscriptions(deviceIds: string[]): Promise<Map<string, PushSubscriptionLookup>> {
@@ -54,6 +55,7 @@ export async function preparePushSubscription(deviceId: string): Promise<PushSub
 /** Sends one push message to whatever subscription (if any) this device_id has registered. */
 export async function sendPushToDevice(deviceId: string, payload: PushPayload, prepared?: PushSubscriptionLookup): Promise<PushDeliveryResult> {
   if (!retries.canAttempt(deviceId)) return "retry";
+  let attempted: PushSubscriptionRow | undefined;
   try {
     if (!ensureConfigured()) return retries.failed(deviceId);
 
@@ -69,6 +71,7 @@ export async function sendPushToDevice(deviceId: string, payload: PushPayload, p
       return "skipped";
     }
 
+    attempted = data;
     const subscription = {
       endpoint: data.endpoint as string,
       keys: { p256dh: data.p256dh as string, auth: data.auth as string },
@@ -85,7 +88,14 @@ export async function sendPushToDevice(deviceId: string, payload: PushPayload, p
       // Subscription expired or was revoked by the browser — clean it up so
       // future runs stop trying it.
       console.warn(`[webPush] subscription for ${deviceId} is gone (${statusCode}), deleting it`);
-      await supabaseAdmin.from("push_subscriptions").delete().eq("device_id", deviceId);
+      // A phone can renew its subscription while this request is in flight.
+      // Remove only the exact expired credentials, never its replacement.
+      if (attempted) {
+        const { data: removed, error } = await supabaseAdmin.from("push_subscriptions").delete().eq("device_id", deviceId)
+          .eq("endpoint", attempted.endpoint).eq("p256dh", attempted.p256dh).eq("auth", attempted.auth)
+          .select("device_id").abortSignal(AbortSignal.timeout(10_000));
+        if (error || !removed?.length) return retries.failed(deviceId);
+      }
       retries.reset(deviceId);
       return "skipped";
     } else {

@@ -26,6 +26,7 @@ Date.now = () => clock;
 type Watch = { id: string; device_id: string; term_year: number; term_code: number; index_number: string; last_status: boolean; notified_at: string | null };
 let watches: Watch[] = [];
 let subscriptions = new Set<string>();
+let subscriptionOverrides = new Map<string, { endpoint: string; p256dh: string; auth: string }>();
 let open = new Set<string>();
 let failOnce = new Set<string>();
 let expired = new Set<string>();
@@ -40,6 +41,7 @@ let onLookup: ((kind: string) => void) | undefined;
 let holdWatches: Promise<void> | undefined;
 let onFeed: ((term: number) => void) | undefined;
 let failWatchRead = false;
+let failSubscriptionReads = false;
 let failFeed = false;
 let feedRetryAfter: string | undefined;
 let delays = { label: 0, claim: 0, subscription: 0, push: 0 };
@@ -58,7 +60,7 @@ globalThis.setTimeout = ((callback: (...args: unknown[]) => void, ms?: number, .
 
 function matches(row: Watch | { device_id: string }, url: URL): boolean {
   return [...url.searchParams].every(([key, value]) => {
-    if (!["id", "device_id", "last_status", "notified_at"].includes(key)) return true;
+    if (!["id", "device_id", "last_status", "notified_at", "endpoint", "p256dh", "auth"].includes(key)) return true;
     const actual = (row as unknown as Record<string, unknown>)[key];
     if (value.startsWith("in.(")) return value.slice(4,-1).split(",").map(item=>item.replaceAll('"','')).includes(String(actual));
     if (value.startsWith("gt.")) return String(actual) > value.slice(3);
@@ -95,13 +97,14 @@ globalThis.fetch = async (input, options = {}) => {
   }
   if (table === "push_subscriptions") {
     onLookup?.("subscription");
+    if (method === "GET" && failSubscriptionReads) return new Response(JSON.stringify({ message: "Subscription lookup unavailable" }), { status: 400 });
     if (delays.subscription) await new Promise(resolve => realSetTimeout(resolve, delays.subscription));
-    const devices = [...subscriptions].filter(device_id => matches({ device_id }, url));
+    const rows = [...subscriptions].map(d => ({ device_id: d, endpoint: `https://push.example.test/${d}`, p256dh: "test", auth: "test", ...subscriptionOverrides.get(d) })).filter(row => matches(row, url));
     if (method === "DELETE") {
-      devices.forEach(d => subscriptions.delete(d));
-      return new Response(null, { status: 204 });
+      rows.forEach(row => subscriptions.delete(row.device_id));
+      return url.searchParams.has("select") ? json(rows.map(row => ({ device_id: row.device_id }))) : new Response(null, { status: 204 });
     }
-    return json(devices.map(d => ({ device_id: d, endpoint: `https://push.example.test/${d}`, p256dh: "test", auth: "test" })));
+    return json(rows);
   }
   if (table === "sections") {
     onLookup?.("label");
@@ -227,6 +230,45 @@ test("load: a shared opening for 300 devices drains in bounded batches without m
   } finally { await pool.idle(); console.log = log; }
 });
 
+test("twenty friends receive opening attempts together with one fresh recipient batch even when eight phones stall", async () => {
+  setup("friends-burst", 20);
+  watches.forEach(w => { w.index_number = "13913"; });
+  const pool = new DeliveryPool();
+  let release!: () => void, ready!: () => void, lookups = 0;
+  holdPush = { device: watches.slice(0, 8).map(w => w.device_id), gate: new Promise(resolve => { release = resolve; }) };
+  const started = new Promise<void>(resolve => { ready = resolve; });
+  onSend = () => { if (sends.length === 20) ready(); };
+  onLookup = kind => { if (kind === "subscription") lookups++; };
+  try {
+    await pollOnce({ deliveryPool: pool });
+    await Promise.race([started, new Promise((_, reject) => realSetTimeout(() => reject(Error("Healthy friends waited behind stalled phones")), 1000))]);
+    assert.equal(lookups, 1);
+    assert.equal(new Set(sends).size, 20);
+  } finally { release(); await pool.idle(); }
+  await pollOnce({ deliveryPool: pool }); await pool.idle();
+  assert.equal(sends.length, 20); assert.equal(pool.failures, 0);
+});
+
+test("new openings take slots before a large set of confirmed closure updates", async () => {
+  setup("opening-priority", 120);
+  const stamp = new Date(clock).toISOString();
+  for (const w of watches.slice(0, 100)) { w.last_status = true; w.notified_at = stamp; }
+  open.clear(); await pollOnce(); clock += 6_001;
+  open = new Set(watches.slice(100).map(w => w.index_number));
+  const pool = new DeliveryPool(), scheduled: string[] = [];
+  const start = pool.tryStart.bind(pool);
+  pool.tryStart = (id, work) => { const accepted = start(id, work); if (accepted) scheduled.push(id); return accepted; };
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  holdClaim = () => gate;
+  try {
+    await pollOnce({ deliveryPool: pool });
+    assert.deepEqual(scheduled.slice(0, 20), watches.slice(100).map(w => w.id));
+    assert.equal(pool.active, 32, "Priority never removes the concurrency bound");
+  } finally { release(); await pool.idle(); holdClaim = undefined; }
+  assert.equal(sends.length, 20);
+});
+
 test("failed concurrent tasks do not skip the remaining recipients", async () => {
   const attempted: number[] = [];
   await assert.rejects(forEachConcurrent(Array.from({length:100},(_,i)=>i),async i=>{ attempted.push(i); if(i<16) throw Error("Failed recipient"); },16));
@@ -281,12 +323,13 @@ test("a failed watch page rejects the whole read; keysets survive removals befor
 function setup(prefix: string, count = 1) {
   watches = Array.from({ length: count }, (_, i) => ({ id: `${prefix}-${i}`, device_id: `${prefix}-${i}`, term_year: 2027, term_code: 1, index_number: String(13913 + i), last_status: false, notified_at: null }));
   subscriptions = new Set(watches.map(w => w.device_id));
+  subscriptionOverrides = new Map();
   open = new Set(watches.map(w => w.index_number));
   failOnce = new Set(); expired = new Set(); sends = [];
   onConfirmationWait = undefined; beforeClose = undefined;
   holdPush = undefined; holdTerm = undefined; holdClaim = undefined; onSend = undefined; onLookup = undefined;
   holdWatches = undefined; onFeed = undefined;
-  failWatchRead = false; failFeed = false;
+  failWatchRead = false; failSubscriptionReads = false; failFeed = false;
   feedRetryAfter = undefined;
   delays = { label: 0, claim: 0, subscription: 0, push: 0 }; listingTitles = {};
   watchDelayMs = 0;
@@ -403,7 +446,7 @@ for (const mode of ["worker", "fallback"] as const) {
     onLookup = kind => { if (kind === "label") labels++; else subscriptionReads++; };
     await run(mode);
     assert.equal(labels, 1, "Sixteen devices watching one section share one course-label request");
-    assert.equal(subscriptionReads, 16, "Every device still receives its own fresh subscription read");
+    assert.equal(subscriptionReads, 1, "One fresh batch covers all sixteen devices without caching across cycles");
     assert.equal(new Set(sends).size, 16);
     watches.forEach(watch => { watch.last_status = false; watch.notified_at = null; });
     await run(mode);
@@ -506,6 +549,32 @@ for (const mode of ["worker", "fallback"] as const) {
     await run(mode);
     assert.equal(subscriptions.size, 0);
     assert.equal(sends.length, 1);
+  });
+
+  test(`${mode}: a failed recipient batch releases every owned claim and retries all twenty friends`, async () => {
+    setup(`${mode}-batch-outage`, 20);
+    failSubscriptionReads = true;
+    await run(mode);
+    assert.equal(sends.length, 0);
+    assert.ok(watches.every(w => w.last_status && w.notified_at === null));
+    failSubscriptionReads = false; clock += 5_001;
+    await run(mode);
+    assert.equal(new Set(sends).size, 20);
+    assert.ok(watches.every(w => w.notified_at !== null));
+  });
+
+  test(`${mode}: an expired in-flight push cannot delete renewed phone credentials or lose the retry`, async () => {
+    setup(`${mode}-renewed`);
+    const device = watches[0].device_id;
+    expired.add(device);
+    onSend = () => { subscriptionOverrides.set(device, { endpoint: `https://push.example.test/${device}?renewed=1`, p256dh: "new-key", auth: "new-auth" }); };
+    await run(mode);
+    assert.equal(subscriptions.has(device), true, "Only the expired credential generation may be removed");
+    assert.equal(watches[0].notified_at, null, "The opening remains retryable against the renewed registration");
+    expired.clear(); onSend = undefined; clock += 5_001;
+    await run(mode);
+    assert.equal(sends.length, 2);
+    assert.ok(watches[0].notified_at);
   });
 
   test(`${mode}: adding a watch already open does not send an immediate alert`, async () => {
