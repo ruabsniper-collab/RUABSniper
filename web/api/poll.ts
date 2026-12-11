@@ -30,8 +30,10 @@ import { createCycleLookup } from "../server/cycleLookup.js";
 import { createSubscriptionLookup, type PushSubscriptionLookup, type PushSubscriptionRow } from "../server/subscriptionLookup.js";
 import { AlertTiming } from "../server/alertTiming.js";
 import { readWatchPages } from "../server/watchPages.js";
+import { PushTransport } from "../server/pushTransport.js";
 
 const pushRetries = new PushRetryState();
+const pushTransport = new PushTransport();
 
 // Minimal local stand-ins for @vercel/node's request/response types --
 // pulling in the real package for two type names isn't worth it: its
@@ -132,13 +134,13 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }
 
       attempted = data;
-      const response = await webpush.sendNotification(
+      const { value: response, connection } = await pushTransport.measure(agent => webpush.sendNotification(
         { endpoint: data.endpoint, keys: { p256dh: data.p256dh, auth: data.auth } },
         JSON.stringify(payload),
-        { urgency: "high", timeout: 10_000 },
-      );
+        { urgency: "high", timeout: 10_000, agent },
+      ));
       pushRetries.reset(deviceId);
-      console.log(`[poll] push accepted (${response.statusCode}) for device ${deviceId}: ${payload.body}`);
+      console.log(`[poll] push accepted (${response.statusCode}) for device ${deviceId}: ${payload.body}; connection ${JSON.stringify(connection)}`);
       return "sent";
     } catch (err) {
       const statusCode = (err as { statusCode?: number }).statusCode;

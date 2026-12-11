@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createRequire } from "node:module";
 import webpush from "web-push";
+import { Agent } from "node:https";
 import { PushRetryState } from "../../web/server/pushRetry.js";
 import { CloseConfirmationState } from "../../web/server/closeConfirmation.js";
 import { pollDelay, retryAfterDelay } from "../lib/pollTiming.js";
@@ -129,6 +130,9 @@ async function fakeSend(subscription: webpush.PushSubscription, payload?: string
   assert.equal(destination.searchParams.get("code"), String(watches.find(w => w.device_id === device)?.term_code));
   assert.equal(options?.urgency, "high");
   assert.equal(options?.timeout, 10_000);
+  assert.ok(options.agent instanceof Agent);
+  assert.equal(options.agent.options.rejectUnauthorized, true);
+  assert.equal(options.agent.options.timeout, 30_000);
   sends.push(device);
   onSend?.(device);
   if (holdPush && [holdPush.device].flat().includes(device)) await holdPush.gate;
