@@ -10,9 +10,12 @@ import webpush from "web-push";
 import { supabaseAdmin } from "./supabaseAdmin.js";
 import { PushRetryState, type PushDeliveryResult } from "../../web/server/pushRetry.js";
 import type { PushSubscriptionLookup, PushSubscriptionRow } from "../../web/server/subscriptionLookup.js";
+import { PushTransport } from "../../web/server/pushTransport.js";
 export type { PushSubscriptionLookup } from "../../web/server/subscriptionLookup.js";
 
 const retries = new PushRetryState();
+const transport = new PushTransport();
+export const closePushTransport = () => transport.destroy();
 export const canRetryPush = (deviceId: string): boolean => retries.canAttempt(deviceId);
 
 const publicKey = process.env.VAPID_PUBLIC_KEY;
@@ -77,10 +80,11 @@ export async function sendPushToDevice(deviceId: string, payload: PushPayload, p
       keys: { p256dh: data.p256dh as string, auth: data.auth as string },
     };
 
-    const response = await webpush.sendNotification(subscription, JSON.stringify(payload), { urgency: "high", timeout: 10_000 });
+    const { value: response, connection } = await transport.measure(agent =>
+      webpush.sendNotification(subscription, JSON.stringify(payload), { urgency: "high", timeout: 10_000, agent }));
     retries.reset(deviceId);
     // Accepted by the push service is not a receipt from the phone.
-    console.log(`[webPush] accepted (${response.statusCode}) for device ${deviceId}: ${payload.body}`);
+    console.log(`[webPush] accepted (${response.statusCode}) for device ${deviceId}: ${payload.body}; connection ${JSON.stringify(connection)}`);
     return "sent";
   } catch (err) {
     const statusCode = (err as { statusCode?: number }).statusCode;

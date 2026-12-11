@@ -45,6 +45,7 @@ import type { WatchRow } from "../lib/pollOnce.js";
 import { createWorkerWatches } from "../lib/workerWatches.js";
 import { SemesterPoller } from "../lib/semesterPoller.js";
 import { fetchOpenIndexes } from "../lib/soc.js";
+import { closePushTransport } from "../lib/webPush.js";
 
 const HEARTBEAT_EVERY = 60;
 
@@ -128,6 +129,7 @@ async function main() {
 
   await feeds.close();
   await deliveryPool.idle();
+  closePushTransport();
   await labelCache.idle();
   await watchSync.close();
   console.log("[poll-worker] stopping (signal received)");
