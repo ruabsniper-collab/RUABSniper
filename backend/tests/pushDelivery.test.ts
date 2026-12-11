@@ -123,6 +123,11 @@ globalThis.fetch = async (input, options = {}) => {
 async function fakeSend(subscription: webpush.PushSubscription, payload?: string | Buffer | null, options?: webpush.RequestOptions) {
   const device = new URL(subscription.endpoint).pathname.slice(1);
   const message = JSON.parse(String(payload));
+  assert.equal(message.web_push, 8030);
+  assert.equal(message.mutable, false);
+  assert.equal(message.notification.title, message.title);
+  assert.equal(message.notification.body, message.body);
+  assert.equal(message.notification.navigate, message.url);
   const destination = new URL(message.url, "https://example.test");
   assert.equal(destination.pathname, "/register");
   assert.equal(destination.searchParams.get("index"), watches.find(w => w.device_id === device)?.index_number);

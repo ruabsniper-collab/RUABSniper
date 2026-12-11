@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import { runInNewContext } from "node:vm";
 import { MessageChannel } from "node:worker_threads";
 import { randomUUID } from "node:crypto";
+import { buildPushMessage } from "../../web/server/pushMessage.js";
 import { restoreNotificationOnLaunch, installNotificationNavigation } from "../../web/src/lib/notificationNavigation.js";
 
 const origin = "https://ruab.example.test";
@@ -45,14 +46,15 @@ function harness(cacheStorage = storage()) {
   const opened: string[] = [];
   const shown: Array<{ title: string; options: any }> = [];
   const traces: URL[] = [];
+  const effects: string[] = [];
   let windows: any[] = [];
   const self = Object.assign(sw, {
     location: { origin }, skipWaiting() {},
     clients: { async claim() {}, async matchAll() { return windows; }, async openWindow(url: string) { opened.push(url); return null; } },
-    registration: { async showNotification(title: string, options: any) { shown.push({ title, options }); } },
+    registration: { async showNotification(title: string, options: any) { effects.push("show"); shown.push({ title, options }); } },
   });
   runInNewContext(source, { self, caches: cacheStorage, URL, URLSearchParams, Response, crypto: { randomUUID }, MessageChannel, setTimeout, clearTimeout, console,
-    fetch: async (url: URL) => { traces.push(new URL(String(url))); return new Response("{}"); } });
+    fetch: async (url: URL) => { effects.push("trace"); traces.push(new URL(String(url))); return new Response("{}"); } });
   const dispatch = async (type: string, extra: Record<string, unknown>) => {
     const pending: Promise<unknown>[] = [];
     sw.emit(type, { ...extra, waitUntil(promise: Promise<unknown>) { pending.push(promise); } });
@@ -76,7 +78,7 @@ function harness(cacheStorage = storage()) {
     return dispose;
   };
   const click = (url = target) => dispatch("notificationclick", { notification: { data: { url }, close() {} } });
-  return { cacheStorage, browser, document, serviceWorker, worker, dispatch, routes, opened, shown, traces, click, connectApp,
+  return { cacheStorage, browser, document, serviceWorker, worker, dispatch, routes, opened, shown, traces, effects, click, connectApp,
     setWindows(value: any[]) { windows = value; } };
 }
 
@@ -161,10 +163,35 @@ test("notification tag preserves the section URL if notification data is missing
   assert.equal(h.opened[0], origin + target);
 });
 
+test("legacy browsers display one declarative-compatible alert and retain exact section navigation", async () => {
+  const h = harness();
+  const message = buildPushMessage({ title: "Seat opened", body: "Organic Chemistry", url: target });
+  await h.dispatch("push", { data: { json: () => message } });
+  assert.equal(h.shown.length, 1); assert.equal(h.shown[0].title, message.title);
+  assert.equal(h.shown[0].options.body, message.body);
+  assert.equal(h.traces.length, 0, "No extra request is added to normal seat alerts");
+  await h.dispatch("notificationclick", { notification: { ...h.shown[0].options, close() {} } });
+  assert.deepEqual(h.opened, [origin + target]);
+});
+
+test("declarative-only payloads remain usable on a browser without native display support", async () => {
+  const h = harness();
+  await h.dispatch("push", { data: { json: () => ({ web_push: 8030, notification: { title: "Seat opened", body: "Index 13913", navigate: target } }) } });
+  assert.equal(h.shown.length, 1); assert.equal(h.shown[0].title, "Seat opened");
+  assert.equal(h.shown[0].options.data.url, origin + target);
+});
+
+test("a native notification navigation property is accepted if legacy data is absent", async () => {
+  const h = harness();
+  await h.dispatch("notificationclick", { notification: { navigate: origin + target, close() {} } });
+  assert.deepEqual(h.opened, [origin + target]);
+});
+
 test("only a labeled test emits tap-stage diagnostics and identifies the updated worker", async () => {
   const h = harness();
   const url = origin + target + "&notificationTest=" + randomUUID();
   await h.dispatch("push", { data: { json: () => ({ title: "Section-link test", body: "Navigation test", url }) } });
+  assert.deepEqual(h.effects, ["show", "trace"], "Optional diagnostics start after visible notification display");
   assert.match(h.shown[0].title, /updated/);
   assert.equal(h.shown[0].options.data.url, url);
   assert.equal(h.shown[0].options.tag, `ruab:${url}`);

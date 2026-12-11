@@ -31,6 +31,7 @@ import { createSubscriptionLookup, type PushSubscriptionLookup, type PushSubscri
 import { AlertTiming } from "../server/alertTiming.js";
 import { readWatchPages } from "../server/watchPages.js";
 import { PushTransport } from "../server/pushTransport.js";
+import { buildPushMessage } from "../server/pushMessage.js";
 
 const pushRetries = new PushRetryState();
 const pushTransport = new PushTransport();
@@ -136,7 +137,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       attempted = data;
       const { value: response, connection } = await pushTransport.measure(agent => webpush.sendNotification(
         { endpoint: data.endpoint, keys: { p256dh: data.p256dh, auth: data.auth } },
-        JSON.stringify(payload),
+        JSON.stringify(buildPushMessage(payload)),
         { urgency: "high", timeout: 10_000, agent },
       ));
       pushRetries.reset(deviceId);

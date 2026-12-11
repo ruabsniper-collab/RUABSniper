@@ -3,7 +3,7 @@
 const NAV_CACHE = "ruab-notification-navigation-v1";
 const NAV_KEY = new URL("/__ruab_notification_navigation__", self.location.origin).href;
 const NAV_TTL_MS = 120_000;
-const NAV_VERSION = "2026.11.17.2";
+const NAV_VERSION = "2026.12.11.3";
 let navigationWork = Promise.resolve();
 let latestClickId;
 function navigationStore(work) {
@@ -53,14 +53,24 @@ self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
 self.addEventListener("push", (event) => {
   let data = { title: "RUAB Sniper", body: "A watched section changed.", url: "/watches" };
-  try { if (event.data) data = { ...data, ...event.data.json() }; } catch {}
+  try {
+    if (event.data) {
+      const message = event.data.json();
+      if (message?.web_push === 8030 && message.notification && typeof message.notification.title === "string") {
+        data = { ...data, title: message.notification.title, body: message.notification.body ?? data.body,
+          url: message.notification.navigate ?? message.url ?? data.url };
+      } else data = { ...data, ...message };
+    }
+  } catch {}
   const target = targetUrl(data.url);
   const title = target.searchParams.has("notificationTest") ? `${data.title} · updated` : data.title;
-  event.waitUntil(traceTest("sw-push", target));
+  // Start visible display before optional diagnostics. Supported browsers handle
+  // immutable declarative pushes themselves and never need this event handler.
   event.waitUntil(self.registration.showNotification(title, {
     body: data.body, icon: "/icon.png", badge: "/icon.png",
     data: { url: target.href }, tag: `ruab:${target.href}`,
   }));
+  event.waitUntil(traceTest("sw-push", target));
 });
 function navigateInApp(client, intent) {
   const channel = new MessageChannel();
@@ -81,7 +91,7 @@ function navigateInApp(client, intent) {
 self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   const tagUrl = event.notification.tag?.startsWith("ruab:") ? event.notification.tag.slice(5) : undefined;
-  const target = targetUrl(event.notification.data?.url || tagUrl);
+  const target = targetUrl(event.notification.data?.url || event.notification.navigate || tagUrl);
   const traces = [traceTest(event.notification.data?.url ? "sw-click-data" : "sw-click-tag", target)];
   const record = (step) => { traces.push(traceTest(step, target)); };
   const intent = { id: crypto.randomUUID(), url: target.href, clickedAt: Date.now() };

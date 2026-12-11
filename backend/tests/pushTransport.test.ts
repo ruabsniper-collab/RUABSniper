@@ -6,6 +6,7 @@ import { randomBytes } from "node:crypto";
 import type { AddressInfo } from "node:net";
 import webpush from "web-push";
 import { PushTransport } from "../../web/server/pushTransport.js";
+import { buildPushMessage } from "../../web/server/pushMessage.js";
 
 const ca = readFileSync(new URL("./fixtures/push-tls/cert.pem", import.meta.url), "utf8");
 const key = readFileSync(new URL("./fixtures/push-tls/key.pem", import.meta.url), "utf8");
@@ -14,7 +15,7 @@ const received: Buffer[] = [];
 function send(endpoint: string, agent: Agent, timeout = 10_000) {
   const receiver = webpush.generateVAPIDKeys();
   return webpush.sendNotification({ endpoint, keys: { p256dh: receiver.publicKey, auth: randomBytes(16).toString("base64url") } },
-    JSON.stringify({ title: "Local transport test" }), { agent, urgency: "high", timeout,
+    JSON.stringify(buildPushMessage({ title: "Local transport test", body: "Not a real seat alert", url: "/register?index=13913&year=2027&code=1" })), { agent, urgency: "high", timeout,
       vapidDetails: { subject: "mailto:test@example.test", publicKey: credentials.publicKey, privateKey: credentials.privateKey } });
 }
 async function listen(mode: "accept" | "stall" | "reset" = "accept") {
@@ -48,12 +49,15 @@ test("real encrypted SDK sends reuse TLS after the default pool expires without 
     const cold = await pool.measure(agent => send(local.endpoint, agent));
     assert.equal(cold.value.statusCode, 201); assert.equal(cold.connection.reused, false);
     assert.equal(typeof cold.connection.setupMs, "number");
+    assert.equal(typeof cold.connection.tcpMs, "number");
+    assert.equal(typeof cold.connection.tlsMs, "number");
     await send(local.endpoint, baseline);
     assert.equal(local.connections(), 2);
     await new Promise(resolve => setTimeout(resolve, 5_300));
     await send(local.endpoint, baseline);
     const warm = await pool.measure(agent => send(local.endpoint, agent));
     assert.equal(warm.connection.reused, true); assert.equal(warm.connection.setupMs, undefined);
+    assert.equal(warm.connection.dnsMs, undefined); assert.equal(warm.connection.tcpMs, undefined); assert.equal(warm.connection.tlsMs, undefined);
     assert.equal(local.connections(), 3, "Default path reconnects; push-only pool avoids that TCP/TLS setup");
     assert.deepEqual(pool.stats(), { created: 1, reused: 1 });
     assert.equal(received.length - countBefore, 4, "Pooling sends no probes or extra notifications");

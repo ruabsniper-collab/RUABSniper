@@ -1,6 +1,10 @@
 import { createClient } from "@supabase/supabase-js";
 import webpush from "web-push";
 import { createTestNotificationHandler } from "../server/testNotification.js";
+import { buildPushMessage } from "../server/pushMessage.js";
+import { PushTransport } from "../server/pushTransport.js";
+
+const transport = new PushTransport();
 
 const testNotification = createTestNotificationHandler({
   async lookup(deviceId) {
@@ -11,11 +15,11 @@ const testNotification = createTestNotificationHandler({
   },
   async send(subscription) {
     webpush.setVapidDetails(process.env.VAPID_SUBJECT!, process.env.VAPID_PUBLIC_KEY!, process.env.VAPID_PRIVATE_KEY!);
-    await webpush.sendNotification({ endpoint: subscription.endpoint, keys: { auth: subscription.auth, p256dh: subscription.p256dh } }, JSON.stringify({
+    await transport.measure(agent => webpush.sendNotification({ endpoint: subscription.endpoint, keys: { auth: subscription.auth, p256dh: subscription.p256dh } }, JSON.stringify(buildPushMessage({
       title: "RUAB Sniper test notification",
       body: "Notifications reached this device. This is a test, not a seat-opening alert.",
       url: "/settings",
-    }), { urgency: "high", TTL: 60, timeout: 10_000 });
+    })), { urgency: "high", TTL: 60, timeout: 10_000, agent }));
   },
 });
 
