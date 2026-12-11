@@ -27,6 +27,7 @@ import webpush from "web-push";
 import { PushRetryState, type PushDeliveryResult } from "../server/pushRetry.js";
 import { forEachConcurrent } from "../server/concurrent.js";
 import { createCycleLookup } from "../server/cycleLookup.js";
+import { createSubscriptionLookup, type PushSubscriptionLookup, type PushSubscriptionRow } from "../server/subscriptionLookup.js";
 import { AlertTiming } from "../server/alertTiming.js";
 import { readWatchPages } from "../server/watchPages.js";
 
@@ -102,14 +103,18 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const pushConfigured = Boolean(vapidPublicKey && vapidPrivateKey && vapidSubject);
   if (pushConfigured) webpush.setVapidDetails(vapidSubject!, vapidPublicKey!, vapidPrivateKey!);
 
-  async function prepareSubscription(deviceId: string) {
+  const prepareSubscription = createSubscriptionLookup(async deviceIds => {
     try {
-      return await supabaseAdmin.from("push_subscriptions").select("endpoint, p256dh, auth").eq("device_id", deviceId).maybeSingle();
-    } catch (error) { return { data: null, error }; }
-  }
+      const { data, error } = await supabaseAdmin.from("push_subscriptions").select("device_id,endpoint,p256dh,auth")
+        .in("device_id", deviceIds).abortSignal(AbortSignal.timeout(10_000));
+      const rows = new Map((data ?? []).map(row => [row.device_id, row]));
+      return new Map(deviceIds.map(id => [id, { data: rows.get(id) ?? null, error }]));
+    } catch (error) { return new Map(deviceIds.map(id => [id, { data: null, error }])); }
+  });
 
-  async function sendPushToDevice(deviceId: string, payload: { title: string; body: string; url: string }, prepared?: Awaited<ReturnType<typeof prepareSubscription>>): Promise<PushDeliveryResult> {
+  async function sendPushToDevice(deviceId: string, payload: { title: string; body: string; url: string }, prepared?: PushSubscriptionLookup): Promise<PushDeliveryResult> {
     if (!pushRetries.canAttempt(deviceId)) return "retry";
+    let attempted: PushSubscriptionRow | undefined;
     try {
       if (!pushConfigured) {
         console.warn("[poll] VAPID_* not set — skipping push send");
@@ -126,6 +131,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         return "skipped";
       }
 
+      attempted = data;
       const response = await webpush.sendNotification(
         { endpoint: data.endpoint, keys: { p256dh: data.p256dh, auth: data.auth } },
         JSON.stringify(payload),
@@ -137,7 +143,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     } catch (err) {
       const statusCode = (err as { statusCode?: number }).statusCode;
       if (statusCode === 404 || statusCode === 410) {
-        await supabaseAdmin.from("push_subscriptions").delete().eq("device_id", deviceId);
+        if (attempted) {
+          const { data: removed, error } = await supabaseAdmin.from("push_subscriptions").delete().eq("device_id", deviceId)
+            .eq("endpoint", attempted.endpoint).eq("p256dh", attempted.p256dh).eq("auth", attempted.auth)
+            .select("device_id").abortSignal(AbortSignal.timeout(10_000));
+          if (error || !removed?.length) return pushRetries.failed(deviceId);
+        }
         pushRetries.reset(deviceId);
         return "skipped";
       } else {

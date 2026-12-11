@@ -10,8 +10,9 @@ The persistent worker now maintains its watch list in memory using the existing 
 
 - The initial snapshot is paginated and complete.
 - A database-side fingerprint of all watch rows replaces the full watch-response body on unchanged cycles. A revision is remembered only if it was checked before a successful snapshot, so concurrent changes cannot be silently certified as already loaded.
-- A full reconciliation runs every 60 seconds while the stream is connected.
+- A full reconciliation runs every five minutes while the stream is connected. Compact revision checks still run every seat cycle; this interval never gates detection of a database change.
 - Events arriving during snapshot loading are retained.
+- Every stream event invalidates both the snapshot and its revision certification. A delayed event cannot overwrite a newer snapshot and remain trusted merely because its database revision was already observed. Events overlapping a refresh prevent that refresh from certifying the revision.
 - Disconnects, subscription errors, transport loss and reconnects invalidate the mirror. Until synchronization is ready, each poll reads fresh watches exactly as before.
 - Malformed events and conflicting database claims force an authoritative refresh.
 - Successful claims, released retries and confirmed closures update the local mirror immediately; zero-row or failed operations invalidate it.
@@ -22,13 +23,15 @@ The one-minute web fallback remains request-scoped and reads its own complete wa
 
 ## Verification
 
-Notification tests include mirror/revision-specific checks and end-to-end mocked poller checks for immediate additions, missed changes, closure/reopening, retry recovery, and fallback races. A simulated hour of 12,000 seat cycles with 150 idle watches required 60 full snapshots instead of 12,000: **99.5% fewer full watch-list downloads**, plus a 34-byte revision response per cycle, excluding stream messages and other API traffic. The cadence was not reduced.
+Notification tests include mirror/revision-specific checks and end-to-end mocked poller checks for immediate additions, missed changes, delayed stream events, closure/reopening, retry recovery, and fallback races. A simulated hour of 12,000 seat cycles with 150 idle watches now requires 12 full snapshots instead of 12,000: **99.9% fewer full watch-list downloads**, plus a 34-byte revision response per cycle. Estimated watch-sync JSON falls 99.67% with the test fixture, excluding stream messages and other API traffic. The cadence was not reduced. The earlier release used 60 periodic snapshots per hour.
 
 The SQL function was installed in RUAB's production database on December 11, 2026. Permission checks confirmed security-invoker execution with an empty search path, denied execution for anon/authenticated, and granted execution for service_role. A live EXPLAIN ANALYZE reported 5.254 ms execution time for the function call.
 
 Seven alternating live API samples per path from the Windows development laptop returned 28,698 JSON bytes for the full watch list versus 34 bytes for the compact response. Median round trips were 203 ms and 202 ms, respectively. This small, variable network sample showed no meaningful latency regression; it is not an Ubuntu benchmark or phone-delivery measurement.
 
-A live read-only check of the complete worker watch source, including the revision safeguard, confirmed subscription readiness and 100 subsequent reads in 23,139 ms: 100 compact checks, zero additional snapshots, 150 rows, realtime mode, and no revision fallback. It did not run the seat poller, change watches or send notifications. The simulated hour's estimated watch-sync JSON reduction, including compact responses, is 99.27%; this excludes stream messages, HTTP overhead and other application traffic.
+A live read-only check of the first release's complete worker watch source, including the revision safeguard, confirmed subscription readiness and 100 subsequent reads in 23,139 ms: 100 compact checks, zero additional snapshots, 150 rows, realtime mode, and no revision fallback. A subsequent live check of the five-minute reconciliation release confirmed 20 compact checks, zero additional snapshots, 153 rows, realtime mode, no revision fallback, and `reconcileMs: 300000`. Neither check ran the seat poller, changed watches or sent notifications.
+
+Using the measured 28,698-byte snapshot and 34-byte revision bodies, idle steady state at a 300 ms cadence estimates about 18.1 MB of watch-sync JSON per day, compared with 51.1 MB under the previous one-minute reconciliation. This is about 65% less than that release's estimated JSON, not a Supabase billing forecast. Startup/reconnects, actual changes, HTTP overhead, stream messages, alerts and catalog requests add traffic. A 31-day 5 GB allowance averages about 161 MB/day; use a 150 MB/day planning target to leave headroom, and check the actual organization Usage chart after a full day.
 
 Realtime is not a durable event log, so it is not used alone to certify unchanged watches. Compact revision checks detect silent changes at the existing cycle cadence, rather than waiting for the periodic reconciliation. A detected connection failure immediately returns to the original fresh-read behavior. Revision errors or a missing SQL function likewise force fresh reads; compact checks are retried after 30 seconds. Production additions/removals should be observed after installation.
 

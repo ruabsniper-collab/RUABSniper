@@ -7,7 +7,7 @@ import type { Course, ProfessorRmpMatch, SectionWithCourse } from "../../web/src
 import { filterByAvailability } from "../../web/src/lib/availability.js";
 
 const course = { subject_code: "119", subject_description: "Biological Sciences", course_number: "101", title: "GENERAL BIOLOGY", core_codes: ["NS", "WCd"] } as Course;
-const rating = (num_ratings: number | null, avg_rating = 4.5, confidence = 1) => ({ num_ratings, avg_rating, confidence, match_method: "exact" }) as ProfessorRmpMatch;
+const rating = (num_ratings: number | null, avg_rating = 4.5, confidence = 1) => ({ num_ratings, avg_rating, confidence, match_method: "exact", rmp_first_name: "Alex" }) as ProfessorRmpMatch;
 const section = (ratings: (ProfessorRmpMatch | null)[]) => ({ instructors: ratings.map((_, i) => `Teacher ${i}`), professorRatings: ratings }) as SectionWithCourse;
 
 test("core search is case insensitive and exact; subject search accepts names and subject numbers", () => {
@@ -129,7 +129,7 @@ test("RMP metadata caches only complete successful requests, expires, and retrie
   const originalFetch = globalThis.fetch, originalNow = Date.now;
   let now = originalNow(), requests = 0, failLater = true, omitCount = false;
   Date.now = () => now;
-  const names = Array.from({ length: 1001 }, (_, i) => `prof${String(i).padStart(4, "0")}`);
+  const names = Array.from({ length: 1001 }, (_, i) => `prof${String(i).padStart(4, "0")}, Alex`);
   let abort: AbortController | null = null;
   globalThis.fetch = async input => {
     const url = new URL(String(input)); requests++;
@@ -179,10 +179,10 @@ test("real search keeps alternate-listing core codes separate and applies rating
     let data: unknown;
     if (url.pathname.endsWith("/courses")) data = [{ ...course, course_string: "01:119:101", id: "course", term_year: 2027, term_code: 1, core_codes: [],
       section_listings: { "12345": { title: "HISTORY SEMINAR", credits: 3, core_codes: ["HST"] } },
-      sections: [{ id: "lecture", index_number: "12344", instructors: ["Prof"], meeting_times: [] }, { id: "seminar", index_number: "12345", instructors: ["Prof"], meeting_times: [] }],
+      sections: [{ id: "lecture", index_number: "12344", instructors: ["Prof, Alex"], meeting_times: [] }, { id: "seminar", index_number: "12345", instructors: ["Prof, Alex"], meeting_times: [] }],
     }];
-    else if (url.pathname.endsWith("/sections")) data = [{ id: "exact", index_number: "12345", term_year: 2027, term_code: 1, instructors: ["Prof"], courses: course }];
-    else if (url.pathname.endsWith("/professor_rmp_matches")) data = [{ ...rating(12), instructor_name: "prof" }];
+    else if (url.pathname.endsWith("/sections")) data = [{ id: "exact", index_number: "12345", term_year: 2027, term_code: 1, instructors: ["Prof, Alex"], courses: course }];
+    else if (url.pathname.endsWith("/professor_rmp_matches")) data = [{ ...rating(12), instructor_name: "prof, alex" }];
     else if (url.pathname === "/api/availability") data = { openIndexes: ["12345"], checkedAt: new Date().toISOString() };
     else throw Error(`Unexpected request ${url}`);
     return new Response(JSON.stringify(data), { headers: { "content-type": "application/json" } });
@@ -272,7 +272,7 @@ test("GPA ranking includes later catalog pages, bounds instructor queries, and c
   const requests: URL[] = [];
   const term = { year: 2027, code: 1 };
   const makeCourse = (id: string, code: string | null, index: string) => ({ ...course, id, course_number: code?.split(":")[2] ?? "103", course_string: code,
-    sections: [{ id: index, index_number: index, course_id: id, term_year: 2027, term_code: 1, instructors: [`prof${index}`], meeting_times: [] }] });
+    sections: [{ id: index, index_number: index, course_id: id, term_year: 2027, term_code: 1, instructors: [`prof${index}, Alex`], meeting_times: [] }] });
   const firstPage = Array.from({ length: 1000 }, (_, i) => makeCourse(`low${i}`, "01:119:101", String(11000 + i)));
   const high = makeCourse("highest", "01:119:102", "20000");
   const missing = makeCourse("missing", "11:119:103", "20001");
@@ -285,8 +285,8 @@ test("GPA ranking includes later catalog pages, bounds instructor queries, and c
     else if (url.pathname.endsWith("/sections")) data = [{ ...high.sections[0], courses: high }];
     else if (url.pathname.endsWith("/professor_rmp_matches")) {
       const requested = url.searchParams.get("instructor_name");
-      const names = requested ? requested.slice(4, -1).split(",") :
-        [...firstPage, high, missing].slice(Number(url.searchParams.get("offset")), Number(url.searchParams.get("offset")) + 1000).map(c => `prof${c.sections[0].index_number}`);
+      const names = requested ? [...requested.matchAll(/"([^"]+)"/g)].map(match => match[1]) :
+        [...firstPage, high, missing].slice(Number(url.searchParams.get("offset")), Number(url.searchParams.get("offset")) + 1000).map(c => `prof${c.sections[0].index_number}, alex`);
       if (requested) assert.ok(names.length <= 100);
       assert.ok(String(url).length < 8000);
       data = names.map(instructor_name => ({ ...rating(20, 4.5), instructor_name }));
