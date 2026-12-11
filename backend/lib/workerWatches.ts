@@ -2,6 +2,8 @@ import { supabaseAdmin } from "./supabaseAdmin.js";
 import { loadWatches, type WatchRow } from "./pollOnce.js";
 import { WatchMirror, WATCH_RECONCILE_MS } from "./watchMirror.js";
 import { WatchRevision } from "./watchRevision.js";
+import { RevisionTransport } from "./revisionTransport.js";
+import { databaseRevisionConfig, openDatabaseRevision } from "./databaseRevision.js";
 
 function validRow(value: Record<string, unknown>): value is WatchRow & Record<string, unknown> {
   return typeof value.id === "string" && typeof value.device_id === "string" &&
@@ -13,12 +15,16 @@ export function createWorkerWatches() {
   const mirror = new WatchMirror<WatchRow>(loadWatches, Date.now, WATCH_RECONCILE_MS);
   let retryRevisionAt = 0;
   let streamReady = false;
-  const revision = new WatchRevision(async () => {
+  let databaseConfig: ReturnType<typeof databaseRevisionConfig>;
+  try { databaseConfig = databaseRevisionConfig(process.env); }
+  catch { console.warn("[poll-worker] private database settings invalid; using API revision checks"); }
+  const transport = new RevisionTransport(async () => {
     const { data, error } = await supabaseAdmin.rpc("worker_watch_revision").abortSignal(AbortSignal.timeout(10_000));
     if (error) throw error;
     if (typeof data !== "string" || !/^[a-f0-9]{32}$/.test(data)) throw new Error("Invalid watch revision");
     return data;
-  }, async () => { mirror.invalidate(); await mirror.read(); });
+  }, databaseConfig ? () => openDatabaseRevision(databaseConfig!) : undefined);
+  const revision = new WatchRevision(() => transport.read(), async () => { mirror.invalidate(); await mirror.read(); });
   const channel = supabaseAdmin.channel("poll-worker-watches").on("postgres_changes", {
     event: "*", schema: "public", table: "watches",
   }, payload => {
@@ -56,6 +62,7 @@ export function createWorkerWatches() {
     invalidate: () => mirror.invalidate(),
   };
   return { mirror, source, stats: () => ({ ...mirror.stats(), revisionChecks: revision.checks,
-    revisionResponseBytes: revision.checks * 34, revisionFallback: Date.now() < retryRevisionAt, reconcileMs: WATCH_RECONCILE_MS }),
-    close: async () => { await supabaseAdmin.removeChannel(channel); supabaseAdmin.realtime.disconnect(); } };
+    revisionResponseBytes: revision.checks * 34, revisionFallback: Date.now() < retryRevisionAt, reconcileMs: WATCH_RECONCILE_MS,
+    revisionConnection: transport.stats() }),
+    close: async () => { await transport.close(); await supabaseAdmin.removeChannel(channel); supabaseAdmin.realtime.disconnect(); } };
 }
