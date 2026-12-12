@@ -1,4 +1,4 @@
-export type PushSubscriptionRow = { endpoint: string; p256dh: string; auth: string };
+export type PushSubscriptionRow = { endpoint: string; p256dh: string; auth: string; app_origin?: string | null };
 export type PushSubscriptionLookup = { data: PushSubscriptionRow | null; error: unknown };
 
 /** Fresh, bounded batches for one detection cycle; never retained between cycles. */

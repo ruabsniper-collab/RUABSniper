@@ -1,5 +1,17 @@
 # Notification performance
 
+## Locked-screen display and idle diagnostics
+
+Send one backwards-compatible declarative message (`web_push: 8030`, `mutable: false`) per alert. On supporting Apple platforms (iOS/iPadOS 18.4 and later), the platform can display the title/body and navigate to the section without launching the site's service worker. Older browsers and previously installed workers still receive the original top-level title, body and URL and display the same single notification. The updated worker additionally understands a declarative-only payload. This removes a dependency on worker startup; it cannot force delivery through a broken Apple/device connection or override the user's notification settings.
+
+Shipping WebKit requires absolute navigation and icon URLs. A live diagnostic using relative URLs was accepted by the provider but did not appear on the phone; WebKit source inspection revealed that incompatibility. The builder now requires an explicitly known, approved subscription origin and otherwise keeps the established legacy payload. Both production senders and the Settings test sender use the app_origin field from the existing recipient lookup. Existing subscriptions register their current origin once when the app next checks notification status; new subscriptions include it in their existing registration write. The confirmed test phone was backfilled individually, without guessing other installations. Full URLs preserve exact index and term; unknown origins, invalid external links and oversized envelopes fall back safely. The additive field is documented in docs/sql/push-origin.sql and applied before rollout. No per-alert query or background keepalive is added; recipient rows are slightly larger by the origin string, and each existing installation makes one small registration update. The user confirmed the corrected test appeared while locked on Rutgers Wi-Fi, without the imperative-handler suffix. This is one successful delivery, not proof that all intermittent delivery stalls are solved or a precise end-to-end latency measurement.
+
+Immutable declarative delivery does not run the worker's `push` handler on supporting platforms. Therefore the absence of a `sw-push` diagnostic callback is expected for that path and cannot establish failure. Explicit user confirmation checks locked-screen appearance; tapping a labeled test can still produce app-start/section-route diagnostics. A test title ending in `updated` identifies the older imperative handler; a direct-display test retains its original title. Receipt callbacks from the legacy path include the return network trip and logging time, and are not precise banner timestamps.
+
+Controlled tests cover the legacy envelope, declarative-only parsing, one displayed notification, exact section navigation, both installation origins, invalid links, oversized-payload fallback, and actual encrypted SDK sends over localhost TLS. The candidate cold connection logs break setup into DNS, TCP and TLS phases using existing socket events, without extra lookup requests. Cold sends still require network setup; no phone speedup is inferred from local tests.
+
+Primary implementation references: [Shipping WebKit URL parser](https://github.com/WebKit/WebKit/blob/main/Source/WebCore/Modules/notifications/NotificationJSONParser.cpp), [WebKit's introduction](https://webkit.org/blog/16535/meet-declarative-web-push/), [Apple's WWDC explanation](https://developer.apple.com/videos/play/wwdc2025/235/), [Push message parsing](https://www.w3.org/TR/push-api/#declarative-push-message-parser), and [notification URL resolution](https://notifications.spec.whatwg.org/#create-a-notification).
+
 Push sends now use a dedicated HTTPS pool, retaining idle sockets for up to 30 seconds (or the provider's shorter limit) instead of Node's default five-second idle retention. Both paths already had keep-alive enabled. The change can avoid TCP/TLS setup for subsequent alerts that arrive while the provider connection is still reusable; it does not preconnect, ping, send probes, or change any Supabase operation. It cannot improve a cold connection or guarantee faster delivery to a phone. Idle retention is bounded at 32 sockets per origin, matching the persistent delivery limit; active requests get no additional agent queue. Idle sockets are unreferenced by Node and drained/destroyed when the Ubuntu worker stops.
 
 Push request timeout remains 10 seconds, urgency remains high, TLS certificate and hostname validation remain enabled, and delivery backoff/expired-subscription handling remain in the original callers. There are no automatic transport retries that could duplicate a notification. Accepted-send logs include only `reused`, optional `setupMs`, and `tlsResumed` connection diagnostics; these require no new telemetry request or database write. `setupMs` measures socket creation through TLS establishment, not phone delivery.
@@ -46,3 +58,17 @@ sudo systemctl status poll-worker --no-pager
 ```
 
 Confirm its startup log says `base interval 250ms + up to 100ms jitter` and `independent semester feeds enabled (maximum 4 in flight)`. Do not claim that the isolated worker is live until the laptop update and running status are verified.
+
+## Ubuntu rollout
+
+After the web deployment is ready, update the existing checkout and restart the worker:
+
+```bash
+cd ~/RUABSniper/backend
+git pull --ff-only
+npm ci
+sudo systemctl restart poll-worker
+sudo systemctl status poll-worker --no-pager
+```
+
+The service should show active (running). Existing enabled devices need only reopen the updated app once to register their origin; no permission reset or resubscription is required. The test phone already has its origin recorded.

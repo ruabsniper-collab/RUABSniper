@@ -4,7 +4,7 @@ import type { ClientRequest } from "node:http";
 import type { Duplex } from "node:stream";
 import { TLSSocket } from "node:tls";
 
-export type PushConnectionTiming = { reused: boolean; setupMs?: number; tlsResumed?: boolean };
+export type PushConnectionTiming = { reused: boolean; setupMs?: number; dnsMs?: number; tcpMs?: number; tlsMs?: number; tlsResumed?: boolean };
 
 /** Push-only pool. No probes, extra sends, database reads, or custom TLS validation. */
 export class PushTransport extends Agent {
@@ -24,10 +24,21 @@ export class PushTransport extends Agent {
     const started = performance.now();
     this.created++;
     const socket = super.createConnection(options, callback);
-    if (timing && socket instanceof TLSSocket) socket.once("secureConnect", () => {
-      timing.setupMs = Math.max(0, Math.round(performance.now() - started));
-      timing.tlsResumed = socket.isSessionReused();
-    });
+    if (timing && socket instanceof TLSSocket) {
+      let resolvedAt = started, connectedAt = started;
+      socket.once("lookup", () => {
+        resolvedAt = performance.now(); timing.dnsMs = Math.max(0, Math.round(resolvedAt - started));
+      });
+      socket.once("connect", () => {
+        connectedAt = performance.now(); timing.tcpMs = Math.max(0, Math.round(connectedAt - resolvedAt));
+      });
+      socket.once("secureConnect", () => {
+        const securedAt = performance.now();
+        timing.setupMs = Math.max(0, Math.round(securedAt - started));
+        timing.tlsMs = Math.max(0, Math.round(securedAt - connectedAt));
+        timing.tlsResumed = socket.isSessionReused();
+      });
+    }
     return socket;
   }
 

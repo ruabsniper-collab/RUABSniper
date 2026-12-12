@@ -28,7 +28,7 @@ Date.now = () => clock;
 type Watch = { id: string; device_id: string; term_year: number; term_code: number; index_number: string; last_status: boolean; notified_at: string | null };
 let watches: Watch[] = [];
 let subscriptions = new Set<string>();
-let subscriptionOverrides = new Map<string, { endpoint: string; p256dh: string; auth: string }>();
+let subscriptionOverrides = new Map<string, { endpoint: string; p256dh: string; auth: string; app_origin?: string | null }>();
 let open = new Set<string>();
 let failOnce = new Set<string>();
 let expired = new Set<string>();
@@ -101,7 +101,7 @@ globalThis.fetch = async (input, options = {}) => {
     onLookup?.("subscription");
     if (method === "GET" && failSubscriptionReads) return new Response(JSON.stringify({ message: "Subscription lookup unavailable" }), { status: 400 });
     if (delays.subscription) await new Promise(resolve => realSetTimeout(resolve, delays.subscription));
-    const rows = [...subscriptions].map(d => ({ device_id: d, endpoint: `https://push.example.test/${d}`, p256dh: "test", auth: "test", ...subscriptionOverrides.get(d) })).filter(row => matches(row, url));
+    const rows = [...subscriptions].map(d => ({ device_id: d, endpoint: `https://push.example.test/${d}`, p256dh: "test", auth: "test", app_origin: "https://ruab-sniper.vercel.app", ...subscriptionOverrides.get(d) })).filter(row => matches(row, url));
     if (method === "DELETE") {
       rows.forEach(row => subscriptions.delete(row.device_id));
       return url.searchParams.has("select") ? json(rows.map(row => ({ device_id: row.device_id }))) : new Response(null, { status: 204 });
@@ -123,6 +123,13 @@ globalThis.fetch = async (input, options = {}) => {
 async function fakeSend(subscription: webpush.PushSubscription, payload?: string | Buffer | null, options?: webpush.RequestOptions) {
   const device = new URL(subscription.endpoint).pathname.slice(1);
   const message = JSON.parse(String(payload));
+  const origin = subscriptionOverrides.get(device)?.app_origin === null ? null : (subscriptionOverrides.get(device)?.app_origin ?? "https://ruab-sniper.vercel.app");
+  if (origin) {
+    assert.equal(message.web_push, 8030); assert.equal(message.mutable, false);
+    assert.equal(message.notification.title, message.title); assert.equal(message.notification.body, message.body);
+    assert.equal(message.notification.navigate, origin + message.url);
+    assert.equal(new URL(message.notification.icon).origin, origin);
+  } else { assert.equal(message.web_push, undefined); assert.equal(message.notification, undefined); }
   const destination = new URL(message.url, "https://example.test");
   assert.equal(destination.pathname, "/register");
   assert.equal(destination.searchParams.get("index"), watches.find(w => w.device_id === device)?.index_number);
@@ -964,4 +971,15 @@ test("fallback sends other opening alerts before waiting to confirm closures", a
   await run("fallback");
   assert.equal(waited, true);
   assert.equal(watches[1].last_status, false);
+});
+
+test("both senders use the stored custom origin and preserve legacy subscriptions", async () => {
+  for (const mode of ["worker", "fallback"] as const) {
+    for (const app_origin of ["https://ruabsniper.xyz", null]) {
+      setup("origin-" + mode);
+      const device = watches[0].device_id;
+      subscriptionOverrides.set(device, { endpoint: "https://push.example.test/" + device, p256dh: "test", auth: "test", app_origin });
+      await run(mode); assert.deepEqual(sends, [device]);
+    }
+  }
 });

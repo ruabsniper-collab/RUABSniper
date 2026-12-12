@@ -5,6 +5,21 @@
 
 import { supabase } from "./supabase";
 import { getDeviceId } from "./deviceId";
+import { createPushOriginSync } from "./pushOrigin";
+
+const syncOrigin = createPushOriginSync({
+  read: () => localStorage.getItem("ruab.push-origin.v1"),
+  remember: endpoint => localStorage.setItem("ruab.push-origin.v1", endpoint),
+  async save(subscription) {
+    if (!["https://ruab-sniper.vercel.app", "https://ruabsniper.xyz"].includes(location.origin)) return;
+    if (!subscription.keys?.p256dh || !subscription.keys.auth) return;
+    const { data, error } = await supabase.from("push_subscriptions").update({ app_origin: location.origin })
+      .eq("device_id", getDeviceId()).eq("endpoint", subscription.endpoint)
+      .eq("p256dh", subscription.keys.p256dh).eq("auth", subscription.keys.auth).select("device_id");
+    if (error) throw error;
+    if (!data?.length) throw new Error("Subscription changed before origin sync.");
+  },
+});
 
 export type PushStatus = "unsupported" | "denied" | "unsubscribed" | "subscribed";
 
@@ -27,6 +42,7 @@ export async function getPushStatus(): Promise<PushStatus> {
   if (Notification.permission === "denied") return "denied";
   const registration = await navigator.serviceWorker.getRegistration();
   const existing = await registration?.pushManager.getSubscription();
+  if (existing) void syncOrigin({ ...existing.toJSON(), endpoint: existing.endpoint });
   return existing ? "subscribed" : "unsubscribed";
 }
 
@@ -74,11 +90,13 @@ export async function enablePush(): Promise<void> {
       endpoint: json.endpoint,
       p256dh: json.keys?.p256dh,
       auth: json.keys?.auth,
+      app_origin: ["https://ruab-sniper.vercel.app", "https://ruabsniper.xyz"].includes(location.origin) ? location.origin : null,
       updated_at: new Date().toISOString(),
     },
     { onConflict: "device_id" },
   );
   if (error) throw error;
+  try { localStorage.setItem("ruab.push-origin.v1", subscription.endpoint); } catch { /* Optional optimization. */ }
 }
 
 /** Unsubscribes locally and removes the row so the backend stops trying to send to it. */
