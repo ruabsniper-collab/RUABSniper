@@ -19,12 +19,17 @@ function navigationPath(value?: string): string {
 }
 
 /** One encrypted message: native display on supporting browsers, existing SW on older ones. */
-export function buildPushMessage(payload: PushMessage): PushWireMessage {
+export function buildPushMessage(payload: PushMessage, subscriptionOrigin?: string): PushWireMessage {
   const path = navigationPath(payload.url);
   const legacy = { title: payload.title, body: payload.body, url: path };
+  // Shipping WebKit parses URLs without a base. Only opt in when the sender
+  // knows this subscription's origin; guessing would break custom-domain installs.
+  if (!subscriptionOrigin || !["https://ruab-sniper.vercel.app", "https://ruabsniper.xyz"].includes(subscriptionOrigin)) return legacy;
+  const navigate = new URL(path, subscriptionOrigin).href;
+  const icon = new URL("/icon.png", subscriptionOrigin).href;
   const message: PushWireMessage = { ...legacy, web_push: 8030, mutable: false,
-    notification: { title: payload.title, body: payload.body, navigate: path,
-      icon: "/icon.png", badge: "/icon.png", tag: `ruab:${path}`, data: { url: path } } };
+    notification: { title: payload.title, body: payload.body, navigate,
+      icon, badge: icon, tag: `ruab:${path}`, data: { url: path } } };
   // Preserve the existing send path for unusually large labels instead of
   // letting compatibility fields push a previously valid message over the limit.
   return Buffer.byteLength(JSON.stringify(message), "utf8") <= 3_800 ? message : legacy;

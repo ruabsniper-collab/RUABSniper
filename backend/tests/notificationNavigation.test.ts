@@ -165,7 +165,7 @@ test("notification tag preserves the section URL if notification data is missing
 
 test("legacy browsers display one declarative-compatible alert and retain exact section navigation", async () => {
   const h = harness();
-  const message = buildPushMessage({ title: "Seat opened", body: "Organic Chemistry", url: target });
+  const message = buildPushMessage({ title: "Seat opened", body: "Organic Chemistry", url: target }, origin);
   await h.dispatch("push", { data: { json: () => message } });
   assert.equal(h.shown.length, 1); assert.equal(h.shown[0].title, message.title);
   assert.equal(h.shown[0].options.body, message.body);

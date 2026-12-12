@@ -15,7 +15,7 @@ const received: Buffer[] = [];
 function send(endpoint: string, agent: Agent, timeout = 10_000) {
   const receiver = webpush.generateVAPIDKeys();
   return webpush.sendNotification({ endpoint, keys: { p256dh: receiver.publicKey, auth: randomBytes(16).toString("base64url") } },
-    JSON.stringify(buildPushMessage({ title: "Local transport test", body: "Not a real seat alert", url: "/register?index=13913&year=2027&code=1" })), { agent, urgency: "high", timeout,
+    JSON.stringify(buildPushMessage({ title: "Local transport test", body: "Not a real seat alert", url: "/register?index=13913&year=2027&code=1" }, "https://ruab-sniper.vercel.app")), { agent, urgency: "high", timeout,
       vapidDetails: { subject: "mailto:test@example.test", publicKey: credentials.publicKey, privateKey: credentials.privateKey } });
 }
 async function listen(mode: "accept" | "stall" | "reset" = "accept") {
