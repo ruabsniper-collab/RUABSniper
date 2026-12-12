@@ -108,7 +108,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 
   const prepareSubscription = createSubscriptionLookup(async deviceIds => {
     try {
-      const { data, error } = await supabaseAdmin.from("push_subscriptions").select("device_id,endpoint,p256dh,auth")
+      const { data, error } = await supabaseAdmin.from("push_subscriptions").select("device_id,endpoint,p256dh,auth,app_origin")
         .in("device_id", deviceIds).abortSignal(AbortSignal.timeout(10_000));
       const rows = new Map((data ?? []).map(row => [row.device_id, row]));
       return new Map(deviceIds.map(id => [id, { data: rows.get(id) ?? null, error }]));
@@ -137,7 +137,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       attempted = data;
       const { value: response, connection } = await pushTransport.measure(agent => webpush.sendNotification(
         { endpoint: data.endpoint, keys: { p256dh: data.p256dh, auth: data.auth } },
-        JSON.stringify(buildPushMessage(payload)),
+        JSON.stringify(buildPushMessage(payload, data.app_origin ?? undefined)),
         { urgency: "high", timeout: 10_000, agent },
       ));
       pushRetries.reset(deviceId);

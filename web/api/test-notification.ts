@@ -9,7 +9,7 @@ const transport = new PushTransport();
 const testNotification = createTestNotificationHandler({
   async lookup(deviceId) {
     const client = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, { auth: { persistSession: false } });
-    const { data, error } = await client.from("push_subscriptions").select("endpoint,p256dh,auth").eq("device_id", deviceId).maybeSingle();
+    const { data, error } = await client.from("push_subscriptions").select("endpoint,p256dh,auth,app_origin").eq("device_id", deviceId).maybeSingle();
     if (error) throw error;
     return data;
   },
@@ -19,7 +19,7 @@ const testNotification = createTestNotificationHandler({
       title: "RUAB Sniper test notification",
       body: "Notifications reached this device. This is a test, not a seat-opening alert.",
       url: "/settings",
-    })), { urgency: "high", TTL: 60, timeout: 10_000, agent }));
+    }, subscription.app_origin ?? undefined)), { urgency: "high", TTL: 60, timeout: 10_000, agent }));
   },
 });
 

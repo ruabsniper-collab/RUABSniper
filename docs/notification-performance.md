@@ -2,9 +2,9 @@
 
 ## Locked-screen display and idle diagnostics
 
-The unpublished candidate can build one backwards-compatible declarative message (`web_push: 8030`, `mutable: false`) per alert. On supporting Apple platforms (iOS/iPadOS 18.4 and later), the platform can display the title/body and navigate to the section without launching the site's service worker. Older browsers and previously installed workers still receive the original top-level title, body and URL and display the same single notification. The updated worker additionally understands a declarative-only payload. This removes a dependency on worker startup; it cannot force delivery through a broken Apple/device connection or override the user's notification settings.
+Send one backwards-compatible declarative message (`web_push: 8030`, `mutable: false`) per alert. On supporting Apple platforms (iOS/iPadOS 18.4 and later), the platform can display the title/body and navigate to the section without launching the site's service worker. Older browsers and previously installed workers still receive the original top-level title, body and URL and display the same single notification. The updated worker additionally understands a declarative-only payload. This removes a dependency on worker startup; it cannot force delivery through a broken Apple/device connection or override the user's notification settings.
 
-Shipping WebKit requires absolute navigation and icon URLs. A live diagnostic using relative URLs was accepted by the provider but did not appear on the phone; WebKit source inspection revealed that incompatibility. The builder now requires an explicitly known, approved subscription origin and otherwise keeps the established legacy payload. Production callers currently supply no origin, so native display is not enabled for seat alerts. Diagnostic tests may supply the confirmed Vercel origin. Full URLs preserve exact index and term; unknown origins, invalid external links and oversized envelopes fall back safely. No origin migration or additional Supabase query is introduced. Native display remains unverified pending a corrected locked-screen test.
+Shipping WebKit requires absolute navigation and icon URLs. A live diagnostic using relative URLs was accepted by the provider but did not appear on the phone; WebKit source inspection revealed that incompatibility. The builder now requires an explicitly known, approved subscription origin and otherwise keeps the established legacy payload. Both production senders and the Settings test sender use the app_origin field from the existing recipient lookup. Existing subscriptions register their current origin once when the app next checks notification status; new subscriptions include it in their existing registration write. The confirmed test phone was backfilled individually, without guessing other installations. Full URLs preserve exact index and term; unknown origins, invalid external links and oversized envelopes fall back safely. The additive field is documented in docs/sql/push-origin.sql and applied before rollout. No per-alert query or background keepalive is added; recipient rows are slightly larger by the origin string, and each existing installation makes one small registration update. The user confirmed the corrected test appeared while locked on Rutgers Wi-Fi, without the imperative-handler suffix. This is one successful delivery, not proof that all intermittent delivery stalls are solved or a precise end-to-end latency measurement.
 
 Immutable declarative delivery does not run the worker's `push` handler on supporting platforms. Therefore the absence of a `sw-push` diagnostic callback is expected for that path and cannot establish failure. Explicit user confirmation checks locked-screen appearance; tapping a labeled test can still produce app-start/section-route diagnostics. A test title ending in `updated` identifies the older imperative handler; a direct-display test retains its original title. Receipt callbacks from the legacy path include the return network trip and logging time, and are not precise banner timestamps.
 
@@ -58,3 +58,17 @@ sudo systemctl status poll-worker --no-pager
 ```
 
 Confirm its startup log says `base interval 250ms + up to 100ms jitter` and `independent semester feeds enabled (maximum 4 in flight)`. Do not claim that the isolated worker is live until the laptop update and running status are verified.
+
+## Ubuntu rollout
+
+After the web deployment is ready, update the existing checkout and restart the worker:
+
+```bash
+cd ~/RUABSniper/backend
+git pull --ff-only
+npm ci
+sudo systemctl restart poll-worker
+sudo systemctl status poll-worker --no-pager
+```
+
+The service should show active (running). Existing enabled devices need only reopen the updated app once to register their origin; no permission reset or resubscription is required. The test phone already has its origin recorded.

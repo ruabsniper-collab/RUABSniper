@@ -1,4 +1,4 @@
-type Subscription = { endpoint: string; p256dh: string; auth: string };
+type Subscription = { endpoint: string; p256dh: string; auth: string; app_origin?: string | null };
 type Dependencies = {
   lookup(deviceId: string): Promise<Subscription | null>;
   send(subscription: Subscription): Promise<void>;

@@ -3,7 +3,7 @@
 const NAV_CACHE = "ruab-notification-navigation-v1";
 const NAV_KEY = new URL("/__ruab_notification_navigation__", self.location.origin).href;
 const NAV_TTL_MS = 120_000;
-const NAV_VERSION = "2026.12.11.3";
+const NAV_VERSION = "2026.12.12.1";
 let navigationWork = Promise.resolve();
 let latestClickId;
 function navigationStore(work) {
