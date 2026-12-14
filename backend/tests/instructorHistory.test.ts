@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { matchSections, soleInstructor, mathLectures } from "../scripts/instructor-grades.mjs";
+import { matchSections, soleInstructor, mathLectures, listingLabel } from "../scripts/instructor-grades.mjs";
 import { GRADE_SOURCE, summarizeGrades } from "../../web/src/lib/gradeHistory.js";
 import { loadInstructors } from "../../web/src/lib/instructorHistory.js";
 
@@ -26,13 +26,18 @@ test("lecture ranges require matching schedule names and exclude recitation inst
   assert.deepEqual(matchSections(rows,[[code,"H1",["HOU, DENNIS","SHTELEN"]],[code,"H2",["HOU, DENNIS"]],[code,"H3",["SHTELEN, ANNA"]]],lectures),
     [{...rows[0],name:"SHTELEN, VLADIMIR"}]);
 });
+test("surname and shared listings stay distinct from individual identities",()=>{
+  assert.equal(listingLabel(["HOVE"]), "HOVE");
+  assert.equal(listingLabel(["HOVE","DOE, JANE","HOVE"]), "DOE, JANE + HOVE");
+  assert.equal(listingLabel(["HOVE","STAFF"]), null);
+  assert.equal(listingLabel(["HOVE, E."]), null);
+});
 test("every attributed grade is a subset of the same course, term and letter grade",()=>{
   const read = (file:string)=>JSON.parse(readFileSync(new URL(file,import.meta.url),"utf8"));
-  const dir="../../web/public/data/instructors/2026-12-14/";
+  const dir="../../web/public/data/instructors/2026-12-14-listings/";
   let grades=0, groups=0, courses=0;
   for (const file of readdirSync(new URL(dir,import.meta.url))) {
-    if (file === "640-lectures.json") continue;
-    const histories=read(dir+(file === "640.json" ? "640-lectures.json" : file));
+    const histories=read(dir+file);
     const base=read("../../web/public"+GRADE_SOURCE.dataPath+"/"+file);
     for (const code of Object.keys(histories)) {
       assert.match(code,/^01:/);
@@ -44,7 +49,7 @@ test("every attributed grade is a subset of the same course, term and letter gra
       }
       for (const name of Object.keys(histories[code])) {
         groups++;
-        assert.equal(soleInstructor([name]),name);
+        assert.equal(listingLabel(name.split(" + ")),name);
         for (const [key, counts] of Object.entries(histories[code][name]) as [string,number[]][]) {
           assert.equal(counts.length,7);
           assert.ok(counts.reduce((a,b)=>a+b,0)>=10);
@@ -54,7 +59,7 @@ test("every attributed grade is a subset of the same course, term and letter gra
       }
     }
   }
-  assert.deepEqual([courses,groups,grades],[1587,4761,579568]);
+  assert.deepEqual([courses,groups,grades],[2108,8284,993239]);
 });
 test("instructor picker excludes unsupported listings and keeps course totals separate",async t=>{
   const stub=t.mock.method(globalThis,"fetch",async (url:string)=>new Response(readFileSync(new URL("../../web/public"+url,import.meta.url))));

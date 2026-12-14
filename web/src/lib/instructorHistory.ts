@@ -7,8 +7,7 @@ type Subject = Record<string, Record<string, Record<string, number[]>>>;
 export async function loadInstructors(course: string, signal: AbortSignal): Promise<InstructorHistory> {
   const subject = /^01:(\d{3}):\d{3}$/.exec(course)?.[1];
   if (!subject || !subjects.includes(subject)) return {};
-  const filename = subject === "640" ? "640-lectures" : subject;
-  const response = await fetch("/data/instructors/2026-12-14/" + filename + ".json", {
+  const response = await fetch("/data/instructors/2026-12-14-listings/" + subject + ".json", {
     signal: typeof AbortSignal.any === "function" ? AbortSignal.any([signal, AbortSignal.timeout(12000)]) : signal,
   });
   if (!response.ok) throw new Error("Instructor grades unavailable");

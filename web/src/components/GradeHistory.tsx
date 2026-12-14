@@ -28,13 +28,14 @@ export function GradeHistory({ courseCode, listed = [] }: { courseCode: string |
   }, [courseCode, attempt]);
   const terms = instructor ? instructors[instructor] : history?.terms ?? [];
   const names = Object.keys(instructors).sort();
-  const missing = [...new Set(listed)].filter(name => name.includes(", ") && !names.includes(name)).sort();
+  const individual = names.filter(n => !n.includes(" + ") && n.includes(", "));
+  const surnames = names.filter(n => !n.includes(" + ") && !n.includes(", "));
+  const teams = names.filter(n => n.includes(" + "));
+  const missing = [...new Set(listed)].filter(name => name.includes(", ") &&
+    !names.some(group => group.split(" + ").some(n => n === name || n === name.split(",")[0]))).sort();
   const selectedTerms = terms.filter(term => selection === "all" || gradeRecordKey(term) === selection);
   const includesCombinedHistory = terms.some(term => term.period);
   const summary = summarizeGrades(selectedTerms);
-  const comparable = terms.filter(term => !term.period)
-    .sort((a,b) => b.year - a.year || b.code - a.code)
-    .map(term => ({ term, ...summarizeGrades([term]) })).filter(row => row.gpa != null);
   const outsideRelease = Boolean(courseCode && !GRADE_SOURCE.units.includes(courseCode.slice(0, 2)));
   return <section className="grade-history" aria-label={`Grade history${courseCode ? ` for ${courseCode}` : ""}`} aria-busy={loading}>
     <div className="grade-history-heading"><div><h2>Grade history</h2><p>{courseCode ? `${courseCode} · ` : ""}{instructor || "All instructors"}</p></div>
@@ -45,20 +46,25 @@ export function GradeHistory({ courseCode, listed = [] }: { courseCode: string |
       </div> : <>
       {namesFailed && <p className="hint">Instructor breakdown unavailable. <button className="filter-reset" onClick={() => setAttempt(value => value + 1)}>Retry</button></p>}
       <div className="grade-pickers">
-      {Object.keys(instructors).length > 0 && <label className="grade-term-picker"><span>Instructor</span>
+      {names.length > 0 && <label className="grade-term-picker"><span>Instructor</span>
         <select className="input" value={instructor} onChange={e => { setInstructor(e.target.value); setSelection("all"); }}>
           <option value="">All instructors</option>
-          {names.map(name => <option key={name}>{name}</option>)}
+          {individual.map(name => <option key={name}>{name}</option>)}
+          {surnames.length > 0 && <optgroup label="Surname only">{surnames.map(name => <option key={name}>{name}</option>)}</optgroup>}
+          {teams.length > 0 && <optgroup label="Shared sections">{teams.map(name => <option key={name}>{name}</option>)}</optgroup>}
           {missing.length > 0 && <optgroup label="No matching grade history">
             {missing.map(name => <option key={name} disabled>{name} · No data</option>)}
           </optgroup>}
         </select>
       </label>}
-      <label className="grade-term-picker"><span>{includesCombinedHistory ? "Period" : "Semester"}</span><select className="input" aria-label={`Grade history period for ${courseCode}`} value={selection} onChange={e => setSelection(e.target.value)}>
-        <option value="all">{includesCombinedHistory ? "All available history" : "All semesters"}</option>{terms.map(term => <option key={gradeRecordKey(term)} value={gradeRecordKey(term)}>{gradeRecordLabel(term)}</option>)}
-      </select></label>
+      {terms.length > 1 && <label className="grade-term-picker"><span>{includesCombinedHistory ? "Period" : "Semester"}</span><select className="input" aria-label={`Grade history period for ${courseCode}`} value={selection} onChange={e => setSelection(e.target.value)}>
+        <option value="all">{includesCombinedHistory ? "All available history" : "All semesters"}</option>{terms.map(term => {
+          const { gpa } = summarizeGrades([term]);
+          return <option key={gradeRecordKey(term)} value={gradeRecordKey(term)}>{gradeRecordLabel(term)}{gpa == null ? "" : ` · ${gpa.toFixed(2)} GPA`}</option>;
+        })}
+      </select></label>}
       </div>
-      {instructor && <p className="grade-scope">{courseCode?.startsWith("01:640:") ? "Includes sections matched to the archived math lecture schedule." : "Sections listing only this instructor in archived schedules."} Terms with fewer than 10 letter grades are excluded.</p>}
+      {instructor && <p className="grade-scope">{teams.includes(instructor) ? "Shared section grades for this group as listed by Rutgers." : surnames.includes(instructor) ? "Rutgers listed only this surname. Different instructors may share it." : courseCode?.startsWith("01:640:") ? "Includes sections matched to the archived math lecture schedule." : "Sections listing only this instructor in archived schedules."} Terms with fewer than 10 letter grades are excluded.</p>}
       <div className="grade-summary">
         <div className={`grade-summary-gpa ${summary.gpa === null ? "" : `gpa-${gpaTone(summary.gpa)}`}`}><span>Average GPA</span><strong>{summary.gpa === null ? "—" : summary.gpa.toFixed(2)}</strong><span>out of 4.00</span></div>
         <div><strong>{summary.aRate === null ? "—" : `${(summary.aRate * 100).toFixed(1)}%`}</strong><span>Earned an A</span></div>
@@ -72,16 +78,6 @@ export function GradeHistory({ courseCode, listed = [] }: { courseCode: string |
           <span className="grade-letter">{grade}</span><span className="grade-track" aria-hidden="true"><span style={{ width: `${percent * 100}%` }} /></span><span className="grade-count">{countLabel(count)}</span><span className="grade-percent">{(percent * 100).toFixed(1)}%</span>
         </div>)}
       </div> : <p className="hint">No letter grades were reported for this selection.</p>}
-      {comparable.length >= 2 && <details className="grade-compare">
-        <summary>Compare semesters</summary>
-        {comparable.map(({ term, gpa, letterGrades }) =>
-          <button key={gradeRecordKey(term)} aria-pressed={selection === gradeRecordKey(term)}
-            onClick={() => setSelection(selection === gradeRecordKey(term) ? "all" : gradeRecordKey(term))}>
-            <span>{gradeRecordLabel(term)}</span>
-            <span>{countLabel(letterGrades)} {letterGrades === 1 ? "grade" : "grades"}</span>
-            <strong className={`gpa-${gpaTone(gpa!)}`}>{gpa!.toFixed(2)}</strong>
-          </button>)}
-      </details>}
     </>}
   </section>;
 }

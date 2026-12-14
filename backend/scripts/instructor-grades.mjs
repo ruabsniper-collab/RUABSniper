@@ -73,6 +73,16 @@ export function mathLectures(html) {
   return map;
 }
 
+// Preserve exactly what the schedule identifies. Never expand a surname
+// from today's ratings, or credit each team member with the same grades.
+export function listingLabel(names) {
+  if (!names.length || names.some(n => typeof n !== "string")) return null;
+  const group = [...new Set(names.map(n => n.toUpperCase().trim().replace(/\s+/g," ")))].sort();
+  if (group.some(n => /\b(STAFF|TBA|TBD|UNKNOWN|INSTRUCTOR|DEPARTMENT|ARRANGED|FACULTY|VARIOUS|PENDING|ASSIGNED)\b/.test(n)
+    || !(soleInstructor([n]) || /^[\p{L}][\p{L}'’ -]+$/u.test(n)))) return null;
+  return group.join(" + ");
+}
+
 export function matchSections(grades, listings, lectures = new Map()) {
   const key = (course, section) => course + ":" + normalizedSection(section);
   const map = new Map(), seen = new Set(), ambiguous = new Set();
@@ -84,7 +94,7 @@ export function matchSections(grades, listings, lectures = new Map()) {
       const listed = n.trim().toUpperCase();
       return listed === lecturer.split(",")[0] || listed === lecturer || listed.startsWith(lecturer+" ");
     });
-    map.set(id, map.has(id) ? null : lectures.has(id) ? (confirmed ? lecturer : null) : soleInstructor(names));
+    map.set(id, map.has(id) ? null : lectures.has(id) ? (confirmed ? lecturer : null) : listingLabel(names));
   }
   for (const {course,section} of grades) {
     const id = key(course,section);
@@ -177,10 +187,10 @@ async function run() {
       courses++;
     }
   }
-  const dir = join(root,"web/public/data/instructors/2026-12-14");
+  const dir = join(root,"web/public/data/instructors/2026-12-14-listings");
   mkdirSync(dir,{recursive:true});
   writeFileSync(join(root,"web/src/data/instructor-subjects.json"), JSON.stringify(Object.keys(subjects).sort())+"\n");
-  for (const [subject,data] of Object.entries(subjects)) writeFileSync(join(dir,subject==="640"?"640-lectures.json":subject+".json"), JSON.stringify(data));
+  for (const [subject,data] of Object.entries(subjects)) writeFileSync(join(dir,subject+".json"), JSON.stringify(data));
   writeFileSync(join(root,"backend/data/instructor-grade-sources.json"),JSON.stringify({workbookHash,hashes,grades,groups,courses},null,2)+"\n");
   console.log({grades,groups,courses,subjects:Object.keys(subjects).length});
 }

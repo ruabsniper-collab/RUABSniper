@@ -5,6 +5,22 @@ import {compatibleProfessorFirstName, trustedRating} from '../../web/src/lib/pro
 import {planRmpRefresh,type SavedRmpMatch} from '../lib/rmpRefresh.js';
 
 import {courseInstructors, reviewedName} from '../../web/src/lib/courseInstructors.js';
+import {evidence} from '../scripts/audit-instructors.mjs';
+import matches from '../../web/src/data/course-matches.json' with {type:'json'};
+
+test("catalog matches require course evidence and stay within their reviewed scope", () => {
+  const p={school:{legacyId:825},firstName:"Ada",lastName:"Example",department:"History",courseCodes:[{courseName:"CS111",courseCount:1}]};
+  assert.equal(evidence(p,"01:198:111","Computer Science"),"CS111");
+  assert.equal(evidence(p,"01:160:111","Chemistry"),undefined);
+  assert.equal(evidence({...p,school:{legacyId:2}},"01:198:111","Computer Science"),undefined);
+  for (const [last,first,id,codes] of matches as unknown as [string,string,string,string[]][]) {
+    const section={term_year:2027,term_code:1,instructors:[last]} as Section;
+    for (const code of codes) assert.deepEqual(courseInstructors(section,code),[(last+", "+first).toUpperCase()]);
+    assert.equal(reviewedName(last,id),last+", "+first);
+    assert.equal(reviewedName(last,"0"),last);
+    assert.deepEqual(courseInstructors(section,"99:999:999"),[last]);
+  }
+});
 import type {Section, ProfessorRmpMatch} from '../../web/src/types/db.js';
 
 const candidate=(firstName:string,lastName='Shah',legacyId='3022419'):RmpCandidate=>({firstName,lastName,legacyId,
