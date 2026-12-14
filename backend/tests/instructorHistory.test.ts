@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { matchSections, soleInstructor } from "../scripts/instructor-grades.mjs";
+import { matchSections, soleInstructor, mathLectures } from "../scripts/instructor-grades.mjs";
 import { GRADE_SOURCE, summarizeGrades } from "../../web/src/lib/gradeHistory.js";
 import { loadInstructors } from "../../web/src/lib/instructorHistory.js";
 
@@ -17,12 +17,22 @@ test("single full instructor, exact listing and unambiguous section required",()
   assert.deepEqual(matchSections(rows,[...source,...source]),[]);
   assert.deepEqual(matchSections([...rows,{course,section:"01"}],source),[]);
 });
+test("lecture ranges require matching schedule names and exclude recitation instructors",()=>{
+  const code="01:640:152";
+  const lectures=mathLectures(`<h2>01:640:152 - Calculus</h2><table><tr><th>Section</th><th>Instructor</th><th>Meeting Type</th></tr>
+    <tr><td>H1-H3</td><td>Shtelen, Vladimir V</td><td>Lecture</td></tr>
+    <tr><td>H1</td><td>Hou, Dennis</td><td>Recitation</td></tr></table>`);
+  const rows=["H1","H2","H3"].map(section=>({course:code,section}));
+  assert.deepEqual(matchSections(rows,[[code,"H1",["HOU, DENNIS","SHTELEN"]],[code,"H2",["HOU, DENNIS"]],[code,"H3",["SHTELEN, ANNA"]]],lectures),
+    [{...rows[0],name:"SHTELEN, VLADIMIR"}]);
+});
 test("every attributed grade is a subset of the same course, term and letter grade",()=>{
   const read = (file:string)=>JSON.parse(readFileSync(new URL(file,import.meta.url),"utf8"));
   const dir="../../web/public/data/instructors/2026-12-14/";
   let grades=0, groups=0, courses=0;
   for (const file of readdirSync(new URL(dir,import.meta.url))) {
-    const histories=read(dir+file);
+    if (file === "640-lectures.json") continue;
+    const histories=read(dir+(file === "640.json" ? "640-lectures.json" : file));
     const base=read("../../web/public"+GRADE_SOURCE.dataPath+"/"+file);
     for (const code of Object.keys(histories)) {
       assert.match(code,/^01:/);
@@ -44,13 +54,16 @@ test("every attributed grade is a subset of the same course, term and letter gra
       }
     }
   }
-  assert.deepEqual([courses,groups,grades],[1584,4273,510451]);
+  assert.deepEqual([courses,groups,grades],[1587,4761,579568]);
 });
 test("instructor picker excludes unsupported listings and keeps course totals separate",async t=>{
   const stub=t.mock.method(globalThis,"fetch",async (url:string)=>new Response(readFileSync(new URL("../../web/public"+url,import.meta.url))));
   const signal=new AbortController().signal;
   assert.deepEqual(await loadInstructors("14:160:307",signal),{});
   assert.equal(stub.mock.calls.length,0);
+  const calc = await loadInstructors("01:640:152",signal);
+  assert.equal(summarizeGrades(calc["SHTELEN, VLADIMIR"]).letterGrades,150);
+  assert.equal(calc["VASQUEZ, JENNIFER"],undefined);
   const result=await loadInstructors(course,signal);
   assert.equal(result[name].length,6);
   const stats=summarizeGrades(result[name]);

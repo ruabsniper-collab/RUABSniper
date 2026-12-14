@@ -13,8 +13,29 @@ const reviewed = [
   ["govindarajoo", "geeta", "445220", ["01:160:311"]],
   // https://dbm.rutgers.edu/undergraduate/microbiology/courses/11-680-390
   ["rauschenbach", "ines", "1427420", ["11:680:390"]],
-  // https://iw3.math.rutgers.edu/schedule/courses/01-640-251-table.html
-  ["shtelen", "vladimir", "209196", ["01:640:251"]],
+  // New Brunswick math faculty, checked against the department directory
+  // and teaching schedules. Only use on the listed Spring 2027 math courses.
+  // https://math.rutgers.edu/people/lecturers
+  // https://iw3.math.rutgers.edu/schedule/undergraduate-2026-spring.html
+  // https://iw3.math.rutgers.edu/schedule/undergraduate-2026-fall.html
+  ["shtelen", "vladimir", "209196", ["01:640:152", "01:640:251"]],
+  ["vasquez", "jennifer", "2817362", ["01:640:152"]],
+  ["scheiman", "david", "859214", ["01:640:250", "01:640:251"]],
+  ["guadagni", "joseph", "2256203", ["01:640:135", "01:640:251"]],
+  ["sprague", "gabriela", "2737650", ["01:640:112", "01:640:251"]],
+  ["benedict", "krista", "1679982", ["01:640:111"]],
+  ["o'halloran", "roger", "2893554", ["01:640:026", "01:640:103"]],
+  ["hiveley", "aurora", "3127316", ["01:640:244"]],
+  ["alexander", "christopher", "3146697", ["01:640:421"]],
+  ["bifulco", "christina", "2759955", ["01:640:106"]],
+  ["abadir", "rasha", "2699414", ["01:640:112", "01:640:250"]],
+  ["sequin", "matthew", "1862610", ["01:640:130"]],
+  ["forgoston", "sacha", "2183261", ["01:640:104", "01:640:106"]],
+  ["dunkelman", "jodi", "2876484", ["01:640:103"]],
+  ["bahri", "mohamed", "3058081", ["01:640:250"]],
+  ["matveev", "konstantin", "2512871", ["01:640:250", "01:640:478"]],
+  ["kontorovich", "alex", "2055469", ["01:640:311", "01:640:492"]],
+  ["hamlin", "joy", "2892746", ["01:640:244", "01:640:300", "01:640:350"]],
 ] as const;
 
 const bySurname = new Map<string, { full: string; id: string; courses: readonly string[] }>();

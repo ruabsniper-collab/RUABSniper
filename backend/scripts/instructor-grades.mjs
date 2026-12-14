@@ -48,12 +48,43 @@ export function soleInstructor(names) {
   return name;
 }
 
-export function matchSections(grades, listings) {
+// Math publishes lecture assignments separately from recitations. A range
+// such as H1-H3 identifies the lecturer for all three sections.
+export function mathLectures(html) {
+  const map = new Map();
+  for (const block of html.split(/<h2\b/i)) {
+    const course = block.match(/(01:640:\d{3}) -/)?.[1];
+    if (!course) continue;
+    const [header,...rows] = block.split("</table>")[0].split("<tr>").slice(1);
+    const columns = [...(header ?? "").matchAll(/<th>(.*?)<\/th>/g)].map(m=>m[1]);
+    for (const row of rows) {
+      const cells = [...row.matchAll(/<td[^>]*>(.*?)<\/td>/gs)].map(m=>m[1].replace(/<[^>]*>/g,"").trim());
+      const field = key => cells[columns.indexOf(key)];
+      if (field("Meeting Type") !== "Lecture") continue;
+      const range = field("Section")?.match(/^([A-Z]?)(\d{1,2})(?:-\1(\d{1,2}))?$/);
+      if (!range) continue;
+      const name = soleInstructor([field("Instructor")])?.replace(/ [A-Z]\.?$/, "") ?? null;
+      for (let n=Number(range[2]);n<=Number(range[3]??range[2]);n++) {
+        const key = course+":"+normalizedSection(range[1]+n);
+        map.set(key, map.has(key) ? null : name);
+      }
+    }
+  }
+  return map;
+}
+
+export function matchSections(grades, listings, lectures = new Map()) {
   const key = (course, section) => course + ":" + normalizedSection(section);
   const map = new Map(), seen = new Set(), ambiguous = new Set();
   for (const [course, number, names] of listings) {
     const id = key(course, number);
-    map.set(id, map.has(id) ? null : soleInstructor(names));
+    const lecturer = lectures.get(id);
+    const matches = lecturer ? names.filter(n => n?.trim().toUpperCase().split(",")[0] === lecturer.split(",")[0]) : [];
+    const confirmed = matches.length && matches.every(n => {
+      const listed = n.trim().toUpperCase();
+      return listed === lecturer.split(",")[0] || listed === lecturer || listed.startsWith(lecturer+" ");
+    });
+    map.set(id, map.has(id) ? null : lectures.has(id) ? (confirmed ? lecturer : null) : soleInstructor(names));
   }
   for (const {course,section} of grades) {
     const id = key(course,section);
@@ -104,7 +135,22 @@ async function run() {
       await wait(1200);
     }
     hashes[term] = sha(readFileSync(path));
-    const matching = matchSections(rows.filter(row=>row.year+"-"+row.code===term), read(path));
+    let lectures;
+    const season = {1:"spring",7:"summer",9:"fall"}[code];
+    if (season) {
+      const semester = year+"-"+season;
+      const file = join(cache,"math-"+semester+".html");
+      if (!existsSync(file)) {
+        const response = await fetch("https://iw3.math.rutgers.edu/schedule/undergraduate-"+semester+".html",{signal:AbortSignal.timeout(30000)});
+        if (!response.ok) throw new Error("Math schedule unavailable "+semester);
+        writeFileSync(file,await response.text());
+        await wait(1200);
+      }
+      const html = readFileSync(file,"utf8");
+      hashes["math-"+term] = sha(html);
+      lectures = mathLectures(html);
+    }
+    const matching = matchSections(rows.filter(row=>row.year+"-"+row.code===term), read(path), lectures);
     for (const {course,name,counts} of matching) {
       const byName = output[course] ??= {};
       const byTerm = byName[name] ??= {};
@@ -134,7 +180,7 @@ async function run() {
   const dir = join(root,"web/public/data/instructors/2026-12-14");
   mkdirSync(dir,{recursive:true});
   writeFileSync(join(root,"web/src/data/instructor-subjects.json"), JSON.stringify(Object.keys(subjects).sort())+"\n");
-  for (const [subject,data] of Object.entries(subjects)) writeFileSync(join(dir,subject+".json"), JSON.stringify(data));
+  for (const [subject,data] of Object.entries(subjects)) writeFileSync(join(dir,subject==="640"?"640-lectures.json":subject+".json"), JSON.stringify(data));
   writeFileSync(join(root,"backend/data/instructor-grade-sources.json"),JSON.stringify({workbookHash,hashes,grades,groups,courses},null,2)+"\n");
   console.log({grades,groups,courses,subjects:Object.keys(subjects).length});
 }
