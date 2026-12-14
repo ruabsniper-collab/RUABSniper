@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { SectionWithCourse } from "../types/db";
-import type { Term } from "../lib/term";
+import { termLabel, type Term } from "../lib/term";
 import { supabase } from "../lib/supabase";
 
 type Stats = { index_number: string; openings: number; completed: number; median_ms: number | null };
@@ -41,10 +41,10 @@ export function SeatHistory({ sections, term }: { sections: SectionWithCourse[];
   }, [expanded, indexes, attempt, term.year, term.code]);
 
   return <details className="seat-history" onToggle={event => setExpanded(event.currentTarget.open)}>
-    <summary>Seat openings <span>Last 30 days</span></summary>
+    <summary>Seat openings <span>{termLabel(term)}</span></summary>
     {expanded && (failed ? <p className="hint">History unavailable. <button className="filter-reset" onClick={() => retry(n => n+1)}>Retry</button></p> :
       !stats ? <div role="status" aria-label="Loading openings" className="skeleton-row" /> :
-      !stats.size ? <p className="hint">No openings recorded yet for these sections.</p> :
+      !stats.size ? <p className="hint">No saved history for these sections yet. Seats may have opened before tracking began or while it was offline.</p> :
       <div className="seat-stats">
         {sections.map(section => {
           const row = stats.get(section.index_number);
@@ -57,7 +57,7 @@ export function SeatHistory({ sections, term }: { sections: SectionWithCourse[];
                 (row.completed < row.openings ? " ("+row.completed+" timed)" : "")}</small></div>
           </div>;
         })}
+        <p className="hint">Only openings RUAB observed in the past 30 days are shown. Coverage may be partial. Durations require both an opening and a close.</p>
       </div>)}
-    <p className="hint">Only observed openings appear here. Timing requires seeing both the opening and the close.</p>
   </details>;
 }
