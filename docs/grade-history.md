@@ -1,5 +1,13 @@
 # Rutgers grade history
 
+## Instructor breakdowns (December 14)
+
+Data comes from Rutgers University through the [Grades LLC archive](https://foia.grades.llc/schools/rutgers) and the [Rutgers Schedule of Classes](https://classes.rutgers.edu/). The instructor picker is a subset of the SAS workbook. It adds no grades to the default course totals. It covers 510,451 letter grades, 4,273 course/name combinations and 1,584 courses in 72 subjects from Spring 2021 through Spring 2026. Withdrawals use the original course totals and only appear when the selected records have complete outcome data.
+
+The archived schedule lists the instructor assigned to the section. This is not proof of who graded each student. Join only New Brunswick listings with a matching year, term, full course code and section number. Drop ambiguous section keys on either side, surname-only records, co-taught sections, staff placeholders, and instructor/course terms with fewer than ten letter grades. Winter 2021 had no matching archived schedule. The other schools' aggregate releases cannot establish section instructors.
+
+With the original pinned workbook in `backend/node_modules/.cache/grade-history/rutgers.xlsx`, run `node backend/scripts/instructor-grades.mjs` from the repository root. This uses Windows tar or Unix unzip and caches the public schedule extracts by term. Review any differences in the recorded SHA-256 digests in `backend/data/instructor-grade-sources.json` before publishing. The importer reconciles workbook counts to the existing course histories and the tests bound each named grade count by that same semester's course total. Instructor files are split by subject and only requested on a course page. Bump the instructor data directory and the loader together on future releases.
+
 ## All-school extension (December 6)
 
 The `/data/grades/2026-12-06-all-schools/` release preserves all 5,878 previously covered courses and adds **841,188 letter grades across 4,788 exact course histories**. This includes 2,703 new course identities, bringing the full dataset to **8,581 courses, 241 subject codes and 23 school codes**. Older distributions now extend ROTC, SC&I, Education, Mason Gross, Social Work, Bloustein, SEBS, Psychology, Pharmacy, Business, labor studies and Nursing, including their published graduate listings. SAS and Engineering retain their existing records.

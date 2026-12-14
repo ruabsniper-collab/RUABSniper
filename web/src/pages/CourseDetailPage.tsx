@@ -11,6 +11,7 @@ import { showToast } from "../lib/toast";
 import type { SectionWithCourse } from "../types/db";
 import type { Term } from "../lib/term";
 import { GradeHistory } from "../components/GradeHistory";
+import { SeatHistory } from "../components/SeatHistory";
 import { gradeCourseCode } from "../lib/gradeHistory";
 import { PageHeader } from "../components/PageHeader";
 
@@ -120,6 +121,7 @@ export function CourseDetailPage() {
         </div>
       )}
       <div id="grade-history">{gradeCodes.map(code => <GradeHistory key={code ?? "unknown-listing"} courseCode={code} />)}</div>
+      {sections.length > 0 && <SeatHistory key={courseId} sections={sections} term={term} />}
       {sections.length > 0 && <div className="content-heading"><h2>Sections</h2><span>{sections.length} {sections.length === 1 ? "listing" : "listings"}</span></div>}
       <div className="section-list">{sections.map((item) => (
         <SectionRow

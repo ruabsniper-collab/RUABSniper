@@ -1,0 +1,141 @@
+import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { join, resolve } from "node:path";
+import { setTimeout as wait } from "node:timers/promises";
+
+const root = fileURLToPath(new URL("../../", import.meta.url));
+const cache = join(root, "backend/node_modules/.cache/grade-history");
+const read = path => JSON.parse(readFileSync(path, "utf8"));
+const sha = data => createHash("sha256").update(data).digest("hex");
+const workbookHash = "23ba5658bec86df80005dd6c57a3e9c944b4c9a10cc92fd6f1168a987afdfa76";
+const normalizedSection = number => String(number).trim().padStart(2, "0");
+
+// The parser is deliberately specific to the pinned, immutable SAS workbook.
+// Reconcile every cell against the original openpyxl course totals before writing.
+function workbookRows() {
+  const file = join(cache, "rutgers.xlsx");
+  if (sha(readFileSync(file)) !== workbookHash) throw new Error("Unexpected SAS workbook");
+  function extract(path) {
+    const windows = process.platform === "win32";
+    return execFileSync(windows ? "tar" : "unzip", [windows ? "-xOf" : "-p", file, path],
+      { encoding: "utf8", maxBuffer: 60_000_000 });
+  }
+  const strings = [...extract("xl/sharedStrings.xml").matchAll(/<si><t[^>]*>([^<]*)<\/t><\/si>/g)].map(m => m[1]);
+  const sheet = extract("xl/worksheets/sheet1.xml");
+  const rows = [];
+  for (const [, xml] of sheet.matchAll(/<row [^>]*>(.*?)<\/row>/g)) {
+    const row = Array(24).fill(null);
+    for (const [, column, options, value] of xml.matchAll(/<c r="([A-X])\d+"([^>]*?)><v>(\d+)<\/v>/g)) {
+      row[column.charCodeAt(0)-65] = options.includes('t="s"') ? strings[Number(value)] : Number(value);
+    }
+    if (typeof row[0] !== "number") continue;
+    const [year, code, unit, subject, number, section, ...counts] = row;
+    const course = [String(unit).padStart(2,"0"),String(subject).padStart(3,"0"),String(number).padStart(3,"0")].join(":");
+    rows.push({ year, code, course, section, counts: counts.map(c => c ?? 0).concat(0,0) });
+  }
+  if (rows.length !== 43532) throw new Error("Workbook row count mismatch");
+  return rows;
+}
+
+export function soleInstructor(names) {
+  if (!names.length || names.some(n => typeof n !== "string" || !n.trim())) return null;
+  const unique = new Set(names.map(n => n.toUpperCase().trim().replace(/\s+/g," ")));
+  const [name] = unique;
+  if (unique.size !== 1 || !/^[\p{L}][\p{L}.' -]+, [\p{L}][\p{L}.' -]+$/u.test(name)
+    || /\b(STAFF|TBA|TBD|UNKNOWN|INSTRUCTOR)\b/.test(name) || name.split(", ")[1].split(" ")[0].replace(/\./g,"").length<2) return null;
+  return name;
+}
+
+export function matchSections(grades, listings) {
+  const key = (course, section) => course + ":" + normalizedSection(section);
+  const map = new Map(), seen = new Set(), ambiguous = new Set();
+  for (const [course, number, names] of listings) {
+    const id = key(course, number);
+    map.set(id, map.has(id) ? null : soleInstructor(names));
+  }
+  for (const {course,section} of grades) {
+    const id = key(course,section);
+    if (seen.has(id)) ambiguous.add(id);
+    seen.add(id);
+  }
+  const matched = [];
+  for (const row of grades) {
+    const id = key(row.course,row.section);
+    const name = map.get(id);
+    if (name && row.section != null && !ambiguous.has(id)) matched.push({...row,name});
+  }
+  return matched;
+}
+
+async function run() {
+  const rows = workbookRows();
+  const terms = [...new Set(rows.map(row => row.year+"-"+row.code))].sort();
+  const output = {}, hashes = {}, totals = new Map();
+  const manifest = read(join(root, "web/src/data/grade-history-manifest.json"));
+  for (const row of rows) {
+    const id = [row.course,row.year,row.code].join("/");
+    const sum = totals.get(id) ?? Array(20).fill(0);
+    row.counts.forEach((n,i)=> sum[i]+=n);
+    totals.set(id,sum);
+  }
+  for (const subject of new Set(rows.map(row=>row.course.slice(3,6)))) {
+    const data = read(join(root, "web/public", manifest.dataPath, subject+".json"));
+    for (const [course, records] of Object.entries(data)) for (const term of records) {
+      if (term.sourceId !== "sas") continue;
+      const key = [course,term.year,term.code].join("/");
+      if (JSON.stringify(totals.get(key)) !== JSON.stringify(term.counts)) throw new Error("Unreconciled "+key);
+      totals.delete(key);
+    }
+  }
+  if (totals.size) throw new Error("Missing course totals "+totals.size);
+  for (const term of terms) {
+    if (term === "2021-0") continue; // No matching archived NB schedule.
+    const [year,code] = term.split("-");
+    const path = join(cache, "sections-"+term+".json");
+    if (!existsSync(path)) {
+      const response = await fetch("https://sis.rutgers.edu/soc/api/courses.json?year="+year+"&term="+code+"&campus=NB", {signal:AbortSignal.timeout(30000)});
+      if (!response.ok) throw new Error("Schedule unavailable "+term);
+      const data = await response.json();
+      const list = data.filter(c=>c.courseString?.startsWith("01:")).flatMap(c=>c.sections.map(s=>[c.courseString,s.number,s.instructors?.map(i=>i.name)??[]]));
+      if (!list.length) throw new Error("No sections "+term);
+      writeFileSync(path,JSON.stringify(list));
+      await wait(1200);
+    }
+    hashes[term] = sha(readFileSync(path));
+    const matching = matchSections(rows.filter(row=>row.year+"-"+row.code===term), read(path));
+    for (const {course,name,counts} of matching) {
+      const byName = output[course] ??= {};
+      const byTerm = byName[name] ??= {};
+      const total = byTerm[term] ??= Array(7).fill(0);
+      for(let i=0;i<7;i++) total[i]+=counts[i];
+      total[6]+=counts[16]; // XF is included in F.
+    }
+  }
+  // Suppress small named groups even if the underlying section is public.
+  const subjects = {};
+  let grades = 0, groups = 0, courses = 0;
+  for (const [course, byName] of Object.entries(output)) {
+    for (const [name, byTerm] of Object.entries(byName)) {
+      for (const [term,counts] of Object.entries(byTerm)) {
+        const size = counts.reduce((a,b)=>a+b,0);
+        if (size < 10) delete byTerm[term];
+        else grades+=size;
+      }
+      if (!Object.keys(byTerm).length) delete byName[name];
+      else groups++;
+    }
+    if (Object.keys(byName).length) {
+      (subjects[course.slice(3,6)] ??= {})[course] = byName;
+      courses++;
+    }
+  }
+  const dir = join(root,"web/public/data/instructors/2026-12-14");
+  mkdirSync(dir,{recursive:true});
+  writeFileSync(join(root,"web/src/data/instructor-subjects.json"), JSON.stringify(Object.keys(subjects).sort())+"\n");
+  for (const [subject,data] of Object.entries(subjects)) writeFileSync(join(dir,subject+".json"), JSON.stringify(data));
+  writeFileSync(join(root,"backend/data/instructor-grade-sources.json"),JSON.stringify({workbookHash,hashes,grades,groups,courses},null,2)+"\n");
+  console.log({grades,groups,courses,subjects:Object.keys(subjects).length});
+}
+if (process.argv[1] && resolve(process.argv[1])===fileURLToPath(import.meta.url)) await run();
