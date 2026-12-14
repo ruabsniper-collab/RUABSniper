@@ -47,7 +47,7 @@ export default function App() {
       <NotificationNavigation />
       <main className="app-main">
         {TABS.filter(({ path }) => visitedTabs.has(path) || pathname === path).map(({ path, Page }) => (
-          <div key={path} style={{ display: !onStackPage && pathname === path ? "block" : "none" }}>
+          <div key={path} className="page-surface" style={{ display: !onStackPage && pathname === path ? "block" : "none" }}>
             <Suspense fallback={<div className="skeleton-row" style={{ height: 120 }} />}>
               <Page />
             </Suspense>
@@ -55,11 +55,11 @@ export default function App() {
         ))}
         {onStackPage && (
           <Suspense fallback={<div className="skeleton-row" style={{ height: 120 }} />}>
-            <Routes>
+            <div className="page-surface" key={pathname}><Routes>
               <Route path="/course/:courseId" element={<CourseDetailPage />} />
               <Route path="/register" element={<RegisterPage key={search} />} />
               <Route path="/watches/open" element={<OpenSnipesPage />} />
-            </Routes>
+            </Routes></div>
           </Suspense>
         )}
       </main>

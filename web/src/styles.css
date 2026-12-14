@@ -890,9 +890,22 @@ button:focus-visible {
 .grade-history { margin: 20px 0; padding: 24px; border: 1px solid var(--border); border-radius: 24px; background: var(--card-bg); box-shadow: var(--shadow-card); }
 .grade-history-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .grade-history-heading h2 { margin: 0; font-size: 21px; letter-spacing: -0.035em; }
+.seat-history { margin: 16px 0; padding: 0 18px; border: 1px solid var(--border); background: var(--card-bg); border-radius: 20px; }
+.seat-history summary { padding: 17px 0; cursor: pointer; font-weight: 650; }
+.seat-history summary span { margin-left: 6px; font-size: 12px; color: var(--muted); font-weight: 500; }
+.seat-stat { display: flex; gap: 8px; justify-content: space-between; padding: 12px 0; border-top: 1px solid var(--border); font-size: 14px; font-variant-numeric: tabular-nums; }
+.seat-stat div:last-child { text-align: right; }
+.seat-stat small { display: block; margin-top: 4px; color: var(--muted); }
+.seat-history .hint { margin: 0 0 16px; }
+@media (prefers-reduced-motion: no-preference) {
+  .seat-stats { animation: reveal-results 160ms ease-out; }
+}
 .grade-history-heading p { margin: 5px 0 0; color: var(--muted); font-size: 12px; }
 .grade-history-badge { max-width: 44%; text-align: center; padding: 5px 7px; border-radius: 8px; color: var(--muted); background: var(--bg); font-size: 10px; }
-.grade-term-picker { display: flex; flex-direction: column; gap: 7px; margin: 18px 0; color: var(--muted); font-size: 12px; }
+.grade-pickers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 12px; margin: 18px 0; }
+.grade-term-picker { display: flex; flex-direction: column; gap: 7px; min-width: 0; color: var(--muted); font-size: 12px; }
+.grade-scope { color: var(--muted); font-size: 12px; line-height: 1.5; margin: -6px 0 18px; }
+.grade-history-heading div { min-width: 0; overflow-wrap: anywhere; }
 .grade-term-picker .input { width: 100%; min-width: 0; font-size: 16px; }
 .grade-summary { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 10px; margin-bottom: 26px; }
 .grade-summary > div { display: flex; flex-direction: column; justify-content: center; gap: 8px; min-width: 0; padding: 18px 12px; border-radius: 16px; background: var(--bg); }
@@ -1255,27 +1268,61 @@ button:focus-visible {
 /* Skeleton loaders — stand in for "Loading…" text on first load of Search
    and Watches, shaped roughly like the .section-row they'll become. */
 .skeleton-row {
-  height: 96px;
-  border-radius: 18px;
-  margin-bottom: 10px;
-  background: linear-gradient(90deg, var(--card-bg) 25%, var(--border) 37%, var(--card-bg) 63%);
-  background-size: 400% 100%;
+  position: relative;
+  overflow: hidden;
+  height: 164px;
+  border-radius: 22px;
+  border: 1px solid var(--border);
+  margin-bottom: 16px;
+  background: var(--card-bg);
+}
+.skeleton-row::before {
+  content: "";
+  position: absolute;
+  inset: 18px;
+  opacity: .65;
+  background: linear-gradient(var(--border) 0 0) left top / 33% 9px,
+    linear-gradient(var(--border) 0 0) left 26px / 65% 16px,
+    linear-gradient(var(--border) 0 0) right top / 16% 21px,
+    linear-gradient(var(--border) 0 0) left 62px / 45% 12px,
+    linear-gradient(var(--border) 0 0) left 96px / 76% 10px;
+  background-repeat: no-repeat;
+}
+.search-progress {
+  height: 2px;
+  margin-bottom: -2px;
+  overflow: hidden;
+  background: var(--accent-bg);
+  border-radius: 4px;
+}
+.search-progress::after {
+  content: "";
+  display: block;
+  height: 100%;
+  width: 35%;
+  background: var(--accent);
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .skeleton-row {
-    animation: skeleton-shimmer 1.4s ease infinite;
+  .skeleton-row::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(105deg, transparent 23%, color-mix(in srgb, var(--muted) 10%, transparent), transparent 77%);
+    animation: skeleton-shimmer 1.5s ease-in-out infinite;
   }
+  .search-progress::after { animation: search-sweep 1s ease-in-out infinite; }
+  .page-surface, .course-filter-panel { animation: reveal-surface 175ms cubic-bezier(.2,.75,.35,1); }
+  .section-list, .grade-history[aria-busy="false"] { animation: reveal-results 160ms ease-out; }
+  .grade-track > span { transition: width 230ms ease-out; }
 }
-
-@keyframes skeleton-shimmer {
-  0% {
-    background-position: 100% 50%;
-  }
-  100% {
-    background-position: 0% 50%;
-  }
+@keyframes reveal-surface {
+  from { opacity: .5; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
 }
+@keyframes reveal-results { from { opacity: .6; } to { opacity: 1; } }
+@keyframes skeleton-shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+@keyframes search-sweep { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
 
 /* The payoff moment: a watched section flips closed -> open on Watches.
    Plays once (see WatchesPage.tsx's refresh()) as a green flash + a small

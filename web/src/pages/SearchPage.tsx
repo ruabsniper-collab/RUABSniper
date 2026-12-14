@@ -274,13 +274,13 @@ export function SearchPage() {
         scheduleName={scheduleName} scheduleBlocks={mySchedule.length} />
 
       {loading && results.length === 0 ? (
-        <div style={{ marginTop: 12 }}>
+        <div style={{ marginTop: 12 }} role="status" aria-label="Loading courses">
           <div className="skeleton-row" />
           <div className="skeleton-row" />
           <div className="skeleton-row" />
         </div>
       ) : (
-        loading && <p className="hint" role="status">Searching…</p>
+        loading && <div className="search-progress" role="status" aria-label="Searching" />
       )}
       {error && <p className="error-text">{error}</p>}
 
