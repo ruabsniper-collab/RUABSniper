@@ -4,7 +4,7 @@ import { GRADE_SOURCE, getGradeHistory, gpaTone, gradeRecordKey, gradeRecordLabe
 
 const countLabel = (count: number) => count.toLocaleString("en-US");
 
-export function GradeHistory({ courseCode }: { courseCode: string | null }) {
+export function GradeHistory({ courseCode, listed = [] }: { courseCode: string | null; listed?: string[] }) {
   const [history, setHistory] = useState<History | null>(null);
   const [loading, setLoading] = useState(Boolean(courseCode));
   const [failed, setFailed] = useState(false);
@@ -27,6 +27,8 @@ export function GradeHistory({ courseCode }: { courseCode: string | null }) {
     return () => request.abort();
   }, [courseCode, attempt]);
   const terms = instructor ? instructors[instructor] : history?.terms ?? [];
+  const names = Object.keys(instructors).sort();
+  const missing = [...new Set(listed)].filter(name => name.includes(", ") && !names.includes(name)).sort();
   const selectedTerms = terms.filter(term => selection === "all" || gradeRecordKey(term) === selection);
   const includesCombinedHistory = terms.some(term => term.period);
   const summary = summarizeGrades(selectedTerms);
@@ -46,14 +48,17 @@ export function GradeHistory({ courseCode }: { courseCode: string | null }) {
       {Object.keys(instructors).length > 0 && <label className="grade-term-picker"><span>Instructor</span>
         <select className="input" value={instructor} onChange={e => { setInstructor(e.target.value); setSelection("all"); }}>
           <option value="">All instructors</option>
-          {Object.keys(instructors).sort().map(name => <option key={name}>{name}</option>)}
+          {names.map(name => <option key={name}>{name}</option>)}
+          {missing.length > 0 && <optgroup label="No matching grade history">
+            {missing.map(name => <option key={name} disabled>{name} · No data</option>)}
+          </optgroup>}
         </select>
       </label>}
       <label className="grade-term-picker"><span>{includesCombinedHistory ? "Period" : "Semester"}</span><select className="input" aria-label={`Grade history period for ${courseCode}`} value={selection} onChange={e => setSelection(e.target.value)}>
         <option value="all">{includesCombinedHistory ? "All available history" : "All semesters"}</option>{terms.map(term => <option key={gradeRecordKey(term)} value={gradeRecordKey(term)}>{gradeRecordLabel(term)}</option>)}
       </select></label>
       </div>
-      {instructor && <p className="grade-scope">Sections listing only this instructor in archived schedules. Terms with fewer than 10 letter grades are excluded.</p>}
+      {instructor && <p className="grade-scope">{courseCode?.startsWith("01:640:") ? "Includes sections matched to the archived math lecture schedule." : "Sections listing only this instructor in archived schedules."} Terms with fewer than 10 letter grades are excluded.</p>}
       <div className="grade-summary">
         <div className={`grade-summary-gpa ${summary.gpa === null ? "" : `gpa-${gpaTone(summary.gpa)}`}`}><span>Average GPA</span><strong>{summary.gpa === null ? "—" : summary.gpa.toFixed(2)}</strong><span>out of 4.00</span></div>
         <div><strong>{summary.aRate === null ? "—" : `${(summary.aRate * 100).toFixed(1)}%`}</strong><span>Earned an A</span></div>

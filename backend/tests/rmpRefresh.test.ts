@@ -24,6 +24,15 @@ test('a reviewed surname requires its exact course, semester, ID and both profil
     assert.equal(trustedRating({...rating,...wrong}), false);
 });
 
+test("Calculus II resolves both reviewed teachers without borrowing Martin's CS profile", () => {
+  const section = { term_year:2027, term_code:1, instructors:["SHTELEN","MARTIN","VASQUEZ"] } as Section;
+  assert.deepEqual(courseInstructors(section,"01:640:152"), ["SHTELEN, VLADIMIR","MARTIN","VASQUEZ, JENNIFER"]);
+  assert.deepEqual(courseInstructors(section,"01:160:152"),section.instructors);
+  assert.equal(reviewedName("shtelen","209196"),"shtelen, vladimir");
+  assert.equal(reviewedName("vasquez","2817362"),"vasquez, jennifer");
+  assert.equal(reviewedName("vasquez","209196"),"vasquez");
+});
+
 test('distinct reviewed profiles and incompatible middle initials are never decided by popularity', () => {
   const a = candidate("Alex J", "Lee", "1"), b = candidate("Alex M", "Lee", "2");
   assert.equal(pickBestMatch("lee, alex", [a,b]).method, "none");

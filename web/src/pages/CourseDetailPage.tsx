@@ -119,7 +119,8 @@ export function CourseDetailPage() {
           </div>
         </div>
       )}
-      <div id="grade-history">{gradeCodes.map(code => <GradeHistory key={code ?? "unknown-listing"} courseCode={code} />)}</div>
+      <div id="grade-history">{gradeCodes.map(code => <GradeHistory key={code ?? "unknown-listing"} courseCode={code}
+        listed={sections.filter(s => gradeCourseCode(s.courses) === code).flatMap(s => s.instructors)} />)}</div>
       {sections.length > 0 && <div className="content-heading"><h2>Sections</h2><span>{sections.length} {sections.length === 1 ? "listing" : "listings"}</span></div>}
       <div className="section-list">{sections.map((item) => (
         <SectionRow
