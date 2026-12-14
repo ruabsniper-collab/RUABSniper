@@ -39,8 +39,6 @@ import "dotenv/config";
 import { pollOnce, createWorkerLabelCache } from "../lib/pollOnce.js";
 import { termKey, termLabel } from "../lib/term.js";
 import { heartbeatUrl, startMonitor, WorkerHealth } from "../lib/workerHealth.js";
-import { SeatObservations } from "../lib/seatObservations.js";
-import { supabaseAdmin } from "../lib/supabaseAdmin.js";
 import type { Term } from "../lib/term.js";
 import { POLL_INTERVAL_MS, POLL_JITTER_MS, pollDelay } from "../lib/pollTiming.js";
 import { DeliveryPool } from "../lib/deliveryPool.js";
@@ -78,20 +76,6 @@ async function main() {
   if (process.env.WORKER_HEARTBEAT_URL && !ping) console.warn("[health] invalid monitor URL, monitoring disabled");
   const stopMonitor = ping ? startMonitor(health, ping) : undefined;
   if (ping) console.log("[health] external monitoring enabled");
-  const history = process.env.SEAT_HISTORY_ENABLED === "true" ? new SeatObservations(async batch => {
-    const { error } = await supabaseAdmin.from("seat_openings").upsert(batch)
-      .abortSignal(AbortSignal.timeout(5000));
-    if (error) throw error;
-  }) : null;
-  const flush = () => history?.flush().catch(() => console.warn("[history] batch failed, will retry"));
-  const historyTimer = history ? setInterval(flush, 60_000) : undefined;
-  const pruneTimer = history ? setInterval(async () => {
-    try {
-      const { error } = await supabaseAdmin.from("seat_openings").delete()
-        .lt("opened_ms", Date.now() - 30 * 86_400_000).abortSignal(AbortSignal.timeout(5000));
-      if (error) throw error;
-    } catch { console.warn("[history] expiration failed, will retry tomorrow"); }
-  }, 86_400_000) : undefined;
   console.log("[poll-worker] public course-label preloading enabled");
   const feeds = new SemesterPoller(
     (term, signal) => fetchOpenIndexes(term, "NB", signal),
@@ -112,7 +96,6 @@ async function main() {
         },
       });
       health.success(term, observedAt);
-      history?.observe(term, openSet, observedAt);
       if (result.closedAgain > 0) console.log(`[poll-worker] ${result.closedAgain} watch(es) closed again`);
       // Dispatch openings before warming public metadata, across the full watch set.
       labelCache.warm(watchHints.map(watch => ({ year: watch.term_year, code: watch.term_code, index: watch.index_number })));
@@ -138,9 +121,7 @@ async function main() {
         terms.set(termKey(term), term);
       }
       feeds.reconcile([...terms.values()]);
-      const keys = new Set(terms.keys());
-      health.sync(keys, Date.now());
-      history?.retain(keys);
+      health.sync(new Set(terms.keys()), Date.now());
       if (watchHints.length === 0) labelCache.warm([]);
       if (iteration % HEARTBEAT_EVERY === 0) {
         console.log(`[poll-worker] alive — iteration ${iteration}, ${watchHints.length} watch(es) tracked, current watch cycle ${Math.round(performance.now() - startedAt)}ms, previous watch cycles avg ${Math.round(cycleTotalMs / Math.max(1, iteration - 1))}ms, max ${Math.round(longestCycleMs)}ms`);
@@ -163,14 +144,11 @@ async function main() {
   }
 
   stopMonitor?.();
-  clearInterval(historyTimer);
-  clearInterval(pruneTimer);
   await feeds.close();
   await deliveryPool.idle();
   closePushTransport();
   await labelCache.idle();
   await watchSync.close();
-  await flush();
   console.log("[poll-worker] stopping (signal received)");
 }
 
