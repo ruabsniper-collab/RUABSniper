@@ -8,7 +8,7 @@ import { SearchIcon, SettingsIcon } from "./icons";
 
 export type CourseFilterValues = {
   availability: AvailabilityFilter;
-  minGpa: number | null; sortByGpa: boolean;
+  minGpa: number | null; minGradeCount: number; sortByGpa: boolean;
   subjectCode: string; coreCodes: string[]; minRating: number | null; minRatingCount: number;
   creditsFilter: number | null; includeUnrated: boolean; requireRmpMatch: boolean; sortByRating: boolean;
   locations: string[]; filterDays: string[]; earliestStartText: string; latestEndText: string;
@@ -16,13 +16,13 @@ export type CourseFilterValues = {
 };
 export const DEFAULT_COURSE_FILTERS: CourseFilterValues = {
   availability: "all",
-  minGpa: null, sortByGpa: false,
+  minGpa: null, minGradeCount: 0, sortByGpa: false,
   subjectCode: "", coreCodes: [], minRating: null, minRatingCount: 0, creditsFilter: null,
   includeUnrated: false, requireRmpMatch: false, sortByRating: true, locations: [], filterDays: [],
   earliestStartText: "", latestEndText: "", hideConflicts: false, travelBuffer: 30,
 };
 export function activeFilterCount(v: CourseFilterValues): number {
-  return Number(v.minGpa != null) + Number(v.availability !== "all") + Number(Boolean(v.subjectCode)) + v.coreCodes.length + Number(v.minRating != null) + Number(v.minRatingCount > 0) +
+  return Number(v.minGradeCount > 0) + Number(v.minGpa != null) + Number(v.availability !== "all") + Number(Boolean(v.subjectCode)) + v.coreCodes.length + Number(v.minRating != null) + Number(v.minRatingCount > 0) +
     Number(v.creditsFilter != null) + Number(v.requireRmpMatch) + Number(v.locations.length > 0) +
     Number(v.filterDays.length > 0) + Number(Boolean(v.earliestStartText || v.latestEndText)) + Number(v.hideConflicts);
 }
@@ -34,9 +34,10 @@ export function CourseFilters({ query, onQueryChange, value: v, onChange, option
   options: CatalogOptions; optionsLoading: boolean; optionsError: boolean; onRetryOptions: () => void;
   schedules: ScheduleSet[]; activeScheduleId: string; onScheduleChange: (id: string) => void; scheduleName: string; scheduleBlocks: number;
 }) {
+  const [collapsed, setCollapsed] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const count = activeFilterCount(v);
-  const extraCount = Number(v.creditsFilter != null) + Number(v.requireRmpMatch) + Number(v.locations.length > 0) +
+  const extraCount = Number(v.minGradeCount > 0) + Number(v.creditsFilter != null) + Number(v.requireRmpMatch) + Number(v.locations.length > 0) +
     Number(v.filterDays.length > 0) + Number(Boolean(v.earliestStartText || v.latestEndText)) + Number(v.hideConflicts);
   const reset = () => onChange(DEFAULT_COURSE_FILTERS);
   const updateTime = (field: "earliestStartText" | "latestEndText", value: string) => {
@@ -46,7 +47,7 @@ export function CourseFilters({ query, onQueryChange, value: v, onChange, option
     <div className="discovery-toolbar">
       <div className="search-field discovery-search">
         <span className="discovery-search-icon" aria-hidden="true"><SearchIcon /></span>
-        <input className="input search-input" aria-label="Search courses" placeholder="Course, subject, or index" value={query} onChange={e => onQueryChange(e.target.value)} spellCheck={false} />
+        <input className="input search-input" aria-label="Search courses" placeholder="Course, professor, or index" value={query} onChange={e => onQueryChange(e.target.value)} spellCheck={false} />
         {query && <button className="search-clear" aria-label="Clear search" onClick={() => onQueryChange("")}>×</button>}
       </div>
     </div>
@@ -58,6 +59,10 @@ export function CourseFilters({ query, onQueryChange, value: v, onChange, option
       {(count > 0 || !v.sortByRating) && <button className="filter-reset" onClick={reset}>Reset all</button>}
     </div>
 
+    <button className="refinement-fold" aria-controls="search-refinements" aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}>
+      <SettingsIcon />{collapsed ? "Show filters" : "Hide filters"}{count > 0 && ` (${count})`}<span aria-hidden="true">{collapsed ? "+" : "−"}</span>
+    </button>
+    <div id="search-refinements" hidden={collapsed}>
     <div className="discovery-refinements">
     <section className="professor-priority" aria-label="Rate My Professors">
       <div className="professor-priority-heading"><h2><span aria-hidden="true">★</span> Rate My Professors</h2></div>
@@ -109,10 +114,13 @@ export function CourseFilters({ query, onQueryChange, value: v, onChange, option
       <span aria-hidden="true"><SettingsIcon /></span><span>{expanded ? "Fewer filters" : "More filters"}</span>{extraCount > 0 && <b>{extraCount}</b>}<span aria-hidden="true">{expanded ? "−" : "+"}</span>
     </button>
     {expanded && <section className="course-filter-panel" id="course-filter-panel" aria-label="Course filters">
-      <fieldset className="filter-section filter-section-first"><legend>Credits</legend>
+      <fieldset className="filter-section filter-section-first"><legend>Credits &amp; grade history</legend>
         <div className="filter-control-grid">
           <label><select className="input" aria-label="Credits" value={v.creditsFilter ?? ""} onChange={e => onChange({ creditsFilter: e.target.value === "" ? null : Number(e.target.value) })}>
             <option value="">Any credits</option>{CREDITS_OPTIONS.map(n => <option key={n} value={n}>{n} credit{n === 1 ? "" : "s"}</option>)}</select></label>
+          <label><select className="input" aria-label="Minimum number of letter grades" value={v.minGradeCount} onChange={e => onChange({ minGradeCount: Number(e.target.value) })}>
+            <option value={0}>Any sample size</option>{[10, 25, 50, 100, 250, 500].map(n => <option key={n} value={n}>{n}+ grades</option>)}
+          </select></label>
         </div>
       </fieldset>
 
@@ -144,7 +152,8 @@ export function CourseFilters({ query, onQueryChange, value: v, onChange, option
       </fieldset>
       <button className="btn filter-done" onClick={() => setExpanded(false)}>Done</button>
     </section>}
-    {!expanded && extraCount > 0 && <div className="filter-summary"><p>{[v.creditsFilter != null && `${v.creditsFilter} credits`, v.locations.length > 0 && `${v.locations.length} locations`,
+    {!expanded && extraCount > 0 && <div className="filter-summary"><p>{[v.minGradeCount > 0 && `${v.minGradeCount}+ grades`, v.creditsFilter != null && `${v.creditsFilter} credits`, v.locations.length > 0 && `${v.locations.length} locations`,
       v.filterDays.length > 0 && v.filterDays.map(day => DAY_LABELS[day]).join("/"), (v.earliestStartText || v.latestEndText) && "Time window", v.hideConflicts && "No conflicts"].filter(Boolean).join(" · ")}</p><button className="filter-reset" onClick={reset}>Clear all</button></div>}
+    </div>
   </div>;
 }

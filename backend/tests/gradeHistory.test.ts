@@ -375,7 +375,10 @@ test("grade loading supports missing coverage, retries failures, and caches succ
     assert.equal(await getGradeHistory("../other"), null);
     assert.equal(requests, 0);
     await assert.rejects(getGradeHistory("01:160:307"), /Couldn't load/);
-    const organic = await getGradeHistory("01:160:307");
+    const cancelled = new AbortController();
+    const concurrent = getGradeHistory("01:160:161", cancelled.signal);
+    cancelled.abort();
+    const [organic] = await Promise.all([getGradeHistory("01:160:307"), assert.rejects(concurrent, /abort/i)]);
     assert.ok(organic?.terms.length);
     assert.equal(organic.courseCode, "01:160:307");
     const all = summarizeGrades(organic.terms);

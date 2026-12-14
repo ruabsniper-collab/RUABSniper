@@ -8,7 +8,7 @@ import { applyAvailability, filterByAvailability, getAvailability, verifyAvailab
 import { courseSearchFilter, matchesCatalogFilters, filterCourseSearch, canBroadenCourseSearch, matchesProfessorFilters, sortSectionsByRating, type SearchScope } from "./courseSearch";
 import { filterAndSortByGpa, loadGradeSummaries } from "./gradeSummaries";
 import { loadProfessorRatings } from "./professorRatings";
-import { cachedSectionSnapshot, cachedCourseSnapshot, warmCatalogSnapshot } from "./catalogSnapshot";
+import { cachedIndex, cachedBrowseOrder, cachedSectionSnapshot, cachedCourseSnapshot, warmCatalogSnapshot } from "./catalogSnapshot";
 import { sectionWithCourse } from "./sectionListings";
 
 const COURSE_COLUMNS = "id,term_year,term_code,campus,subject_code,subject_description,course_number,title,credits,core_codes,updated_at,course_string:raw->>courseString,section_listings:raw->section_listings";
@@ -51,6 +51,7 @@ export type SearchFilters = {
   minRating?: number; // 0-5, only applied to sections with a confident RMP match
   minRatingCount?: number;
   minGpa?: number;
+  minGradeCount?: number;
   sortByGpa?: boolean;
   includeUnratedWhenFiltering?: boolean; // if minRating is set, whether "no confident match" still passes
   requireRmpMatch?: boolean; // drop any section whose professor has no confident RMP match at all
@@ -125,7 +126,7 @@ function bestRatingFor(
   let best: ProfessorRmpMatch | null = null;
   for (const raw of instructors) {
     const match = ratingsByName.get(normalizeInstructorName(raw));
-    if (!match || match.match_method === "none") continue;
+    if (!match || match.match_method === "none" || !match.num_ratings) continue;
     if (!best || (match.avg_rating ?? 0) > (best.avg_rating ?? 0)) best = match;
   }
   return best;
@@ -139,10 +140,15 @@ function ratingsForInstructors(
   return instructors.map((raw) => ratingsByName.get(normalizeInstructorName(raw)) ?? null);
 }
 
-async function attachRatings(sections: SectionWithCourse[], signal?: AbortSignal): Promise<SectionWithCourse[]> {
+async function attachRatings(sections: SectionWithCourse[], signal?: AbortSignal, required = false): Promise<SectionWithCourse[]> {
   const names = sections.flatMap(section => section.instructors.map(normalizeInstructorName));
   if (!names.length) return sections;
-  const ratings = await loadProfessorRatings(names, signal);
+  const ratings = await loadProfessorRatings(names, signal).catch(error => {
+    signal?.throwIfAborted();
+    if (required) throw error;
+    return null;
+  });
+  if (!ratings) return sections.map(section => ({ ...section, ratingsUnavailable: true }));
   return sections.map(section => ({ ...section, professorRating: bestRatingFor(section.instructors, ratings),
     professorRatings: ratingsForInstructors(section.instructors, ratings) }));
 }
@@ -153,7 +159,7 @@ export async function searchCourses(filters: SearchFilters, signal: AbortSignal,
   // Seat checks are independent of catalog and RMP reads. Start them now,
   // rather than making every search wait for one more network round trip.
   const availabilityRequest = getAvailability(term, signal).catch(() => null);
-  const gradeMode = filters.minGpa != null || filters.sortByGpa;
+  const gradeMode = !!filters.minGradeCount || filters.minGpa != null || filters.sortByGpa;
   const gradeSummaryRequest = gradeMode ? loadGradeSummaries() : null;
   // Handle the promise immediately if the catalog request fails first.
   void gradeSummaryRequest?.catch(() => {});
@@ -256,7 +262,7 @@ export async function searchCourses(filters: SearchFilters, signal: AbortSignal,
     sections = filterCourseSearch(sections,q,scope);
   }
   const gradeSummaries = gradeSummaryRequest ? await gradeSummaryRequest : null;
-  if (gradeSummaries) sections = filterAndSortByGpa(sections, gradeSummaries, filters.minGpa);
+  if (gradeSummaries) sections = filterAndSortByGpa(sections, gradeSummaries, filters.minGpa, false, filters.minGradeCount);
 
   if (filters.locations && filters.locations.length > 0) {
     sections = sections.filter((s) => matchesLocation(s, filters.locations!));
@@ -276,7 +282,7 @@ export async function searchCourses(filters: SearchFilters, signal: AbortSignal,
     });
   }
 
-  sections = await attachRatings(sections, signal);
+  sections = await attachRatings(sections, signal, !!(filters.minRating || filters.minRatingCount || filters.requireRmpMatch));
 
   sections = sections.filter(section => matchesProfessorFilters(section, filters));
   if (filters.sortByRating || filters.sortByGpa) sections = sortSectionsByRating(sections);
@@ -291,21 +297,33 @@ export async function searchCourses(filters: SearchFilters, signal: AbortSignal,
   return filterByAvailability(applyAvailability(sections, live), filters.availability);
 }
 
+const rankedCatalogs = new WeakMap<SectionWithCourse[], SectionWithCourse[]>();
+
 /**
  * A bounded default for Search's empty state, including the chosen
  * availability. Status always
  * comes from Rutgers, never the cached database flag. Closed browsing
  * advances through bounded pages until it has enough verified matches.
- * Only the 24 displayed candidates need professor lookups.
+ * Rank the complete warm catalog before choosing the first 24 rows.
  */
 export async function browseSections(term: Term, signal: AbortSignal, sortByRating = false, availability: AvailabilityFilter = "all", onPreview?: (sections: SectionWithCourse[]) => void): Promise<SectionWithCourse[]> {
   const availabilityRequest = getAvailability(term, signal).catch(() => null);
-  const snapshot = cachedSectionSnapshot(term);
+  const snapshot = cachedBrowseOrder(term);
   if (snapshot) {
-    let sections = [...snapshot].sort((a, b) => a.id.localeCompare(b.id));
+    let ordered = snapshot;
+    if (sortByRating) {
+      const prior = rankedCatalogs.get(snapshot);
+      if (prior) ordered = prior;
+      else {
+        const rated = await attachRatings(snapshot, signal);
+        signal.throwIfAborted();
+        ordered = sortSectionsByRating(rated);
+        if (!rated.some(s => s.ratingsUnavailable)) rankedCatalogs.set(snapshot, ordered);
+      }
+    }
     if (availability === "all") {
-      sections = await attachRatings(sections.slice(0, 24), signal);
-      if (sortByRating) sections = sortSectionsByRating(sections);
+      const first = ordered.slice(0, 24);
+      const sections = sortByRating ? first : await attachRatings(first, signal);
       signal.throwIfAborted();
       onPreview?.(applyAvailability(sections, null));
       const live = await availabilityRequest;
@@ -314,9 +332,13 @@ export async function browseSections(term: Term, signal: AbortSignal, sortByRati
     }
     const live = await availabilityRequest;
     signal.throwIfAborted();
-    sections = filterByAvailability(applyAvailability(sections, live), availability).slice(0, 24);
-    sections = await attachRatings(sections, signal);
-    return sortByRating ? sortSectionsByRating(sections) : sections;
+    if (!live) throw new Error("Could not verify seats with Rutgers");
+    const selected: SectionWithCourse[] = [];
+    for (const section of ordered) {
+      if (live.openIndexes.has(section.index_number) === (availability === "open")) selected.push(section);
+      if (selected.length === 24) break;
+    }
+    return applyAvailability(sortByRating ? selected : await attachRatings(selected, signal), live);
   }
   const live = availability === "all" ? null : await availabilityRequest;
   if (availability !== "all" && !live) { signal.throwIfAborted(); throw new Error("Could not verify seats with Rutgers"); }
@@ -394,6 +416,11 @@ export async function getCourseSections(courseId: string): Promise<SectionWithCo
  * risk entirely for every path that has one to give.
  */
 export async function getSectionByIndex(indexNumber: string, term?: Term): Promise<SectionWithCourse | null> {
+  const cached = term && cachedIndex(term, indexNumber);
+  if (cached && term) {
+    const [rated, live] = await Promise.all([attachRatings([cached]), getAvailability(term).catch(() => null)]);
+    return applyAvailability(rated, live)[0];
+  }
   let query = supabase.from("sections").select(`*, courses(${COURSE_COLUMNS})`).eq("index_number", indexNumber);
   query = term
     ? query.eq("term_year", term.year).eq("term_code", term.code)
@@ -435,27 +462,26 @@ export async function getWatchedSections(): Promise<WatchedSection[]> {
     else byTerm.set(key, [w]);
   }
 
-  let sections: SectionWithCourse[] = [];
-  for (const group of byTerm.values()) {
-    const { data, error } = await supabase
-      .from("sections")
-      .select(`*, courses(${COURSE_COLUMNS})`)
-      .eq("term_year", group[0].term_year)
-      .eq("term_code", group[0].term_code)
-      .in(
-        "index_number",
-        group.map((w) => w.index_number),
-      );
-    if (error) throw error;
-    sections = sections.concat(
-      ((data ?? []) as (Section & { courses: Course })[]).map((row) => sectionWithCourse(row, row.courses)),
-    );
-  }
-
-  const availabilityRequest = verifyAvailability(sections);
-  sections = await attachRatings(sections);
-  const verified = await availabilityRequest;
-  sections = sections.map((section, i) => ({ ...section, open: verified[i].open, availabilityCheckedAt: verified[i].availabilityCheckedAt }));
+  const sections = (await Promise.all([...byTerm.values()].map(async group => {
+    const term = { year: group[0].term_year, code: group[0].term_code };
+    // The catalog supplies metadata only. Always start a fresh seat check.
+    const live = getAvailability(term).catch(() => null);
+    const found: SectionWithCourse[] = [];
+    const missing: string[] = [];
+    for (const w of group) {
+      const cached = cachedIndex(term, w.index_number);
+      if (cached) found.push(cached);
+      else missing.push(w.index_number);
+    }
+    // Bound URL length even for very large watch lists.
+    for (let i = 0; i < missing.length; i += 100) {
+      const { data, error } = await supabase.from("sections").select(`*, courses(${COURSE_COLUMNS})`)
+        .eq("term_year", term.year).eq("term_code", term.code).in("index_number", missing.slice(i, i + 100));
+      if (error) throw error;
+      for (const row of (data ?? []) as (Section & { courses: Course })[]) found.push(sectionWithCourse(row, row.courses));
+    }
+    return applyAvailability(await attachRatings(found), await live);
+  }))).flat();
   const sectionByKey = new Map(sections.map((s) => [`${s.term_year}:${s.term_code}:${s.index_number}`, s]));
   return watches.map((w) => ({
     watch: w,

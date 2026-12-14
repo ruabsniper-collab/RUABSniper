@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { dismissToast, subscribeToasts, type Toast } from "../lib/toast";
+import { dismissToast, showToast, subscribeToasts, type Toast } from "../lib/toast";
 
 // Mounted once in App.tsx, outside the tab-switching <main> so it's never
 // hidden by a tab's `display: none` -- see App.tsx's comment on why tabs
@@ -19,12 +19,13 @@ export function ToastHost() {
           {t.action && (
             <button
               className="toast-action"
-              onClick={() => {
+              onClick={async () => {
                 // Dismiss first -- the action itself (e.g. re-adding a
                 // watch) can take a moment, and the toast shouldn't sit
                 // there looking tappable again while that's in flight.
                 dismissToast(t.id);
-                t.action!.onClick();
+                try { await t.action!.onClick(); }
+                catch { showToast("Couldn’t complete that action. Please try again."); }
               }}
             >
               {t.action.label}

@@ -7,7 +7,7 @@
 // "no match" rather than crashing the whole ingest run.
 
 import { distance } from "fastest-levenshtein";
-import { compatibleProfessorFirstName } from "../../web/src/lib/professorIdentity.js";
+import { compatibleProfessorFirstName, compatibleSurname } from "../../web/src/lib/professorIdentity.js";
 
 const ENDPOINT = "https://www.ratemyprofessors.com/graphql";
 // Well-known public token used by RMP's own web client for unauthenticated
@@ -125,7 +125,7 @@ export function splitSocName(socName: string): { first: string; last: string } {
 }
 
 function normalize(s: string): string {
-  return s.toLowerCase().trim().replace(/[^a-z\s]/g, "");
+  return s.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().trim().replace(/[^a-z\s]/g, "");
 }
 
 /** 0..1, higher = more similar. */
@@ -143,7 +143,7 @@ export type MatchResult =
 
 /**
  * Fuzzy-matches a SOC instructor name against RMP search results.
- * Gates: the surname must be close (>= 0.9) and a supplied given name must
+ * Gates: the normalized surname must match and a supplied given name must
  * agree independently. A shared surname cannot outweigh a different first name.
  *
  * When SOC gives no first name at all (a bare last name, no comma — this
@@ -160,11 +160,16 @@ export function pickBestMatch(socName: string, candidates: RmpCandidate[]): Matc
 
   let best: { score: number; candidate: RmpCandidate } | null = null;
   // A surname or initial alone is ambiguous when several distinct people fit it.
-  const eligible = candidates.filter(c => similarity(last, c.lastName ?? "") >= 0.9 &&
+  const eligible = candidates.filter(c => compatibleSurname(last, c.lastName) &&
     (!first || compatibleProfessorFirstName(socName, c.firstName)));
   if ((!first || normalize(first).length === 1) && new Set(eligible.map(c => normalize(c.firstName))).size > 1)
     return { method: "none", confidence: 0, candidate: null };
-  for (const c of eligible) {
+  // Two rated profiles for the same name can belong to different people.
+  // An unrated duplicate should never displace the sole reviewed profile.
+  const reviewed = eligible.filter(c => (c.numRatings ?? 0) > 0);
+  if (new Set(reviewed.map(c => String(c.legacyId))).size > 1)
+    return { method: "none", confidence: 0, candidate: null };
+  for (const c of reviewed.length ? reviewed : eligible) {
     const lastSim = similarity(last, c.lastName ?? "");
     if (lastSim < 0.6) continue;
     const score = first

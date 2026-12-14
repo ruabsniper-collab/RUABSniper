@@ -63,7 +63,7 @@ export function SearchPage() {
     return () => { active = false; clearInterval(interval); document.removeEventListener("visibilitychange", onVisible); };
   }, [term]);
   const { availability, subjectCode, coreCodes, minRating, minRatingCount, creditsFilter, includeUnrated, requireRmpMatch,
-    sortByRating, minGpa, sortByGpa, locations, filterDays, earliestStartText, latestEndText, hideConflicts, travelBuffer } = filters;
+    sortByRating, minGpa, minGradeCount, sortByGpa, locations, filterDays, earliestStartText, latestEndText, hideConflicts, travelBuffer } = filters;
   const [catalogOptions, setCatalogOptions] = useState<CatalogOptions>({ subjects: [], cores: [] });
   const [optionsLoading, setOptionsLoading] = useState(true);
   const [optionsError, setOptionsError] = useState(false);
@@ -88,7 +88,7 @@ export function SearchPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const updateFilters = useCallback((patch: Partial<CourseFilterValues>) => {
-    if (patch.availability !== undefined || patch.minGpa !== undefined || patch.sortByGpa !== undefined) {
+    if (patch.availability !== undefined || patch.minGradeCount !== undefined || patch.minGpa !== undefined || patch.sortByGpa !== undefined) {
       searchRequest.current?.abort();
       setResults([]);
       setLoading(true);
@@ -99,8 +99,19 @@ export function SearchPage() {
   const hasAnyFilter = query.trim() !== "" || activeFilterCount(filters) > 0;
   const hasSearchConstraints = sortByGpa || query.trim() !== "" || activeFilterCount(filters) > Number(availability !== "all");
 
+  const latestWatchRead = useRef(0);
+  const watchTotal = useRef<number | null>(null);
+  const visibleTerm = useRef(term);
   const refreshWatches = useCallback(async () => {
-    const watches = await listWatches();
+    if (visibleTerm.current !== term) return;
+    const read = ++latestWatchRead.current;
+    const watches = await listWatches().catch(() => null);
+    if (read !== latestWatchRead.current) return;
+    if (!watches) {
+      setError("Couldn’t refresh your snipes. Pull down to retry.");
+      return;
+    }
+    watchTotal.current = watches.length;
     const relevant = watches.filter((w) => w.term_year === term.year && w.term_code === term.code);
     setWatchedIndexes(new Set(relevant.map((w) => w.index_number)));
     setWatchIdByIndex(new Map(relevant.map((w) => [w.index_number, w.id])));
@@ -166,6 +177,7 @@ export function SearchPage() {
             requireRmpMatch,
             sortByRating,
             minGpa: minGpa ?? undefined,
+            minGradeCount,
             sortByGpa,
             locations: locations.length ? locations : undefined,
             hideScheduleConflicts: hideConflicts,
@@ -188,6 +200,8 @@ export function SearchPage() {
 
   useEffect(() => {
     setVisibleCount(SECTION_BATCH_SIZE);
+  }, [query, runSearch]);
+  useEffect(() => {
     const handle = setTimeout(runSearch, query.trim() ? cachedCatalogSnapshot(term) ? 60 : 200 : 0);
     return () => {
       clearTimeout(handle);
@@ -206,6 +220,10 @@ export function SearchPage() {
     if (!next) return;
     setResults([]);
     setLoading(true);
+    visibleTerm.current = next;
+    latestWatchRead.current++;
+    setWatchIdByIndex(new Map());
+    setWatchedIndexes(new Set());
     setTerm(next);
     updateFilters({ subjectCode: "", coreCodes: [] });
     saveTermPreference(next);
@@ -225,11 +243,11 @@ export function SearchPage() {
         },
       });
     } else {
-      const hadNoWatchesBefore = (await listWatches()).length === 0;
+      const hadNoWatchesBefore = (watchTotal.current ?? (await listWatches()).length) === 0;
       await addWatch(term, section.index_number, section.open);
       haptic("confirm");
       showToast(`🎯 Sniping ${sectionLabel(section)}`, "success");
-      await maybePromptAfterAddingWatch(hadNoWatchesBefore);
+      void maybePromptAfterAddingWatch(hadNoWatchesBefore).catch(() => showToast("Check notification permissions in Settings."));
     }
     await refreshWatches();
   }

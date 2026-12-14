@@ -11,7 +11,7 @@ export async function readStoredCatalog(term:Term):Promise<{body:CatalogSnapshot
     const store=await caches.open(STORE), response=await store.match(path(term));
     if(!response) return null;
     const saved=await response.json();
-    if(!Number.isFinite(saved.expires) || saved.expires<=Date.now() || saved.expires>Date.now()+5*60_000 ||
+    if(!saved.body?.coreNames || !Number.isFinite(saved.expires) || saved.expires<=Date.now() || saved.expires>Date.now()+5*60_000 ||
       saved.body?.year!==term.year || saved.body?.code!==term.code){await store.delete(path(term));return null;}
     return saved;
   }catch{return null;}

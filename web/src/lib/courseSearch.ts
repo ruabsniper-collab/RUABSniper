@@ -60,10 +60,26 @@ export function createCourseSearch(query: string, scope: SearchScope = "all", al
   };
 }
 
+const instructorWords = new Map<string, string[]>();
+export function instructorSearch(query: string) {
+  const tokens = normalize(query).split(" ").filter(Boolean);
+  if (!tokens.length || !tokens.some(word => word.length >= 2) || /\d/.test(query)) return () => false;
+  return (name: string) => {
+    let parts = instructorWords.get(name);
+    if (!parts) {
+      if (instructorWords.size >= 12000) instructorWords.clear();
+      parts = normalize(name).split(" ");
+      instructorWords.set(name, parts);
+    }
+    return tokens.every(token => parts.some(part => part.startsWith(token)));
+  };
+}
+
 /** Prefer real word/prefix matches; broaden spelling only when those are empty. */
-export function filterCourseSearch<T extends {courses:Course}>(rows:T[],query:string,scope:SearchScope="all"):T[]{
+export function filterCourseSearch<T extends {courses:Course; instructors?: string[]}>(rows:T[],query:string,scope:SearchScope="all"):T[]{
   const strict=createCourseSearch(query,scope,false);
-  const exact=rows.filter(row=>strict(row.courses));
+  const professor = instructorSearch(query);
+  const exact=rows.filter(row=>strict(row.courses) || (scope === "all" && row.instructors?.some(professor)));
   if(exact.length || !canBroadenCourseSearch(query,scope))return exact;
   const tolerant=createCourseSearch(query,scope);
   return rows.filter(row=>tolerant(row.courses));
@@ -74,7 +90,8 @@ export function sortSectionsByRating(sections: SectionWithCourse[]): SectionWith
     const rating = section.professorRating;
     return rating && rating.confidence >= 0.72 && rating.match_method !== "none" && (rating.num_ratings ?? 0) > 0 ? rating.avg_rating ?? -1 : -1;
   };
-  return [...sections].sort((a, b) => score(b) - score(a));
+  return [...sections].sort((a, b) => score(b) - score(a)
+    || (score(a) >= 0 ? (b.professorRating?.num_ratings ?? 0) - (a.professorRating?.num_ratings ?? 0) : 0));
 }
 
 export function matchesCatalogFilters(course: Course, filters: { subjectCode?: string; coreCodes?: string[] }): boolean {

@@ -1,17 +1,23 @@
 import { supabase } from "./supabase";
 import type { ProfessorRmpMatch } from "../types/db";
-import { compatibleProfessorFirstName } from "./professorIdentity";
+import { directoryKey, reviewedName } from "./courseInstructors";
+import { trustedRating } from "./professorIdentity";
 
 const TTL_MS = 10 * 60_000;
 const cache = new Map<string, { expires: number; rating: ProfessorRmpMatch | null }>();
 let completeUntil = 0;
 const COLUMNS = "instructor_name,rmp_legacy_id,rmp_first_name,rmp_last_name,rmp_department,avg_rating,num_ratings,would_take_again_percent,difficulty,profile_url,confidence,match_method,updated_at";
 
+function validate(rating: ProfessorRmpMatch) {
+  const checked = { ...rating, instructor_name: reviewedName(rating.instructor_name, rating.rmp_legacy_id) };
+  return trustedRating(checked) ? checked : null;
+}
+
 export function seedProfessorRatings(ratings: ProfessorRmpMatch[], expires: number) {
   if (expires <= Date.now()) return;
   for (const rating of ratings) {
     const existing = cache.get(rating.instructor_name);
-    if (!existing || existing.expires < expires) cache.set(rating.instructor_name, { rating, expires });
+    if (!existing || existing.expires < expires || !existing.rating) cache.set(rating.instructor_name, { rating: validate(rating), expires });
   }
   completeUntil = Math.max(completeUntil, expires);
 }
@@ -21,7 +27,7 @@ export async function loadProfessorRatings(names: string[], signal?: AbortSignal
   signal?.throwIfAborted();
   const now = Date.now();
   const unique = [...new Set(names)];
-  const missing = unique.filter(name => (cache.get(name)?.expires ?? completeUntil) <= now);
+  const missing = [...new Set(unique.map(directoryKey))].filter(name => (cache.get(name)?.expires ?? completeUntil) <= now);
   const loaded: ProfessorRmpMatch[] = [];
   if (missing.length > 300) {
     // A broad search used to issue dozens of name-list requests. Load the
@@ -70,9 +76,9 @@ export async function loadProfessorRatings(names: string[], signal?: AbortSignal
   const expires = Date.now() + TTL_MS;
   for (const [name, entry] of cache) if (entry.expires <= now) cache.delete(name);
   for (const name of missing) cache.set(name, { expires, rating: null });
-  for (const rating of loaded) cache.set(rating.instructor_name, { expires, rating });
+  for (const rating of loaded) cache.set(rating.instructor_name, { expires, rating: validate(rating) });
   return new Map(unique.flatMap(name => {
-    const rating = cache.get(name)?.rating;
-    return rating && compatibleProfessorFirstName(name, rating.rmp_first_name) ? [[name, rating] as const] : [];
+    const rating = cache.get(directoryKey(name))?.rating;
+    return rating?.instructor_name === name ? [[name, rating] as const] : [];
   }));
 }

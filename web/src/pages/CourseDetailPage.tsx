@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useSeatRefresh } from "../lib/useSeatRefresh";
 import { Link, useLocation, useParams, useSearchParams } from "react-router-dom";
 import { getCourseSections } from "../lib/courses";
@@ -29,11 +29,16 @@ export function CourseDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const sequence = useRef(0);
+  const watchTotal = useRef(0);
   const refresh = useCallback(async () => {
+    const read = ++sequence.current;
     setLoading(true);
     setError(null);
     try {
       const [data, watches] = await Promise.all([getCourseSections(courseId), listWatches()]);
+      if (read !== sequence.current) return;
+      watchTotal.current = watches.length;
       setSections(data);
       setWatchIdByIndex(
         new Map(
@@ -43,15 +48,18 @@ export function CourseDetailPage() {
         ),
       );
     } catch (e) {
+      if (read !== sequence.current) return;
       setError(e instanceof Error ? e.message : "Couldn't load this course");
     } finally {
-      setLoading(false);
+      if (read === sequence.current) setLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [courseId, term.year, term.code]);
 
   useEffect(() => {
+    setSections([]);
     refresh();
+    return () => { sequence.current++; };
   }, [refresh]);
   useSeatRefresh(refresh);
 
@@ -74,11 +82,11 @@ export function CourseDetailPage() {
         },
       });
     } else {
-      const hadNoWatchesBefore = (await listWatches()).length === 0;
+      const hadNoWatchesBefore = watchTotal.current === 0;
       await addWatch(term, section.index_number, section.open);
       haptic("confirm");
       showToast(`🎯 Sniping ${sectionLabel(section)}`, "success");
-      await maybePromptAfterAddingWatch(hadNoWatchesBefore);
+      void maybePromptAfterAddingWatch(hadNoWatchesBefore).catch(() => showToast("Check notification permissions in Settings."));
     }
     await refresh();
   }

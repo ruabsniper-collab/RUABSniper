@@ -7,7 +7,7 @@ import type { Course, ProfessorRmpMatch, SectionWithCourse } from "../../web/src
 import { filterByAvailability } from "../../web/src/lib/availability.js";
 
 const course = { subject_code: "119", subject_description: "Biological Sciences", course_number: "101", title: "GENERAL BIOLOGY", core_codes: ["NS", "WCd"] } as Course;
-const rating = (num_ratings: number | null, avg_rating = 4.5, confidence = 1) => ({ num_ratings, avg_rating, confidence, match_method: "exact", rmp_first_name: "Alex" }) as ProfessorRmpMatch;
+const rating = (num_ratings: number | null, avg_rating = 4.5, confidence = 1) => ({ num_ratings, avg_rating, confidence, match_method: "exact", rmp_first_name: "Alex", rmp_last_name: "Prof", rmp_legacy_id: "123", profile_url: "https://www.ratemyprofessors.com/professor/123" }) as ProfessorRmpMatch;
 const section = (ratings: (ProfessorRmpMatch | null)[]) => ({ instructors: ratings.map((_, i) => `Teacher ${i}`), professorRatings: ratings }) as SectionWithCourse;
 
 test("core search is case insensitive and exact; subject search accepts names and subject numbers", () => {
@@ -136,7 +136,7 @@ test("RMP metadata caches only complete successful requests, expires, and retrie
     const offset = Number(url.searchParams.get("offset") ?? 0);
     if (offset > 0 && failLater) return new Response(JSON.stringify({ message: "offline" }), { status: 400 });
     if (abort) abort.abort();
-    return new Response(JSON.stringify(names.slice(offset, offset + 1000).map(instructor_name => ({ ...rating(20), instructor_name }))),
+    return new Response(JSON.stringify(names.slice(offset, offset + 1000).map(instructor_name => ({ ...rating(20), instructor_name, rmp_last_name: instructor_name.split(",")[0] }))),
       { headers: omitCount ? {} : { "content-range": `${offset}-${Math.min(1000, offset + 999)}/1001` } });
   };
   try {
@@ -289,7 +289,7 @@ test("GPA ranking includes later catalog pages, bounds instructor queries, and c
         [...firstPage, high, missing].slice(Number(url.searchParams.get("offset")), Number(url.searchParams.get("offset")) + 1000).map(c => `prof${c.sections[0].index_number}, alex`);
       if (requested) assert.ok(names.length <= 100);
       assert.ok(String(url).length < 8000);
-      data = names.map(instructor_name => ({ ...rating(20, 4.5), instructor_name }));
+      data = names.map(instructor_name => ({ ...rating(20, 4.5), instructor_name, rmp_last_name: instructor_name.split(",")[0] }));
     } else if (url.pathname === "/api/availability") data = { openIndexes: ["20000"], checkedAt: new Date().toISOString() };
     else throw new Error(`Unexpected request ${url}`);
     return new Response(JSON.stringify(data), { headers: { "content-type": "application/json", ...((url.pathname.endsWith("/courses") || url.pathname.endsWith("/professor_rmp_matches")) && withCount ? { "content-range": `${url.searchParams.get("offset") ?? "0"}-1001/1002` } : {}) } });

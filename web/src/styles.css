@@ -358,7 +358,76 @@ h3 {
 .content-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 24px 0 14px; }
 .content-heading h2 { margin: 0; font-size: 20px; letter-spacing: -0.035em; }
 .content-heading > span { font-size: 12px; color: var(--muted); }
-.section-list { display: grid; gap: 14px; }
+.section-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.section-list > .section-row {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 310px;
+  min-width: 0;
+  gap: 10px;
+  padding: 17px;
+  border-radius: 18px;
+}
+.section-list > .section-row-open, .section-list > .section-row-closed { padding-left: 15px; }
+.section-list .section-facts { align-items: center; column-gap: 8px; }
+.section-list .section-facts .gpa-badge { margin-inline-start: auto; }
+.section-list .section-seat-check { font-size: 11px; order: 2; text-align: right; }
+.section-list .section-code { font-size: 12px; letter-spacing: .015em; }
+.section-list .section-status { padding: 6px 9px; letter-spacing: .025em; }
+.section-list .section-professors { padding-top: 0; border: 0; gap: 6px; }
+.section-list .section-professor-details {
+  justify-self: stretch;
+  min-height: 44px;
+  color: var(--text);
+  text-decoration: none;
+  gap: 4px 8px;
+}
+.section-professor-details .badge { margin-left: auto; }
+.section-professor-details strong { font-size: 14px; }
+.section-professor-details .profile-arrow { font-size: 14px; }
+@media (max-width: 355px) { .section-professor-details .profile-arrow { display: none; } }
+.section-list .section-meetings { padding: 4px 0; background: transparent; }
+.meeting-lines { flex: 1; font-size: 12px; font-variant-numeric: tabular-nums; }
+.meeting-lines > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 9px; line-height: 1.65; }
+.meeting-lines > div + div { margin-top: 6px; }
+.meeting-lines small { font-size: 10px; letter-spacing: .03em; color: var(--muted); }
+.section-list .section-footer { margin-top: 0; }
+.section-list .section-footer .watch-btn { flex: 1 0 auto; }
+.section-list .section-register { flex: 2 1 144px; padding-inline: 8px; font-size: 14px; }
+.snipe-tools { display: grid; gap: 10px; margin: -10px 0 18px; }
+.snipe-tools .section-status-options { border: 1px solid var(--border); }
+.snipe-tools .meta { text-align: right; font-variant-numeric: tabular-nums; }
+.refinement-fold {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 4px;
+  gap: 8px;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 650;
+  cursor: pointer;
+  color: var(--text);
+  background: transparent;
+  border: 0;
+}
+.refinement-fold svg { height: 17px; width: 17px; color: var(--accent); }
+.refinement-fold span { margin-left: auto; color: var(--muted); font-size: 19px; }
+@media (hover:hover) {
+  .section-list > .section-row:has(.section-title-link):hover { box-shadow: 0 6px 22px -10px color-mix(in srgb, var(--text) 26%, transparent); }
+  a.section-professor-details:hover .section-professor-name { text-decoration: underline; text-underline-offset: 3px; }
+}
+@media (min-width: 680px) {
+  .snipe-tools { grid-template-columns: 1fr 1fr; align-items: center; }
+  .snipe-tools .meta { grid-column: 1/-1; }
+}
+@media (max-width: 400px) {
+  .section-list > .section-row { padding: 14px; }
+  .section-list .section-professor-details .badge { margin-left: 0; }
+  .profile-arrow { margin-left: auto; }
+  .section-list .section-facts .gpa-badge { margin-inline-start: 0; }
+  .section-list .section-footer { gap: 6px; }
+}
 .section-list > .section-row, .section-list > .card { margin-bottom: 0; }
 
 .search-term {
@@ -822,18 +891,31 @@ button:focus-visible {
 .grade-history-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .grade-history-heading h2 { margin: 0; font-size: 21px; letter-spacing: -0.035em; }
 .grade-history-heading p { margin: 5px 0 0; color: var(--muted); font-size: 12px; }
-.grade-history-badge { flex-shrink: 0; padding: 5px 7px; border-radius: 8px; color: var(--muted); background: var(--bg); font-size: 10px; }
+.grade-history-badge { max-width: 44%; text-align: center; padding: 5px 7px; border-radius: 8px; color: var(--muted); background: var(--bg); font-size: 10px; }
 .grade-term-picker { display: flex; flex-direction: column; gap: 7px; margin: 18px 0; color: var(--muted); font-size: 12px; }
 .grade-term-picker .input { width: 100%; min-width: 0; font-size: 16px; }
 .grade-summary { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 10px; margin-bottom: 26px; }
 .grade-summary > div { display: flex; flex-direction: column; justify-content: center; gap: 8px; min-width: 0; padding: 18px 12px; border-radius: 16px; background: var(--bg); }
 .grade-summary > div > strong { color: var(--gpa-color, var(--text)); }
-.grade-summary strong { font-family: var(--font-display); font-size: clamp(20px, 5vw, 30px); letter-spacing: -0.04em; }
+.grade-summary strong { overflow-wrap: anywhere; font-family: var(--font-display); font-size: clamp(20px, 5vw, 30px); letter-spacing: -0.04em; }
 .grade-summary .grade-summary-gpa { background: var(--gpa-bg, var(--bg)); }
 .grade-summary-gpa strong { font-size: clamp(30px, 7vw, 44px); line-height: 1; }
 .grade-summary span { color: var(--muted); font-size: 11px; }
 .grade-distribution { display: flex; flex-direction: column; gap: 10px; }
-.grade-distribution-row { display: grid; grid-template-columns: 25px minmax(0, 1fr) 47px; gap: 10px; align-items: center; font-size: 12px; }
+.grade-caution { margin: -10px 0 18px; font-size: 12px; color: var(--yellow); }
+.grade-compare { border-top: 1px solid var(--border); margin-top: 18px; font-size: 13px; }
+.grade-compare summary { padding: 16px 0 5px; min-height: 44px; cursor: pointer; font-weight: 650; }
+.grade-compare button {
+  display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center;
+  background: transparent; color: var(--text); width: 100%; border: 0;
+  font: inherit; font-variant-numeric: tabular-nums; text-align: left;
+  min-height: 46px; padding: 4px 6px; border-radius: 10px; cursor: pointer;
+}
+.grade-compare button[aria-pressed=true] { background: var(--bg); }
+.grade-compare button span + span, .grade-count { font-size: 11px; color: var(--muted); text-align: right; }
+.grade-compare strong { color: var(--gpa-color); background: var(--gpa-bg); padding: 5px 8px; border-radius: 8px; }
+.grade-count { font-variant-numeric: tabular-nums; }
+.grade-distribution-row { display: grid; grid-template-columns: 22px minmax(0, 1fr) 50px 47px; gap: 8px; align-items: center; font-size: 12px; }
 .grade-letter { font-weight: 650; }
 .grade-percent { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; }
 .grade-track { height: 10px; overflow: hidden; background: var(--bg); border-radius: 999px; }

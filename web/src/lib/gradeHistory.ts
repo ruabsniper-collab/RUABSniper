@@ -14,6 +14,18 @@ export function gradeRecordKey(record: GradeTerm): string {
   return record.period ? `period:${termKey(record.period.from)}:${termKey(record.period.to)}` : termKey(record);
 }
 const cache = new Map<string, Record<string, GradeTerm[]>>();
+const pending = new Map<string, Promise<Record<string, GradeTerm[]>>>();
+
+async function loadSubject(subject: string) {
+  const response = await fetch(`${manifest.dataPath}/${subject}.json`, { signal: AbortSignal.timeout(15000) });
+  if (!response.ok) throw new Error("Couldn't load grade history");
+  const data = await response.json() as Record<string, GradeTerm[]>;
+  if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Invalid grade history");
+  if (cache.size >= 12) cache.delete(cache.keys().next().value!);
+  cache.set(subject, data);
+  return data;
+}
+
 const POINTS: Record<string, number> = { A: 4, "B+": 3.5, B: 3, "C+": 2.5, C: 2, D: 1, F: 0, XF: 0 };
 const DISPLAY_GRADES = ["A", "B+", "B", "C+", "C", "D", "F"];
 const COMBINED_HISTORY_SOURCES = ["mcgEngineering2026", "mcgFinance2026", "mcgAllSchools2026"];
@@ -34,13 +46,18 @@ export async function getGradeHistory(courseCode: string, signal?: AbortSignal):
   const parts = courseCode.match(/^(\d{2}):(\d{3}):(\d{3})$/);
   if (!parts || !manifest.units.includes(parts[1]) || !manifest.subjects.includes(parts[2])) return null;
   const subject = parts[2];
+  signal?.throwIfAborted();
   let data = cache.get(subject);
   if (!data) {
-    const response = await fetch(`${manifest.dataPath}/${subject}.json`, { signal });
-    if (!response.ok) throw new Error("Couldn't load grade history");
-    data = await response.json() as Record<string, GradeTerm[]>;
-    if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Invalid grade history");
-    cache.set(subject, data);
+    // Cross-listed courses and rapid navigation can request the same file.
+    // Cancelling one view must not break the others.
+    let request = pending.get(subject);
+    if (!request) {
+      request = loadSubject(subject).finally(() => pending.delete(subject));
+      pending.set(subject, request);
+    }
+    data = await request;
+    signal?.throwIfAborted();
   }
   const terms = data[courseCode];
   if (terms === undefined) return null;

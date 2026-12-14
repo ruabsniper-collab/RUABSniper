@@ -1,11 +1,36 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {getProfessor,pickBestMatch,resolveProfessorMatch,type RmpCandidate} from '../lib/rmp.js';
-import {compatibleProfessorFirstName} from '../../web/src/lib/professorIdentity.js';
+import {compatibleProfessorFirstName, trustedRating} from '../../web/src/lib/professorIdentity.js';
 import {planRmpRefresh,type SavedRmpMatch} from '../lib/rmpRefresh.js';
+
+import {courseInstructors, reviewedName} from '../../web/src/lib/courseInstructors.js';
+import type {Section, ProfessorRmpMatch} from '../../web/src/types/db.js';
 
 const candidate=(firstName:string,lastName='Shah',legacyId='3022419'):RmpCandidate=>({firstName,lastName,legacyId,
   department:null,avgRating:4,numRatings:20,wouldTakeAgainPercent:null,avgDifficulty:null});
+
+test('a reviewed surname requires its exact course, semester, ID and both profile names', () => {
+  const section = { term_year:2027, term_code:1, instructors:["PONNUSAMY"] } as Section;
+  assert.deepEqual(courseInstructors(section, "11:400:106"), ["PONNUSAMY, CHITRA"]);
+  assert.deepEqual(courseInstructors(section, "01:400:106"), ["PONNUSAMY"]);
+  assert.deepEqual(courseInstructors({...section, term_code:9}, "11:400:106"), ["PONNUSAMY"]);
+  const rating = { instructor_name:reviewedName("ponnusamy", "2129323"), rmp_legacy_id:"2129323", rmp_first_name:"Chitra",
+    rmp_last_name:"Ponnusamy", profile_url:"https://www.ratemyprofessors.com/professor/2129323", num_ratings:124,
+    avg_rating:4.8, confidence:1, match_method:"exact" } as ProfessorRmpMatch;
+  assert.ok(trustedRating(rating));
+  for (const wrong of [{ instructor_name:reviewedName("ponnusamy", "111") }, {rmp_last_name:"Ponnusam"}, {rmp_first_name:"Chirag"},
+    {instructor_name:"ponnusamy, c"}, {profile_url:rating.profile_url + "0"}, {num_ratings:-1}, {avg_rating:6}])
+    assert.equal(trustedRating({...rating,...wrong}), false);
+});
+
+test('distinct reviewed profiles and incompatible middle initials are never decided by popularity', () => {
+  const a = candidate("Alex J", "Lee", "1"), b = candidate("Alex M", "Lee", "2");
+  assert.equal(pickBestMatch("lee, alex", [a,b]).method, "none");
+  assert.equal(pickBestMatch("lee, alex j", [a,b]).candidate?.legacyId, "1");
+  assert.equal(pickBestMatch("lee, alex", [{...b, numRatings:0},a]).candidate?.legacyId, "1");
+  assert.equal(pickBestMatch("gonzález, josé", [candidate("Jose","Gonzalez")]).method, "exact");
+});
 
 test('shared surnames never compensate for a different first name',()=>{
   for(const [soc,wrong]of [['shah, rajiv','Manan'],['shah, zeal','Manan'],['shah, paru','Karan'],['ahmed, shahan','Saladin']]){

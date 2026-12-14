@@ -13,7 +13,7 @@ export function cachedGradeSummary(course: Course): GradeSummary | null | undefi
 
 export function loadGradeSummaries(): Promise<GradeSummaries> {
   if (cached) return Promise.resolve(cached);
-  if (!pending) pending = fetch(`${GRADE_SOURCE.dataPath}/summaries.json`).then(async response => {
+  if (!pending) pending = fetch(`${GRADE_SOURCE.dataPath}/summaries.json`, { signal: AbortSignal.timeout(15000) }).then(async response => {
     if (!response.ok) throw new Error("Couldn't load course GPAs. Please try again.");
     const data: unknown = await response.json();
     if (!data || typeof data !== "object" || Array.isArray(data) || Object.entries(data).some(([code, value]) =>
@@ -31,15 +31,15 @@ export function sectionGpa(section: SectionWithCourse, summaries: GradeSummaries
   return code ? summaries[code] ?? null : null;
 }
 
-export function filterAndSortByGpa(sections: SectionWithCourse[], summaries: GradeSummaries, minGpa?: number, sortByGpa = false): SectionWithCourse[] {
-  const matches = minGpa == null ? sections : sections.filter(section => {
-    const summary = sectionGpa(section, summaries);
-    return summary?.[0] != null && summary[1] > 0 && summary[0] >= minGpa;
+export function filterAndSortByGpa(sections: SectionWithCourse[], summaries: GradeSummaries, minGpa?: number, sortByGpa = false, minGradeCount = 0): SectionWithCourse[] {
+  if (minGpa == null && !minGradeCount && !sortByGpa) return sections;
+  // Compute each exact listing's score once, including cross-listed sections.
+  const scored = sections.map(section => {
+    const [gpa, count] = sectionGpa(section, summaries) ?? [null, 0];
+    return { section, score: count > 0 ? gpa ?? -1 : -1, count };
   });
-  if (!sortByGpa) return matches;
-  const score = (section: SectionWithCourse) => {
-    const summary = sectionGpa(section, summaries);
-    return summary && summary[1] > 0 ? summary[0] ?? -1 : -1;
-  };
-  return [...matches].sort((a, b) => score(b) - score(a));
+  const matches = scored.filter(({ score, count }) =>
+    (minGpa == null || score >= minGpa) && (!minGradeCount || (score >= 0 && count >= minGradeCount)));
+  if (sortByGpa) matches.sort((a, b) => b.score - a.score);
+  return matches.map(row => row.section);
 }

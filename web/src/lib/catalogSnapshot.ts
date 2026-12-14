@@ -5,7 +5,7 @@ import { sectionWithCourse } from "./sectionListings";
 import { readStoredCatalog, storeCatalog } from "./catalogStorage";
 import type { SectionWithCourse } from "../types/db";
 
-const cache = new Map<string, { expires: number; data: ReturnType<typeof unpackCatalog>; sections: SectionWithCourse[] }>();
+const cache = new Map<string, { expires: number; data: ReturnType<typeof unpackCatalog>; sections: SectionWithCourse[]; byIndex: Map<string, SectionWithCourse> }>();
 const pending = new Map<string, Promise<void>>();
 const termKey = (term: Term) => `${term.year}:${term.code}`;
 
@@ -19,6 +19,25 @@ export function cachedSectionSnapshot(term:Term) {
   const entry=cache.get(termKey(term));
   return entry && entry.expires>Date.now() ? entry.sections : null;
 }
+
+export function cachedIndex(term: Term, index: string) {
+  const entry = cache.get(termKey(term));
+  return entry && entry.expires > Date.now() ? entry.byIndex.get(index) : undefined;
+}
+
+export function cachedBrowseOrder(term: Term) {
+  const sections = cachedSectionSnapshot(term);
+  if (!sections) return null;
+  let sorted = browseOrders.get(sections);
+  if (!sorted) {
+    sorted = [...sections].sort((a,b) => a.courses.subject_code.localeCompare(b.courses.subject_code)
+      || a.courses.course_number.localeCompare(b.courses.course_number)
+      || a.section_number.localeCompare(b.section_number) || a.id.localeCompare(b.id));
+    browseOrders.set(sections, sorted);
+  }
+  return sorted;
+}
+const browseOrders = new WeakMap<SectionWithCourse[], SectionWithCourse[]>();
 
 export function cachedCourseSnapshot(courseId: string) {
   for (const entry of cache.values()) {
@@ -42,7 +61,7 @@ export function warmCatalogSnapshot(term: Term, force = false): Promise<void> {
       const data=unpackCatalog(body);
       const sections=data.courses.flatMap(course=>course.sections.map(section=>sectionWithCourse(section,course)));
       if(cache.size>=2 && !cache.has(key)) cache.delete(cache.keys().next().value!);
-      cache.set(key,{data,sections,expires});
+      cache.set(key,{data,sections,expires,byIndex:new Map(sections.map(s => [s.index_number, s]))});
       seedProfessorRatings(data.ratings,expires);
     };
     request = (async()=>{

@@ -134,10 +134,11 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
           preflightReads.push(read);
           for (const id of devices) earlySubscriptions.set(id, read.then(rows => rows.get(id)!));
         }
-        if (options.deliveryPool && dispatchHint) {
+        if (devices.length && options.deliveryPool && dispatchHint) {
+          const selected = new Set(devices);
           const detectedAt = performance.now();
           for (const w of options.watchHints ?? []) {
-            if (w.term_year === term.year && w.term_code === term.code && devices.includes(w.device_id) &&
+            if (w.term_year === term.year && w.term_code === term.code && selected.has(w.device_id) &&
                 openSet.has(w.index_number) && (!w.last_status || w.notified_at === null) && canRetryPush(w.device_id)) {
               const dispatch = dispatchHint;
               options.deliveryPool.tryStart(w.id, () => dispatch(w, openSet, detectedAt));
@@ -276,13 +277,20 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
       if (options.deliveryPool) {
         const pool = options.deliveryPool;
         // A long list of closure updates must not take every slot before a new opening.
-        const openingFirst = [...termWatches].sort((a, b) => Number(openSet.has(b.index_number)) - Number(openSet.has(a.index_number)));
-        for (const w of openingFirst) {
+        // Queue only confirmed closures locally. No sorting or repeated set
+        // lookups for thousands of unchanged watches on every seat check.
+        const closures: WatchRow[] = [];
+        for (const w of termWatches) {
           if (pool.has(w.id)) continue;
           const isOpen = openSet.has(w.index_number);
           const closed = closeConfirmations.observe(w.id, isOpen, w.last_status, w.notified_at);
-          if ((isOpen && (!w.last_status || w.notified_at === null) && canRetryPush(w.device_id)) || closed)
-            pool.tryStart(w.id, () => processWatch(w, openSet, detectedAt, closed));
+          if (isOpen && (!w.last_status || w.notified_at === null) && canRetryPush(w.device_id))
+            pool.tryStart(w.id, () => processWatch(w, openSet, detectedAt, false));
+          else if (closed) closures.push(w);
+        }
+        for (const w of closures) {
+          if (pool.active >= pool.limit) break;
+          pool.tryStart(w.id, () => processWatch(w, openSet, detectedAt, true));
         }
       } else {
         // One-shot/serverless callers must finish their work before exiting.
