@@ -892,6 +892,13 @@ button:focus-visible {
 .grade-history-heading h2 { margin: 0; font-size: 21px; letter-spacing: -0.035em; }
 .grade-history-heading p { margin: 5px 0 0; color: var(--muted); font-size: 12px; }
 .grade-history-badge { max-width: 44%; text-align: center; padding: 5px 7px; border-radius: 8px; color: var(--muted); background: var(--bg); font-size: 10px; }
+.content-heading.section-heading { align-items: center; flex-wrap: wrap; gap: 8px; }
+.section-heading h2 span { font-size: 14px; color: var(--muted); font-weight: 500; }
+.section-heading button, .grade-roster-label button { background: transparent; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+.section-heading button { border: 1px solid var(--border); border-radius: 24px; padding: 0 12px; min-height: 40px; font-size: 13px; color: var(--text); }
+.section-heading button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, transparent); }
+.grade-roster-label { display: flex; align-items: center; justify-content: space-between; gap: 4px; }
+.grade-roster-label button { border: 0; padding: 10px 0 10px 6px; margin: -10px 0; white-space: nowrap; }
 .grade-pickers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr)); gap: 12px; margin: 18px 0; }
 .grade-term-picker { display: flex; flex-direction: column; gap: 7px; min-width: 0; color: var(--muted); font-size: 12px; }
 .grade-scope { color: var(--muted); font-size: 12px; line-height: 1.5; margin: -6px 0 18px; }

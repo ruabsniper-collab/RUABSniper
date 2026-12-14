@@ -1,10 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
+import { gradeRoster } from "../lib/courseDetail";
 import { loadInstructors, type InstructorHistory } from "../lib/instructorHistory";
 import { GRADE_SOURCE, getGradeHistory, gpaTone, gradeRecordKey, gradeRecordLabel, summarizeGrades, type GradeHistory as History } from "../lib/gradeHistory";
 
 const countLabel = (count: number) => count.toLocaleString("en-US");
 
-export function GradeHistory({ courseCode, listed = [] }: { courseCode: string | null; listed?: string[] }) {
+export function GradeHistory({ courseCode, roster, semester }: { courseCode: string | null; roster: string[][]; semester: string }) {
+  const id = useId();
+  const [expanded, setExpanded] = useState(false);
   const [history, setHistory] = useState<History | null>(null);
   const [loading, setLoading] = useState(Boolean(courseCode));
   const [failed, setFailed] = useState(false);
@@ -28,11 +31,7 @@ export function GradeHistory({ courseCode, listed = [] }: { courseCode: string |
   }, [courseCode, attempt]);
   const terms = instructor ? instructors[instructor] : history?.terms ?? [];
   const names = Object.keys(instructors).sort();
-  const individual = names.filter(n => !n.includes(" + ") && n.includes(", "));
-  const surnames = names.filter(n => !n.includes(" + ") && !n.includes(", "));
-  const teams = names.filter(n => n.includes(" + "));
-  const missing = [...new Set(listed)].filter(name => name.includes(", ") &&
-    !names.some(group => group.split(" + ").some(n => n === name || n === name.split(",")[0]))).sort();
+  const { matches, individual, possible, surnames, teams, missing } = gradeRoster(names, roster, expanded);
   const selectedTerms = terms.filter(term => selection === "all" || gradeRecordKey(term) === selection);
   const includesCombinedHistory = terms.some(term => term.period);
   const summary = summarizeGrades(selectedTerms);
@@ -46,17 +45,26 @@ export function GradeHistory({ courseCode, listed = [] }: { courseCode: string |
       </div> : <>
       {namesFailed && <p className="hint">Instructor breakdown unavailable. <button className="filter-reset" onClick={() => setAttempt(value => value + 1)}>Retry</button></p>}
       <div className="grade-pickers">
-      {names.length > 0 && <label className="grade-term-picker"><span>Instructor</span>
-        <select className="input" value={instructor} onChange={e => { setInstructor(e.target.value); setSelection("all"); }}>
+      {names.length > 0 && <div className="grade-term-picker">
+        <div className="grade-roster-label">
+          <label htmlFor={id}>Instructor{!expanded && ` · ${semester}`}</label>
+          {matches.length < names.length && <button type="button" aria-controls={id} aria-expanded={expanded} onClick={() => {
+            if (expanded && instructor && !matches.includes(instructor)) { setInstructor(""); setSelection("all"); }
+            setExpanded(!expanded);
+          }}>{expanded ? "This term" : "Show all"}</button>}
+        </div>
+        <select id={id} className="input" value={instructor} onChange={e => { setInstructor(e.target.value); setSelection("all"); }}>
           <option value="">All instructors</option>
           {individual.map(name => <option key={name}>{name}</option>)}
+          {possible.length > 0 && <optgroup label="Possible matches by surname">{possible.map(name => <option key={name}>{name}</option>)}</optgroup>}
           {surnames.length > 0 && <optgroup label="Surname only">{surnames.map(name => <option key={name}>{name}</option>)}</optgroup>}
           {teams.length > 0 && <optgroup label="Shared sections">{teams.map(name => <option key={name}>{name}</option>)}</optgroup>}
           {missing.length > 0 && <optgroup label="No matching grade history">
             {missing.map(name => <option key={name} disabled>{name} · No data</option>)}
           </optgroup>}
         </select>
-      </label>}
+        {!expanded && !matches.length && <small>No matching instructor records this term.</small>}
+      </div>}
       {terms.length > 1 && <label className="grade-term-picker"><span>{includesCombinedHistory ? "Period" : "Semester"}</span><select className="input" aria-label={`Grade history period for ${courseCode}`} value={selection} onChange={e => setSelection(e.target.value)}>
         <option value="all">{includesCombinedHistory ? "All available history" : "All semesters"}</option>{terms.map(term => {
           const { gpa } = summarizeGrades([term]);

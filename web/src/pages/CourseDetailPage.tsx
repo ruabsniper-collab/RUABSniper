@@ -9,7 +9,8 @@ import { EmptyState } from "../components/EmptyState";
 import { haptic } from "../lib/haptics";
 import { showToast } from "../lib/toast";
 import type { SectionWithCourse } from "../types/db";
-import type { Term } from "../lib/term";
+import { termLabel, type Term } from "../lib/term";
+import { byProfessor } from "../lib/courseDetail";
 import { GradeHistory } from "../components/GradeHistory";
 import { gradeCourseCode } from "../lib/gradeHistory";
 import { PageHeader } from "../components/PageHeader";
@@ -25,6 +26,7 @@ export function CourseDetailPage() {
   const term: Term = { year: Number(searchParams.get("year")), code: Number(searchParams.get("code")) };
 
   const [sections, setSections] = useState<SectionWithCourse[]>([]);
+  const [highest, setHighest] = useState(false);
   const [watchIdByIndex, setWatchIdByIndex] = useState<Map<string, string>>(new Map());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -58,6 +60,7 @@ export function CourseDetailPage() {
 
   useEffect(() => {
     setSections([]);
+    setHighest(false);
     refresh();
     return () => { sequence.current++; };
   }, [refresh]);
@@ -120,9 +123,15 @@ export function CourseDetailPage() {
         </div>
       )}
       <div id="grade-history">{gradeCodes.map(code => <GradeHistory key={code ?? "unknown-listing"} courseCode={code}
-        listed={sections.filter(s => gradeCourseCode(s.courses) === code).flatMap(s => s.instructors)} />)}</div>
-      {sections.length > 0 && <div className="content-heading"><h2>Sections</h2><span>{sections.length} {sections.length === 1 ? "listing" : "listings"}</span></div>}
-      <div className="section-list">{sections.map((item) => (
+        semester={termLabel(term)} roster={sections.filter(s => gradeCourseCode(s.courses) === code).map(s => s.instructors)} />)}</div>
+      {sections.length > 0 && <div className="content-heading section-heading">
+        <h2>Sections <span>{sections.length}</span></h2>
+        {sections.length > 1 && sections.some(s => s.professorRating?.avg_rating) &&
+          <button type="button" aria-pressed={highest} onClick={() => setHighest(value => !value)}>
+            <span aria-hidden="true">{highest ? "✓" : "↓"}</span> Highest rated
+          </button>}
+      </div>}
+      <div className="section-list">{(highest ? [...sections].sort(byProfessor) : sections).map((item) => (
         <SectionRow
           key={item.id}
           section={item}
