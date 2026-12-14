@@ -1,3 +1,5 @@
+import { useRef, useState } from "react";
+import { showToast } from "../lib/toast";
 import { useVerifiedOpen } from "../lib/useVerifiedOpen";
 import type { SectionWithCourse } from "../types/db";
 import { RatingBadge } from "./RatingBadge";
@@ -36,17 +38,36 @@ export function creditsLabel(credits: number | null): string | null {
   return `${credits} credit${credits === 1 ? "" : "s"}`;
 }
 
+type Meeting = SectionWithCourse["meeting_times"][number];
+function meetingLines(meetings: Meeting[]) {
+  const groups = new Map<string, { days: string[]; time: string; campus: string }>();
+  for (const m of meetings) {
+    const start = formatMilitaryTime(m.start), end = formatMilitaryTime(m.end);
+    const time = start && end ? `${start} – ${end}` : !m.day && m.campus === "ONLINE" ? "Asynchronous" : "Time TBA";
+    const campus = m.campus === "ONLINE" ? "Online" : m.campus || "";
+    const key = [time, campus, m.building, m.room].join("|");
+    const group = groups.get(key) ?? { days: [], time, campus };
+    const day = m.day ? DAY_LABELS[m.day] ?? m.day : "";
+    if (day && !group.days.includes(day)) group.days.push(day);
+    groups.set(key, group);
+  }
+  if (!groups.size) return [{ days: "", time: "No regular meeting time", campus: "" }];
+  return Array.from(groups.values(), g => ({ ...g, days: g.days.join(" / ") }));
+}
+
 export function SectionRow({
   section,
   onClick,
   onToggleWatch,
   isWatched,
   justOpened,
+  termName,
   checkingSeats = false,
 }: {
   section: SectionWithCourse;
   onClick?: () => void;
-  onToggleWatch?: () => void;
+  onToggleWatch?: () => void | Promise<void>;
+  termName?: string;
   isWatched?: boolean;
   // True for one render right after this section flips closed -> open on
   // Watches -- plays a highlight animation for the moment the app exists
@@ -54,6 +75,8 @@ export function SectionRow({
   justOpened?: boolean;
   checkingSeats?: boolean;
 }) {
+  const [saving, setSaving] = useState(false);
+  const busy = useRef(false);
   const open = useVerifiedOpen(section);
   const credits = creditsLabel(section.courses.credits);
   const webRegUrl = buildWebRegUrl(section.index_number, { year: section.term_year, code: section.term_code });
@@ -66,7 +89,7 @@ export function SectionRow({
       <div className="section-row-header">
         <div>
           <p className="section-code">
-            {section.courses.subject_code}:{section.courses.course_number} · Section {section.section_number}
+            {section.courses.subject_code}:{section.courses.course_number} · Section {section.section_number}{termName && ` · ${termName}`}
           </p>
           {onClick ? <button className="section-title section-title-link" aria-label={`View ${section.courses.title}, section ${section.section_number}`}>{section.courses.title}</button>
             : <p className="section-title">{section.courses.title}</p>}
@@ -101,15 +124,7 @@ export function SectionRow({
             <span className="meta-icon">
               <PersonIcon />
             </span>
-            <div className="section-professor-details"><span className="section-professor-name">
-              {name}
-            </span>
-            {/* Falls back to the section's single "best" rating only if a
-                caller somehow didn't attach the per-instructor array (every
-                current one does) -- keeps a lone-instructor section showing
-                something rather than an unrated badge for stale/missed data. */}
-            <RatingBadge rating={section.professorRatings?.[i] ?? (section.instructors.length === 1 ? section.professorRating : null)} />
-            </div>
+            <RatingBadge unavailable={section.ratingsUnavailable} name={name} rating={section.professorRatings?.[i] ?? null} />
           </div>
         ))
       )}
@@ -118,19 +133,27 @@ export function SectionRow({
         <span className="meta-icon">
           <ClockIcon />
         </span>
-        <div>{section.meeting_times.length ? section.meeting_times.map((meeting, i) => <p key={i}>{meetingLabel(meeting)}</p>) : <p>No regular meeting time</p>}</div>
+        <div className="meeting-lines">{meetingLines(section.meeting_times).map(({ days, time, campus }, i) =>
+          <div key={i}>{days && <strong>{days}</strong>}<span>{time}</span>{campus && <small>{campus}</small>}</div>)}</div>
       </div>
       {(onToggleWatch || open) && (
         <div className="section-footer">
           {onToggleWatch && (
             <button
               className={`watch-btn ${isWatched ? "active" : ""}`}
-              onClick={(e) => {
+              disabled={saving}
+              aria-pressed={!!isWatched}
+              onClick={async (e) => {
                 e.stopPropagation();
-                onToggleWatch();
+                if (busy.current) return;
+                busy.current = true;
+                setSaving(true);
+                try { await onToggleWatch(); }
+                catch { showToast("Couldn’t update your snipe. Check your connection and retry."); }
+                finally { busy.current = false; setSaving(false); }
               }}
             >
-              {isWatched ? "Sniped" : "Notify me"}
+              {saving ? "Saving…" : isWatched ? "✓ Sniped" : "Notify me"}
             </button>
           )}
           {open && webRegUrl && (

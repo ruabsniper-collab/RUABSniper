@@ -21,6 +21,9 @@ export function GradeHistory({ courseCode }: { courseCode: string | null }) {
   const selectedTerms = history?.terms.filter(term => selection === "all" || gradeRecordKey(term) === selection) ?? [];
   const includesCombinedHistory = history?.terms.some(term => term.period) ?? false;
   const summary = summarizeGrades(selectedTerms);
+  const comparable = history?.terms.filter(term => !term.period)
+    .sort((a,b) => b.year - a.year || b.code - a.code)
+    .map(term => ({ term, ...summarizeGrades([term]) })).filter(row => row.gpa != null) ?? [];
   const outsideRelease = Boolean(courseCode && !GRADE_SOURCE.units.includes(courseCode.slice(0, 2)));
   return <section className="grade-history" aria-label={`Grade history${courseCode ? ` for ${courseCode}` : ""}`} aria-busy={loading}>
     <div className="grade-history-heading"><div><h2>Grade history</h2><p>{courseCode ? `${courseCode} · ` : ""}All instructors</p></div>
@@ -37,11 +40,22 @@ export function GradeHistory({ courseCode }: { courseCode: string | null }) {
         <div><strong>{summary.aRate === null ? "—" : `${(summary.aRate * 100).toFixed(1)}%`}</strong><span>Earned an A</span></div>
         <div><strong>{countLabel(summary.letterGrades)}</strong><span>Letter grades</span></div>
       </div>
+      {summary.letterGrades > 0 && summary.letterGrades < 20 && <p className="grade-caution">Small sample · Only {summary.letterGrades} letter {summary.letterGrades === 1 ? "grade" : "grades"} reported.</p>}
       {summary.letterGrades > 0 ? <div className="grade-distribution" role="list" aria-label="Letter grade distribution">
         {summary.distribution.map(({ grade, count, percent }) => <div className={`grade-distribution-row ${grade === "A" || grade === "B+" || grade === "B" ? "gpa-high" : grade === "C+" || grade === "C" ? "gpa-mid" : "gpa-low"}`} role="listitem" key={grade} aria-label={`${grade}: ${(percent * 100).toFixed(1)}%, ${countLabel(count)} grades`}>
-          <span className="grade-letter">{grade}</span><span className="grade-track" aria-hidden="true"><span style={{ width: `${percent * 100}%` }} /></span><span className="grade-percent">{(percent * 100).toFixed(1)}%</span>
+          <span className="grade-letter">{grade}</span><span className="grade-track" aria-hidden="true"><span style={{ width: `${percent * 100}%` }} /></span><span className="grade-count">{countLabel(count)}</span><span className="grade-percent">{(percent * 100).toFixed(1)}%</span>
         </div>)}
       </div> : <p className="hint">No letter grades were reported for this selection.</p>}
+      {comparable.length >= 2 && <details className="grade-compare">
+        <summary>Compare semesters</summary>
+        {comparable.map(({ term, gpa, letterGrades }) =>
+          <button key={gradeRecordKey(term)} aria-pressed={selection === gradeRecordKey(term)}
+            onClick={() => setSelection(selection === gradeRecordKey(term) ? "all" : gradeRecordKey(term))}>
+            <span>{gradeRecordLabel(term)}</span>
+            <span>{countLabel(letterGrades)} {letterGrades === 1 ? "grade" : "grades"}</span>
+            <strong className={`gpa-${gpaTone(gpa!)}`}>{gpa!.toFixed(2)}</strong>
+          </button>)}
+      </details>}
     </>}
   </section>;
 }

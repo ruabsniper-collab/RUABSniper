@@ -75,6 +75,7 @@ export type SectionWithCourse = Section & {
   // Highest-rated instructor's match, when there's more than one -- what
   // filtering/sorting by rating goes by (see courses.ts). Display should
   // use professorRatings below instead, which has one entry per instructor.
+  ratingsUnavailable?: boolean;
   professorRating?: ProfessorRmpMatch | null;
   // One entry per section.instructors, same order, null where that
   // instructor has no RMP match at all -- lets a co-taught section show

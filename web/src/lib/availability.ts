@@ -13,7 +13,7 @@ export function filterByAvailability(sections: SectionWithCourse[], status: Avai
 
 export async function getAvailability(term: Term, signal?: AbortSignal) {
   const response = await fetch(`/api/availability?year=${term.year}&term=${term.code}`, {
-    signal,
+    signal: signal && typeof AbortSignal.any === "function" ? AbortSignal.any([signal, AbortSignal.timeout(12000)]) : signal ?? AbortSignal.timeout(12000),
     cache: "no-store",
   });
   if (!response.ok) throw new Error("Could not verify seats with Rutgers");

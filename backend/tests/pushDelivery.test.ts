@@ -132,7 +132,10 @@ async function fakeSend(subscription: webpush.PushSubscription, payload?: string
   } else { assert.equal(message.web_push, undefined); assert.equal(message.notification, undefined); }
   const destination = new URL(message.url, "https://example.test");
   assert.equal(destination.pathname, "/register");
-  assert.equal(destination.searchParams.get("index"), watches.find(w => w.device_id === device)?.index_number);
+  // One device can have multiple watches. Validate the index being alerted,
+  // including a shared opening on the last of 40 watches per device.
+  const expected = device.startsWith("heavy-") ? "99999" : watches.find(w => w.device_id === device)?.index_number;
+  assert.equal(destination.searchParams.get("index"), expected);
   assert.equal(destination.searchParams.get("year"), "2027");
   assert.equal(destination.searchParams.get("code"), String(watches.find(w => w.device_id === device)?.term_code));
   assert.equal(options?.urgency, "high");
@@ -310,6 +313,28 @@ test("twenty friends receive opening attempts together with one fresh recipient 
   } finally { release(); await pool.idle(); }
   await pollOnce({ deliveryPool: pool }); await pool.idle();
   assert.equal(sends.length, 20); assert.equal(pool.failures, 0);
+});
+
+test("worker checks 5,000 snipes across 125 devices and delivers one shared opening per affected device", async () => {
+  setup("many-watches", 5000);
+  open.clear();
+  watches.forEach((w, i) => {
+    w.device_id = "heavy-" + Math.floor(i / 40);
+    subscriptions.add(w.device_id);
+    if (i % 40 === 39 && i < 800) w.index_number = "99999";
+  });
+  open.add("99999");
+  const pool = new DeliveryPool();
+  const runCycle = () => pollOnce({ suppliedFeed: {term:{year:2027,code:1},openSet:open,feedMs:30},
+    watchHints:watches.map(w => ({...w})), deliveryPool:pool,
+    watchSource:{read:async()=>watches.map(w => ({...w})),put:()=>{},invalidate:()=>{}} });
+  assert.equal((await runCycle()).checked,5000);
+  await pool.idle();
+  await runCycle();
+  await pool.idle();
+  assert.equal(pool.failures,0);
+  assert.equal(sends.length,20);
+  assert.equal(new Set(sends).size,20);
 });
 
 test("new openings take slots before a large set of confirmed closure updates", async () => {

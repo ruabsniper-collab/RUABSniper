@@ -10,7 +10,7 @@ const course = { id: "bio", subject_code: "119", subject_description: "Biologica
   section_listings: { "12346": { title: "BIOLOGY SEMINAR", credits: 1, core_codes: ["HST"], course_string: "11:119:101" } },
   sections: ["12345", "12346"].map((index, i) => ({ id: `section${i}`, index_number: index, section_number: `0${i + 1}`, instructors: ["Professor, Pat"], meeting_times: [], comments: null, open: true, private_field: "not exported" } as unknown as Section)),
 } as Course & { sections: Section[] };
-const professor = { instructor_name: "professor, pat", rmp_first_name: "Pat", avg_rating: 4.8, num_ratings: 30, confidence: 1, match_method: "exact", profile_url: "https://www.ratemyprofessors.com/professor/123", difficulty: 2, would_take_again_percent: 90 } as ProfessorRmpMatch;
+const professor = { instructor_name: "professor, pat", rmp_first_name: "Pat", rmp_last_name: "Professor", rmp_legacy_id: "123", avg_rating: 4.8, num_ratings: 30, confidence: 1, match_method: "exact", profile_url: "https://www.ratemyprofessors.com/professor/123", difficulty: 2, would_take_again_percent: 90 } as ProfessorRmpMatch;
 
 test("compact snapshots preserve exact course listings and ratings but contain no cached seat claims", () => {
   const packed = packCatalog(2027, 1, [course], [professor]);
@@ -170,6 +170,16 @@ test("background warming deduplicates; new queries and GPA filters use local met
     assert.deepEqual((await run({query:'seminra'})).map((s:Section)=>s.index_number),['12346'],'Alternate listing titles stay separate during typo recovery');
     assert.equal((await run({query:'12347'})).length,0,'Index numbers are never corrected to another section');
     assert.equal((await run({query:'NSs',searchScope:'core'})).length,0,'Core codes remain exact');
+    assert.equal((await run({ query: "Pat Professor" })).length, 2);
+    assert.equal((await run({ query: "Professor, Pat", minGradeCount: 100 })).length, 1);
+    assert.equal((await run({ query: "Pat Professor", minGradeCount: 101 })).length, 0);
+    const { getSectionByIndex } = await vite.ssrLoadModule("/src/lib/courses.ts");
+    const { getCatalogOptions } = await vite.ssrLoadModule("/src/lib/catalogOptions.ts");
+    const options = await getCatalogOptions(term, new AbortController().signal);
+    assert.equal(options.subjects.length, 1);
+    assert.equal((await getSectionByIndex("12345", term)).open, false);
+    isOpen = true;
+    assert.equal((await getSectionByIndex("12345", term)).open, true);
     assert.equal(snapshots,2,'Keystrokes do not download the catalog again');
   } finally { globalThis.fetch = originalFetch; await vite.close(); }
 });
@@ -246,6 +256,34 @@ test('reopened search restores only unexpired public metadata; denied or corrupt
     Object.defineProperty(globalThis,'caches',{configurable:true,value:{open:async()=>{throw new Error('Storage denied');}}});
     const fifth=await open();await(await fifth.ssrLoadModule('/src/lib/catalogSnapshot.ts')).warmCatalogSnapshot({year:2027,code:1});assert.equal(downloads,4);
   }finally{globalThis.fetch=originalFetch;Date.now=originalNow;if(descriptor)Object.defineProperty(globalThis,'caches',descriptor);else Reflect.deleteProperty(globalThis,'caches');for(const vite of servers)await vite.close();}
+});
+
+test("top professors ranks beyond the first page and never reuses a cached seat", async () => {
+  const vite = await server();
+  const original = globalThis.fetch;
+  const sections = Array.from({length: 30}, (_, i) => ({...course.sections[0], id:String(i),
+    index_number:String(20000+i), section_number:String(i+10), instructors:i===29 ? ["Professor, Pat"] : []}));
+  let open = ["20029"];
+  globalThis.fetch = async input => {
+    const path = new URL(String(input), "https://example.test").pathname;
+    if (path === "/api/catalog") return Response.json(packCatalog(2027,1,[{...course,sections}],[professor]));
+    if (path === "/api/availability") return Response.json({openIndexes:open,checkedAt:new Date().toISOString()});
+    throw Error("Unexpected database request");
+  };
+  try {
+    const { warmCatalogSnapshot } = await vite.ssrLoadModule("/src/lib/catalogSnapshot.ts");
+    const { browseSections } = await vite.ssrLoadModule("/src/lib/courses.ts");
+    const term = {year:2027,code:1}, signal = new AbortController().signal;
+    await warmCatalogSnapshot(term);
+    const first = await browseSections(term,signal,true);
+    assert.equal(first.length,24);
+    assert.equal(first[0].index_number,"20029");
+    assert.equal(first[0].open,true);
+    open = ["20001"];
+    assert.equal((await browseSections(term,signal,true,"closed"))[0].index_number,"20029");
+    assert.equal((await browseSections(term,signal,true,"open"))[0].index_number,"20001");
+    assert.equal((await browseSections(term,signal,false))[0].index_number,"20000");
+  } finally { globalThis.fetch = original; await vite.close(); }
 });
 
 test("matching cards render before a held seat feed, while availability filters wait and aborted searches stay cancelled", async () => {

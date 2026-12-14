@@ -1,4 +1,5 @@
 import { supabase } from "./supabase";
+import { cachedCatalogSnapshot, warmCatalogSnapshot } from "./catalogSnapshot";
 import type { Term } from "./term";
 
 export type CatalogOptions = { subjects: { code: string; name: string }[]; cores: { code: string; name: string }[] };
@@ -25,6 +26,14 @@ export async function getCatalogOptions(term: Term, signal: AbortSignal): Promis
   const key = `${term.year}:${term.code}`;
   const cached = cache.get(key);
   if (cached && cached.expires > Date.now()) return cached.options;
+  // Reuse the same download Search already started. Keep the paged fallback
+  // available if the public catalog is unavailable.
+  try {
+    await warmCatalogSnapshot(term);
+    signal.throwIfAborted();
+    const courses = cachedCatalogSnapshot(term);
+    if (courses) return buildCatalogOptions(courses);
+  } catch { signal.throwIfAborted(); }
   const rows: OptionRow[] = [];
   const page = (offset: number) => supabase.from("courses")
       .select("subject_code,subject_description,core_codes,core_details:raw->coreCodes,section_listings:raw->section_listings", { count: "exact" })

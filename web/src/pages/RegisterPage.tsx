@@ -175,7 +175,7 @@ export function RegisterPage() {
                 <span className="meta" style={{ flex: 1 }}>
                   {name}
                 </span>
-                <RatingBadge rating={section.professorRatings?.[i] ?? null} />
+                <RatingBadge unavailable={section.ratingsUnavailable} rating={section.professorRatings?.[i] ?? null} />
               </div>
             ))
           )}

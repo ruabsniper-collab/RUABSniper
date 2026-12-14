@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { getWatchedSections, type WatchedSection } from "../lib/courses";
-import { addWatch, removeWatch } from "../lib/watches";
+import { useSeatRefresh } from "../lib/useSeatRefresh";
+import { addWatch, removeWatch, onWatchChange } from "../lib/watches";
 import { termLabel } from "../lib/term";
 import { SectionRow } from "../components/SectionRow";
 import { EmptyState } from "../components/EmptyState";
@@ -12,7 +13,7 @@ import { usePullToRefresh } from "../lib/usePullToRefresh";
 import { setOpenSnipeCount } from "../lib/watchStatus";
 import { PageHeader } from "../components/PageHeader";
 
-const POLL_MS = 30_000; // frequent enough to actually catch a closed -> open flip while the tab's open
+
 
 function watchLabel({ watch, section }: WatchedSection): string {
   return section
@@ -24,6 +25,9 @@ export function WatchesPage() {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [watched, setWatched] = useState<WatchedSection[]>([]);
+  const [query, setQuery] = useState("");
+  const [status, setStatus] = useState<"all" | "open" | "closed">("all");
+  const sequence = useRef(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [justOpenedIds, setJustOpenedIds] = useState<Set<string>>(new Set());
@@ -35,10 +39,12 @@ export function WatchesPage() {
   const lastStatus = useRef<Map<string, boolean>>(new Map());
 
   const refresh = useCallback(async (isFirstLoad = false) => {
+    const read = ++sequence.current;
     if (isFirstLoad) setLoading(true);
     setError(null);
     try {
       const data = await getWatchedSections();
+      if (read !== sequence.current) return;
       const newlyOpened = data.filter((w) => lastStatus.current.get(w.watch.id) === false && w.section?.open === true);
       lastStatus.current = new Map(data.filter((w) => w.section?.open != null).map((w) => [w.watch.id, w.section!.open === true]));
       setWatched(data);
@@ -57,22 +63,23 @@ export function WatchesPage() {
         setTimeout(() => setJustOpenedIds(new Set()), 1600);
       }
     } catch (e) {
+      if (read !== sequence.current) return;
+      setWatched(previous => previous.map(row => row.section
+        ? { ...row, section: { ...row.section, open: null, availabilityCheckedAt: null } } : row));
+      setOpenSnipeCount(0);
       setError(e instanceof Error ? e.message : "Couldn't load snipes");
     } finally {
-      setLoading(false);
+      if (read === sequence.current) setLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    refresh(true);
-    // This tab never unmounts (see App.tsx), so this interval effectively
-    // polls for the whole session once you've visited Watches once -- the
-    // whole point being to catch an open-seat flip live instead of only on
-    // the next manual visit to this tab.
-    const id = setInterval(() => refresh(false), POLL_MS);
-    return () => clearInterval(id);
+    void refresh(true);
+    const unsubscribe = onWatchChange(() => { void refresh(); });
+    return () => { sequence.current++; unsubscribe(); };
   }, [refresh]);
 
+  useSeatRefresh(refresh);
   const { pull, refreshing, threshold } = usePullToRefresh(() => refresh(false), pathname === "/watches");
 
   async function stopSniping(w: WatchedSection) {
@@ -87,19 +94,27 @@ export function WatchesPage() {
         // and misfire a false "it just opened!" on the next poll.
         await addWatch({ year: watch.term_year, code: watch.term_code }, watch.index_number, watch.last_status);
         haptic("confirm");
-        await refresh(false);
       },
     });
-    await refresh(false);
   }
 
+  const searchTokens = query.toLowerCase().split(/[\s,:]+/).filter(Boolean);
+  const shown = watched.filter(({ watch, section }) => {
+    if (status !== "all" && section?.open !== (status === "open")) return false;
+    if (!searchTokens.length) return true;
+    const course = section?.courses;
+    const text = [watch.index_number, termLabel({ year: watch.term_year, code: watch.term_code }),
+      course?.title, course?.subject_code, course?.course_number, section?.section_number, ...(section?.instructors ?? [])].join(" ").toLowerCase();
+    return searchTokens.every(token => text.includes(token));
+  });
+  const unknownCount = watched.filter(w => w.section?.open == null).length;
   const openCount = watched.filter((w) => w.section?.open === true).length;
 
   return (
     <div>
       <PullToRefreshIndicator pull={pull} refreshing={refreshing} threshold={threshold} />
       <PageHeader title="Your snipes" />
-      {error && <p className="error-text">{error}</p>}
+      {error && <p className="error-text">{error} <button className="filter-reset" onClick={() => refresh()}>Retry</button></p>}
 
       {loading && watched.length === 0 && (
         <div>
@@ -126,13 +141,26 @@ export function WatchesPage() {
         </div>
       )}
 
-      <div className="section-list">{watched.map((w) => {
+      {watched.length > 0 && <div className="snipe-tools">
+        <div className="search-field"><input className="input search-input" value={query} onChange={e => setQuery(e.target.value)}
+          placeholder="Search your snipes" aria-label="Search your snipes" />
+          {query && <button className="search-clear" aria-label="Clear search" onClick={() => setQuery("")}>×</button>}
+        </div>
+        <div className="section-status-options" role="group" aria-label="Filter your snipes">
+          {(["all", "open", "closed"] as const).map(s => <button key={s} data-status={s} className={status === s ? "selected" : ""}
+            aria-pressed={status === s} onClick={() => setStatus(s)}>{s === "all" ? "All" : s === "open" ? "Open" : "Closed"}</button>)}
+        </div>
+        <span className="meta" role="status">{shown.length} of {watched.length} snipes{unknownCount > 0 && ` · ${unknownCount} unverified`}</span>
+      </div>}
+      {watched.length > 0 && !shown.length && <button className="btn btn-secondary" onClick={() => { setQuery(""); setStatus("all"); }}>Clear filters</button>}
+      <div className="section-list">{shown.map((w) => {
         const { watch, section } = w;
         return section ? (
           <SectionRow
             key={watch.id}
             section={section}
             isWatched
+            termName={termLabel({ year: watch.term_year, code: watch.term_code })}
             justOpened={justOpenedIds.has(watch.id)}
             onToggleWatch={() => stopSniping(w)}
             onClick={() => navigate(`/course/${section.course_id}?year=${watch.term_year}&code=${watch.term_code}`)}
@@ -151,7 +179,7 @@ export function WatchesPage() {
         );
       })}</div>
 
-      {!loading && watched.length === 0 && (
+      {!error && !loading && watched.length === 0 && (
         <EmptyState icon="target">
           Nothing sniped yet. Find a closed section in Search and tap "Notify me" to get a push the moment
           a seat opens.

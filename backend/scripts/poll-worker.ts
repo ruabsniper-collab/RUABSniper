@@ -64,6 +64,7 @@ async function main() {
   let consecutiveFailures = 0;
   let iteration = 0;
   let watchHints: WatchRow[] = [];
+  const watchPositions = new Map<string, number>();
   let cycleTotalMs = 0;
   let longestCycleMs = 0;
   const labelCache = createWorkerLabelCache();
@@ -81,7 +82,8 @@ async function main() {
           read: async () => watchHints.map(watch => ({ ...watch })),
           put: row => {
             watchSync.source.put(row);
-            watchHints = watchHints.map(watch => watch.id === row.id ? { ...row } : watch);
+            const position = watchPositions.get(row.id);
+            if (position !== undefined) watchHints[position] = { ...row };
           },
           invalidate: () => watchSync.source.invalidate(),
         },
@@ -104,7 +106,11 @@ async function main() {
       const watchReadMs = performance.now() - readStarted;
       consecutiveFailures = feeds.failureBackoff;
       const terms = new Map<string, Term>();
-      for (const watch of watchHints) terms.set(`${watch.term_year}:${watch.term_code}`, { year: watch.term_year, code: watch.term_code });
+      watchPositions.clear();
+      for (const [position, watch] of watchHints.entries()) {
+        watchPositions.set(watch.id, position);
+        terms.set(`${watch.term_year}:${watch.term_code}`, { year: watch.term_year, code: watch.term_code });
+      }
       feeds.reconcile([...terms.values()]);
       if (watchHints.length === 0) labelCache.warm([]);
       if (iteration % HEARTBEAT_EVERY === 0) {
