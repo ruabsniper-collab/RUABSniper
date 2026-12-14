@@ -1,4 +1,5 @@
 import type { Section } from "../types/db";
+import matches from "../data/course-matches.json";
 
 // Rutgers sometimes omits the given name. Only expand reviewed Spring 2027
 // listings, and never transfer a surname-only rating to an unrelated course.
@@ -40,9 +41,12 @@ const reviewed = [
 
 const bySurname = new Map<string, { full: string; id: string; courses: readonly string[] }>();
 const byName = new Map<string, string>();
-for (const [surname, first, id, courses] of reviewed) {
+type Match = readonly [string, string, string, readonly string[]];
+for (const [surname, first, id, courses] of [...reviewed, ...matches as unknown as Match[]]) {
   const full = surname + ", " + first;
-  bySurname.set(surname, { full, id, courses });
+  const existing = bySurname.get(surname);
+  if (existing && (existing.full !== full || existing.id !== id)) continue;
+  bySurname.set(surname, { full, id, courses: [...new Set([...(existing?.courses ?? []), ...courses])] });
   byName.set(full, surname);
 }
 
