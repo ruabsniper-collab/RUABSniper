@@ -103,11 +103,11 @@ export function SectionRow({
         {credits && <span>{credits}</span>}
         <GradeBadge section={section} />
       </div>
-      <p className="meta section-seat-check">
-        {open !== null && section.availabilityCheckedAt
-          ? `Seats checked ${new Date(section.availabilityCheckedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" })}`
-          : checkingSeats ? "Checking live seats with Rutgers…" : "Seat availability could not be verified"}
-      </p>
+      {open === null && (
+        <p className="meta section-seat-check">
+          {checkingSeats ? "Checking live seats with Rutgers…" : "Seat availability could not be verified"}
+        </p>
+      )}
       <div className="section-professors">
       {section.instructors.length === 0 ? (
         <div className="section-professor">
