@@ -74,6 +74,19 @@ test('ambiguous initials and bare surnames do not pick whichever person has more
   assert.equal(pickBestMatch('nikpour',[candidate('Fereydoun','Nikpour')]).candidate?.firstName,'Fereydoun');
 });
 
+test("a reviewed secondary Rutgers listing requires the exact identity, profile and department", async t => {
+  const chan = { ...candidate("Swee Hong", "Chan", "2973906"), department: "Mathematics", school: { legacyId: 824 } };
+  let node = chan;
+  t.mock.method(globalThis, "fetch", async () => Response.json({ data: { node } }));
+  const result = await resolveProfessorMatch("chan, swee hong", chan.legacyId);
+  assert.equal(result.candidate?.legacyId, chan.legacyId);
+  for (const override of [{ legacyId: "2973907" }, { firstName: "Curtis" }, { lastName: "Chang" },
+    { department: "Physics" }, { school: { legacyId: 823 } }]) {
+    node = { ...chan, ...override };
+    await assert.rejects(getProfessor(node.legacyId), /verified/);
+  }
+});
+
 test('refresh re-searches a wrong cached identity instead of preserving the wrong profile',async()=>{
   const original=globalThis.fetch;let calls=0;
   globalThis.fetch=async()=>{

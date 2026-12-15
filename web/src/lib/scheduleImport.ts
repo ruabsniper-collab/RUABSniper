@@ -1,5 +1,5 @@
 import type { ScheduleBlockDraft } from "./scheduleOcr";
-import type { ScheduleBlock } from "./schedule";
+import { courseKeyFromLabel, sameMeeting, type ScheduleBlock } from "./schedule";
 import { formatMilitaryTime, parseTimeToMilitary } from "./time";
 import { randomUUID } from "./uuid";
 
@@ -34,9 +34,8 @@ export function prepareScheduleImport(rows: ScheduleImportRow[], existing: Sched
   for (const row of rows.filter(r => r.included)) {
     if (importRowError(row)) { invalid++; continue; }
     const block = { label: row.label.trim(), day: row.day, start: parseTimeToMilitary(row.startText)!,
-      end: parseTimeToMilitary(row.endText)!, courseKey: row.courseKey, campus: row.campus };
-    const duplicate = seen.some(other => other.day === block.day && other.start === block.start && other.end === block.end &&
-      ((other.courseKey && block.courseKey && other.courseKey === block.courseKey) || other.label.toLowerCase() === block.label.toLowerCase()));
+      end: parseTimeToMilitary(row.endText)!, courseKey: courseKeyFromLabel(row.label) ?? row.courseKey, campus: row.campus };
+    const duplicate = seen.some(other => sameMeeting(other, block));
     if (duplicate) duplicates++;
     else { blocks.push(block); seen.push({ ...block, id: row.id }); }
     handled.add(row.id);

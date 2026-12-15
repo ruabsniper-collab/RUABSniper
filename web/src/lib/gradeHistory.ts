@@ -1,4 +1,5 @@
 import manifest from "../data/grade-history-manifest.json";
+import semesterRows from "../data/semester-breakdowns.json";
 import type { Course } from "../types/db";
 import type { Term } from "./term";
 import { termKey, termLabel } from "./term";
@@ -73,7 +74,32 @@ export async function getGradeHistory(courseCode: string, signal?: AbortSignal):
     cache.delete(subject);
     throw new Error("Invalid grade history");
   }
-  return { courseCode, terms };
+  const rows = (semesterRows as Record<string, number[][]>)[courseCode];
+  return { courseCode, terms: rows ? expandGradePeriod(terms, rows) : terms };
+}
+
+// My Class Grades displays semester charts separately from the catalog total.
+// Replace a period only when every grade bucket reconciles, including zeros.
+export function expandGradePeriod(terms: GradeTerm[], rows: number[][]): GradeTerm[] {
+  const periods = terms.filter(t => t.period);
+  if (periods.length !== 1 || !rows.length) return terms;
+  const aggregate = periods[0];
+  const { from, to } = aggregate.period!;
+  const stamp = (t: Term) => t.year * 10 + t.code;
+  const result = terms.filter(t => !t.period);
+  const seen = new Set(result.map(stamp));
+  const remaining = [...aggregate.counts];
+  for (const [year, code, ...letters] of rows) {
+    const id = stamp({ year, code });
+    if (!Number.isInteger(year) || ![0,1,7,9].includes(code) || seen.has(id) ||
+        id < stamp(from) || id > stamp(to) || letters.length !== 7 ||
+        !letters.every(n => Number.isSafeInteger(n) && n >= 0)) return terms;
+    seen.add(id);
+    const counts = manifest.grades.map((_, i) => letters[i] ?? 0);
+    counts.forEach((n, i) => remaining[i] -= n);
+    result.push({ year, code, counts, sections: null, sourceId: aggregate.sourceId, nonLetterGradesComplete: false });
+  }
+  return remaining.every(n => n === 0) ? result.sort((a,b) => stamp(b) - stamp(a)) : terms;
 }
 
 export function gradeSourcesFor(terms: GradeTerm[]) {

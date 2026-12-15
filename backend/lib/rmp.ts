@@ -67,7 +67,13 @@ export async function getProfessor(legacyId:string):Promise<RmpCandidate>{
   if(!res.ok)throw new Error(`RMP profile ${res.status} ${res.statusText}`);
   const json=await res.json() as {data?:{node?:RmpCandidate & {school?:{legacyId:string|number}}};errors?:unknown};
   const node=json.data?.node;
-  if(json.errors || !node || String(node.legacyId)!==legacyId || String(node.school?.legacyId)!==RUTGERS_RMP_SCHOOL_ID ||
+  // This Rutgers mathematician's 477 reviews are under RMP's second
+  // Rutgers listing. The instructor's CV confirms that assignment.
+  // Never broaden school searches, or accept other profiles from that listing.
+  const reviewedRutgersProfile = legacyId === "2973906" && String(node?.school?.legacyId) === "824"
+    && node?.department === "Mathematics" && node.firstName === "Swee Hong" && node.lastName === "Chan";
+  if(json.errors || !node || String(node.legacyId)!==legacyId ||
+    (String(node.school?.legacyId)!==RUTGERS_RMP_SCHOOL_ID && !reviewedRutgersProfile) ||
     !Number.isSafeInteger(node.numRatings) || node.numRatings!<0 ||
     typeof node.avgRating!=="number" || !Number.isFinite(node.avgRating) || node.avgRating<0 || node.avgRating>5)
     throw new Error("RMP profile could not be verified; keeping the previous ratings");

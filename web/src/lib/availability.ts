@@ -11,9 +11,9 @@ export function filterByAvailability(sections: SectionWithCourse[], status: Avai
   return sections.filter(section => section.open === (status === "open"));
 }
 
-export async function getAvailability(term: Term, signal?: AbortSignal) {
+async function readSeats(term: Term, signal: AbortSignal) {
   const response = await fetch(`/api/availability?year=${term.year}&term=${term.code}`, {
-    signal: signal && typeof AbortSignal.any === "function" ? AbortSignal.any([signal, AbortSignal.timeout(12000)]) : signal ?? AbortSignal.timeout(12000),
+    signal,
     cache: "no-store",
   });
   if (!response.ok) throw new Error("Could not verify seats with Rutgers");
@@ -23,6 +23,43 @@ export async function getAvailability(term: Term, signal?: AbortSignal) {
     throw new Error("Invalid seat availability response");
   }
   return { openIndexes: new Set<string>(data.openIndexes), checkedAt: data.checkedAt as string };
+}
+
+type SeatRequest = {
+  started: number;
+  response: ReturnType<typeof readSeats>;
+  controller: AbortController;
+  readers: number;
+};
+const pending = new Map<string, SeatRequest>();
+
+// Search and Snipes often refresh on the same focus event. Only join an
+// overlapping read, never serve a completed response to the next refresh.
+export async function getAvailability(term: Term, signal?: AbortSignal) {
+  signal?.throwIfAborted();
+  const key = term.year + ":" + term.code;
+  let current = pending.get(key);
+  if (!current || current.controller.signal.aborted || performance.now() - current.started > 150) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 12_000);
+    const response = readSeats(term, controller.signal).finally(() => {
+      clearTimeout(timer);
+      if (pending.get(key)?.controller === controller) pending.delete(key);
+    });
+    current = { started: performance.now(), response, controller, readers: 0 };
+    pending.set(key, current);
+  }
+  const entry = current;
+  entry.readers++;
+  if (!signal) return entry.response;
+  return new Promise<Awaited<typeof entry.response>>((resolve, reject) => {
+    const cancel = () => {
+      if (--entry.readers === 0) entry.controller.abort();
+      reject(signal.reason);
+    };
+    signal.addEventListener("abort", cancel, { once: true });
+    entry.response.then(resolve, reject).finally(() => signal.removeEventListener("abort", cancel));
+  });
 }
 
 export function applyAvailability(sections: SectionWithCourse[], live: Awaited<ReturnType<typeof getAvailability>> | null): SectionWithCourse[] {

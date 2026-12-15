@@ -68,9 +68,9 @@ const TERM_PREF_KEY = "ruabsniper:searchTerm";
  * academic-year window rather than getting stuck on a stale pick forever.
  */
 export function loadTermPreference(now = new Date()): Term | null {
-  const raw = localStorage.getItem(TERM_PREF_KEY);
-  if (!raw) return null;
   try {
+    const raw = localStorage.getItem(TERM_PREF_KEY);
+    if (!raw) return null;
     const parsed = JSON.parse(raw) as Term;
     if (typeof parsed.year !== "number" || typeof parsed.code !== "number") return null;
     const stillOffered = termOptions(now).some((t) => t.year === parsed.year && t.code === parsed.code);
@@ -81,5 +81,5 @@ export function loadTermPreference(now = new Date()): Term | null {
 }
 
 export function saveTermPreference(term: Term): void {
-  localStorage.setItem(TERM_PREF_KEY, JSON.stringify(term));
+  try { localStorage.setItem(TERM_PREF_KEY, JSON.stringify(term)); } catch { /* Keep the selected term in memory. */ }
 }

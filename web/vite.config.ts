@@ -8,6 +8,12 @@ import { createCatalogHandler } from "./api/catalog.ts";
 // either (the service worker deliberately isn't a Vite entry point so it
 // keeps a stable, predictable URL at /sw.js).
 export default defineConfig(({ mode }) => ({
+  // Keep the database client cacheable across releases that only change our UI.
+  build: {
+    rolldownOptions: {
+      output: { codeSplitting: { groups: [{ name: "supabase", test: /[\\/]node_modules[\\/]@supabase[\\/]/ }] } },
+    },
+  },
   plugins: [
     react(),
     {

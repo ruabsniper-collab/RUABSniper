@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { CREDITS_OPTIONS, LOCATION_OPTIONS } from "../lib/courses";
-import { DAY_LABELS } from "../lib/time";
+import { DAY_LABELS, formatMilitaryTime, parseTimeToMilitary } from "../lib/time";
 import type { CatalogOptions } from "../lib/catalogOptions";
 import type { ScheduleSet } from "../lib/schedule";
 import type { AvailabilityFilter } from "../lib/availability";
-import { SearchIcon, SettingsIcon } from "./icons";
+import { SettingsIcon } from "./icons";
 
 export type CourseFilterValues = {
   availability: AvailabilityFilter;
@@ -23,79 +23,93 @@ export const DEFAULT_COURSE_FILTERS: CourseFilterValues = {
 };
 export function activeFilterCount(v: CourseFilterValues): number {
   return Number(v.minGradeCount > 0) + Number(v.minGpa != null) + Number(v.availability !== "all") + Number(Boolean(v.subjectCode)) + v.coreCodes.length + Number(v.minRating != null) + Number(v.minRatingCount > 0) +
-    Number(v.creditsFilter != null) + Number(v.requireRmpMatch) + Number(v.locations.length > 0) +
+    Number(v.creditsFilter != null) + Number(v.requireRmpMatch) + v.locations.length +
     Number(v.filterDays.length > 0) + Number(Boolean(v.earliestStartText || v.latestEndText)) + Number(v.hideConflicts);
 }
 const toggle = (values: string[], value: string) => values.includes(value) ? values.filter(v => v !== value) : [...values, value];
 
-export function CourseFilters({ query, onQueryChange, value: v, onChange, options, optionsLoading, optionsError, onRetryOptions,
+export function CourseFilters({ value: v, onChange, onDone, options, optionsLoading, optionsError, onRetryOptions,
   schedules, activeScheduleId, onScheduleChange, scheduleName, scheduleBlocks }: {
-  query: string; onQueryChange: (query: string) => void; value: CourseFilterValues; onChange: (patch: Partial<CourseFilterValues>) => void;
+  value: CourseFilterValues; onChange: (patch: Partial<CourseFilterValues>) => void; onDone: () => void;
   options: CatalogOptions; optionsLoading: boolean; optionsError: boolean; onRetryOptions: () => void;
   schedules: ScheduleSet[]; activeScheduleId: string; onScheduleChange: (id: string) => void; scheduleName: string; scheduleBlocks: number;
 }) {
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(true);
   const [expanded, setExpanded] = useState(false);
   const count = activeFilterCount(v);
-  const extraCount = Number(v.minGradeCount > 0) + Number(v.creditsFilter != null) + Number(v.requireRmpMatch) + Number(v.locations.length > 0) +
+  const extraCount = Number(v.minGradeCount > 0) + Number(v.creditsFilter != null) + Number(v.requireRmpMatch) + v.locations.length +
     Number(v.filterDays.length > 0) + Number(Boolean(v.earliestStartText || v.latestEndText)) + Number(v.hideConflicts);
   const reset = () => onChange(DEFAULT_COURSE_FILTERS);
   const updateTime = (field: "earliestStartText" | "latestEndText", value: string) => {
     if (v[field] !== value) onChange({ [field]: value });
   };
+  const invalidTimes = Boolean(v.earliestStartText && v.latestEndText && v.earliestStartText >= v.latestEndText);
+  const selected: { label: string; remove: Partial<CourseFilterValues> }[] = [];
+  if (v.subjectCode) selected.push({ label: options.subjects.find(o => o.code === v.subjectCode)?.name || v.subjectCode, remove: { subjectCode: "" } });
+  for (const code of v.coreCodes) selected.push({ label: code, remove: { coreCodes: toggle(v.coreCodes, code) } });
+  if (v.minRatingCount) selected.push({ label: `${v.minRatingCount}+ rating${v.minRatingCount === 1 ? "" : "s"}`, remove: { minRatingCount: 0 } });
+  if (v.minGpa != null) selected.push({ label: `GPA ${v.minGpa.toFixed(1)}+`, remove: { minGpa: null } });
+  if (v.minGradeCount) selected.push({ label: `${v.minGradeCount}+ grades`, remove: { minGradeCount: 0 } });
+  if (v.creditsFilter != null) selected.push({ label: `${v.creditsFilter} credit${v.creditsFilter === 1 ? "" : "s"}`, remove: { creditsFilter: null } });
+  for (const location of LOCATION_OPTIONS) if (v.locations.includes(location.value)) selected.push({ label: location.label, remove: { locations: toggle(v.locations, location.value) } });
+  if (v.filterDays.length) selected.push({ label: Object.keys(DAY_LABELS).filter(day => v.filterDays.includes(day)).map(day => DAY_LABELS[day]).join("/"), remove: { filterDays: [] } });
+  if (v.earliestStartText || v.latestEndText) {
+    const start = formatMilitaryTime(parseTimeToMilitary(v.earliestStartText));
+    const end = formatMilitaryTime(parseTimeToMilitary(v.latestEndText));
+    selected.push({ label: start && end ? `${start} – ${end}` : start ? `From ${start}` : `Until ${end}`, remove: { earliestStartText: "", latestEndText: "" } });
+  }
+  if (v.hideConflicts) selected.push({ label: `Fits ${scheduleName || "my schedule"}`, remove: { hideConflicts: false } });
   return <div className="course-discovery">
-    <div className="discovery-toolbar">
-      <div className="search-field discovery-search">
-        <span className="discovery-search-icon" aria-hidden="true"><SearchIcon /></span>
-        <input className="input search-input" aria-label="Search courses" placeholder="Course, professor, or index" value={query} onChange={e => onQueryChange(e.target.value)} spellCheck={false} />
-        {query && <button className="search-clear" aria-label="Clear search" onClick={() => onQueryChange("")}>×</button>}
-      </div>
-    </div>
     <div className="discovery-order">
       <label><span>Sort by</span><select className="input" aria-label="Sort results" value={v.sortByGpa ? "gpa" : v.sortByRating ? "rating" : "default"}
         onChange={e => onChange({ sortByGpa: e.target.value === "gpa", sortByRating: e.target.value === "rating" })}>
         <option value="rating">Top professors</option><option value="gpa">Highest GPA</option><option value="default">Course order</option>
       </select></label>
-      {(count > 0 || !v.sortByRating) && <button className="filter-reset" onClick={reset}>Reset all</button>}
+      <button className="refinement-fold" aria-controls="search-refinements" aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}>
+        <SettingsIcon />Filters{count > 0 && <b>{count}</b>}
+      </button>
     </div>
 
-    <button className="refinement-fold" aria-controls="search-refinements" aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}>
-      <SettingsIcon />{collapsed ? "Show filters" : "Hide filters"}{count > 0 && ` (${count})`}<span aria-hidden="true">{collapsed ? "+" : "−"}</span>
-    </button>
-    <div id="search-refinements" hidden={collapsed}>
-    <div className="discovery-refinements">
+    <div className="search-quick-panel">
     <section className="professor-priority" aria-label="Rate My Professors">
-      <div className="professor-priority-heading"><h2><span aria-hidden="true">★</span> Rate My Professors</h2></div>
+      <div className="professor-priority-heading"><h2><span aria-hidden="true">★</span> Minimum RMP rating</h2>
+        {(count > 0 || !v.sortByRating) && <button className="filter-reset" onClick={reset}>Reset all</button>}
+      </div>
       <fieldset className="rating-quick-picks"><legend>Minimum rating</legend>
         <div className="rating-options">{[null, 3, 3.5, 4, 4.5].map(rating => <button key={String(rating)}
           aria-pressed={v.minRating === rating} className={v.minRating === rating ? "selected" : ""}
           onClick={() => onChange({ minRating: rating, includeUnrated: false })}>{rating == null ? "Any" : `${rating}+`}</button>)}</div>
       </fieldset>
+    </section>
+    <fieldset className="section-status-filter"><legend>Seat availability</legend>
+      <div className="section-status-options">{(["all", "open", "closed"] as const).map(status => <button key={status} data-status={status}
+        aria-pressed={v.availability === status} className={v.availability === status ? "selected" : ""}
+        onClick={() => onChange({ availability: status })}>{status === "all" ? "All" : status === "open" ? "Open" : "Closed"}</button>)}</div>
+    </fieldset>
+    </div>
+    {collapsed && selected.length > 0 && <div className="applied-filters" role="group" aria-label="Applied filters">
+      {selected.map(({ label, remove }) => <button key={label} aria-label={`Remove ${label} filter`} onClick={() => onChange(remove)}><span>{label}</span> ×</button>)}
+    </div>}
+    <div id="search-refinements" hidden={collapsed}>
+    <div className="discovery-refinements">
+    <section className="catalog-pickers" aria-label="Browse by subject and core">
       <div className="professor-quick-controls">
         <label><span>Rating count</span><select className="input" aria-label="Number of ratings" value={v.minRatingCount} onChange={e => onChange({ minRatingCount: Number(e.target.value) })}>
-          <option value={0}>Any count</option>{[5, 10, 20, 50].map(n => <option key={n} value={n}>{n}+ ratings</option>)}</select></label>
+          <option value={0}>Any count</option><option value={1}>1+ rating</option>{[5, 10, 20, 50, 100].map(n => <option key={n} value={n}>{n}+ ratings</option>)}</select></label>
         <label><span>Minimum course GPA</span><select className="input" aria-label="Minimum course GPA" value={v.minGpa ?? ""}
           onChange={e => onChange({ minGpa: e.target.value === "" ? null : Number(e.target.value) })}>
           <option value="">Any GPA</option>{[2, 2.5, 3, 3.5].map(gpa => <option key={gpa} value={gpa}>{gpa.toFixed(1)}+</option>)}
         </select></label>
       </div>
-      {v.minRatingCount > 0 && <p className="filter-footnote">Each instructor needs at least {v.minRatingCount} ratings.</p>}
+      {v.minRatingCount > 0 && <p className="filter-footnote">Each instructor needs at least {v.minRatingCount} rating{v.minRatingCount === 1 ? "" : "s"}.</p>}
       {(v.minGpa != null || v.sortByGpa) && <p className="filter-footnote">Historical GPA across all instructors.{v.minGpa != null ? " Courses without grade records are excluded." : " Courses without grade records appear last."}</p>}
-    </section>
-
-    <section className="catalog-pickers" aria-label="Browse by subject and core">
-      <fieldset className="section-status-filter"><legend>Sections</legend>
-        <div className="section-status-options">{(["all", "open", "closed"] as const).map(status => <button key={status} data-status={status}
-          aria-pressed={v.availability === status} className={v.availability === status ? "selected" : ""}
-          onClick={() => onChange({ availability: status })}>{status === "all" ? "All" : status === "open" ? "Open" : "Closed"}</button>)}</div>
-      </fieldset>
       <label className="subject-picker"><span>Subject</span>
         <select className="input" aria-label="Subject" value={v.subjectCode} disabled={optionsLoading} onChange={e => onChange({ subjectCode: e.target.value })}>
           <option value="">{optionsLoading ? "Loading subjects…" : "All subjects"}</option>
-          {options.subjects.map(subject => <option key={subject.code} value={subject.code}>{subject.name} · {subject.code}</option>)}
+          {!collapsed && options.subjects.map(subject => <option key={subject.code} value={subject.code}>{subject.name} · {subject.code}</option>)}
         </select>
       </label>
-      <details className="core-disclosure">
+      <details className="core-disclosure" open>
         <summary><span>Core requirements</span><small>{v.coreCodes.length ? v.coreCodes.join(", ") : "Any core"}</small><span className="disclosure-chevron" aria-hidden="true">⌄</span></summary>
         <fieldset className="core-picker"><legend className="visually-hidden">Choose core requirements</legend>
         {optionsLoading ? <div className="core-loading" role="status">Loading core codes…</div> :
@@ -111,7 +125,7 @@ export function CourseFilters({ query, onQueryChange, value: v, onChange, option
     </section>
     </div>
     <button className={`discovery-filter-toggle more-course-filters ${expanded ? "is-open" : ""}`} aria-expanded={expanded} aria-controls="course-filter-panel" onClick={() => setExpanded(open => !open)}>
-      <span aria-hidden="true"><SettingsIcon /></span><span>{expanded ? "Fewer filters" : "More filters"}</span>{extraCount > 0 && <b>{extraCount}</b>}<span aria-hidden="true">{expanded ? "−" : "+"}</span>
+      <span aria-hidden="true"><SettingsIcon /></span><span>Credits, time &amp; schedule</span>{extraCount > 0 && <b>{extraCount}</b>}<span aria-hidden="true">{expanded ? "−" : "+"}</span>
     </button>
     {expanded && <section className="course-filter-panel" id="course-filter-panel" aria-label="Course filters">
       <fieldset className="filter-section filter-section-first"><legend>Credits &amp; grade history</legend>
@@ -150,10 +164,9 @@ export function CourseFilters({ query, onQueryChange, value: v, onChange, option
             <option value={0}>No buffer</option>{[15, 30, 45, 60].map(n => <option key={n} value={n}>{n} minutes</option>)}</select></label>
         </div>}
       </fieldset>
-      <button className="btn filter-done" onClick={() => setExpanded(false)}>Done</button>
     </section>}
-    {!expanded && extraCount > 0 && <div className="filter-summary"><p>{[v.minGradeCount > 0 && `${v.minGradeCount}+ grades`, v.creditsFilter != null && `${v.creditsFilter} credits`, v.locations.length > 0 && `${v.locations.length} locations`,
-      v.filterDays.length > 0 && v.filterDays.map(day => DAY_LABELS[day]).join("/"), (v.earliestStartText || v.latestEndText) && "Time window", v.hideConflicts && "No conflicts"].filter(Boolean).join(" · ")}</p><button className="filter-reset" onClick={reset}>Clear all</button></div>}
+    <button className="btn filter-done" disabled={invalidTimes} onClick={() => { setCollapsed(true); onDone(); }}>Show results</button>
     </div>
+    {invalidTimes && <p role="alert" className="error-text">Choose an end time after your start time. <button className="filter-reset" onClick={() => onChange({ earliestStartText: "", latestEndText: "" })}>Clear time window</button></p>}
   </div>;
 }

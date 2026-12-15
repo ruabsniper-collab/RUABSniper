@@ -46,3 +46,10 @@ export const CAMPUS_PICKER_OPTIONS: { value: string; label: string }[] = [
   { value: CAMPUS_VALUES.OFF_CAMPUS, label: "Off Campus" },
   { value: CAMPUS_VALUES.ONLINE, label: "Online" },
 ];
+
+export const LOCATION_OPTIONS: { value: string; label: string }[] = [
+  ...CAMPUS_PICKER_OPTIONS,
+  { value: "ASYNCHRONOUS", label: "Asynchronous" },
+  { value: "CAMDEN COUNTY COLLEGE", label: "Camden County College" },
+  { value: "STUDY ABROAD", label: "Study Abroad" },
+];

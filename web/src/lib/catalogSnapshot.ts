@@ -9,6 +9,31 @@ const cache = new Map<string, { expires: number; data: ReturnType<typeof unpackC
 const pending = new Map<string, Promise<void>>();
 const termKey = (term: Term) => `${term.year}:${term.code}`;
 
+// Let a search join a catalog load that's almost done (especially a disk
+// restore). A slow catalog must never block the smaller database fallback.
+export async function joinCatalogLoad(term: Term, signal: AbortSignal) {
+  const loading = pending.get(termKey(term));
+  if (!loading || cachedSectionSnapshot(term)) return;
+  signal.throwIfAborted();
+  await new Promise<void>(resolve => {
+    const finish = () => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, 60);
+    signal.addEventListener("abort", finish, { once: true });
+    loading.then(finish, finish);
+  });
+  signal.throwIfAborted();
+}
+
+// Refresh a minute before the actual expiry, including after restoring from disk.
+export function catalogRefreshDelay(term: Term): number {
+  const entry = cache.get(termKey(term));
+  return entry ? Math.max(0, entry.expires - Date.now() - 60_000) : 0;
+}
+
 export function cachedCatalogSnapshot(term: Term) {
   const entry = cache.get(termKey(term));
   if (!entry || entry.expires <= Date.now()) return null;

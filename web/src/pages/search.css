@@ -1,0 +1,155 @@
+/* Keep the frequent choices in reach even on small phones. */
+.course-search .page-header { gap: 10px; padding: 0 0 16px; }
+.course-search .page-header-copy { flex: 1 1 auto; }
+.course-search .page-header h1 { font-size: clamp(21px, 5vw, 34px); gap: 8px; }
+.course-search .search-term { padding-inline: 9px; min-height: 44px; }
+.course-search .search-input { min-height: 54px; border-radius: 16px; }
+.course-search .discovery-search-icon { top: 50%; transform: translateY(-50%); }
+.course-search .search-clear { background: transparent; color: var(--muted); font-size: 24px; }
+.course-search .discovery-order {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+.course-search .discovery-order label,
+.course-search .refinement-fold {
+  min-width: 0;
+  min-height: 48px;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--card-bg);
+  box-shadow: var(--shadow-card);
+}
+.course-search .discovery-order label {
+  position: relative;
+  padding-left: 14px;
+  gap: 6px;
+}
+.course-search .discovery-order label > span { font-size: 13px; color: var(--muted); pointer-events: none; }
+.course-search .discovery-order .input {
+  background: transparent;
+  border: 0;
+  padding-inline: 3px 10px;
+  text-overflow: ellipsis;
+}
+.course-search .refinement-fold { padding: 0 14px; gap: 7px; justify-content: center; }
+.course-search .refinement-fold b {
+  background: var(--accent);
+  color: var(--accent-contrast);
+  border-radius: 12px;
+  font-size: 11px;
+  padding: 3px 6px;
+}
+.course-search .refinement-fold[aria-expanded="true"] {
+  color: var(--accent);
+  background: var(--accent-bg);
+  border-color: var(--accent);
+}
+.course-search .refinement-fold svg { width: 19px; height: 19px; }
+.course-search .search-quick-panel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  padding: 12px 16px 15px;
+  border-radius: 20px;
+  background: var(--card-bg);
+  box-shadow: var(--shadow-card);
+  border: 1px solid var(--border);
+}
+.course-search .professor-priority { min-width: 0; border: 0; background: transparent; padding: 0; box-shadow: none; }
+.course-search .professor-priority-heading { min-height: 30px; gap: 6px; }
+.course-search .professor-priority-heading h2 { font-size: 15px; gap: 6px; }
+.course-search .professor-priority-heading .filter-reset { padding: 10px 0 10px 6px; margin-block: -6px; }
+.course-search .rating-quick-picks { margin-top: 4px; }
+.course-search .section-status-filter { margin: 0; }
+.course-search .rating-options button { padding: 0 3px; }
+.course-search .rating-options .selected { background: var(--accent); color: var(--accent-contrast); }
+.course-search .section-status-options { padding: 3px; gap: 3px; }
+.course-search .section-status-options button { font-size: 14px; padding: 0 4px; }
+.course-search .section-status-options button[data-status="closed"] { color: var(--red); }
+.course-search .section-status-options button[data-status="open"] { color: var(--green); }
+.course-search .applied-filters { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.course-search .applied-filters button {
+  padding: 5px 10px;
+  min-height: 36px;
+  max-width: 100%;
+  font-size: 16px;
+  background: var(--accent-bg);
+  color: var(--accent);
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border: 1px solid color-mix(in srgb, var(--accent) 20%, transparent);
+  border-radius: 999px;
+  cursor: pointer;
+}
+.course-search .applied-filters span {
+  min-width: 0;
+  font-size: 13px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.course-search .discovery-refinements { display: block; margin-top: 10px; }
+.course-search .catalog-pickers { padding: 16px; display: block; }
+.course-search .professor-quick-controls { margin-top: 0; }
+.course-search .subject-picker { margin-top: 16px; padding-bottom: 14px; }
+.course-search .filter-time-controls label { overflow: hidden; }
+.course-search .filter-control-grid select { font-size: 16px; text-overflow: ellipsis; }
+.course-search .filter-choice, .course-search .filter-days button, .course-search .core-code { min-height: 44px; }
+.course-search .filter-done { margin-top: 12px; }
+.course-search .search-results { margin-top: 20px; scroll-margin-top: max(env(safe-area-inset-top),16px); }
+.course-search .search-results-header { flex-wrap: wrap; margin-bottom: 12px; }
+.course-search .search-results-header h2 { font-size: 18px; }
+.course-search .search-result-count { font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.course-search .empty-search-action { display: block; margin: 8px auto 0; min-height: 44px; font-size: 14px; }
+.course-search .discovery-search .input:focus-visible, .course-search .course-discovery :is(select,button):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+@media (min-width: 680px) {
+  .course-search .search-quick-panel { grid-template-columns: 1.15fr 1fr; gap: 24px; align-items: end; }
+  .course-search .section-status-options button { min-height: 38px; }
+  .course-search .discovery-order label { flex: initial; }
+  .course-search .discovery-order .input { text-align: right; }
+  .course-search .refinement-fold { min-width: 138px; }
+  .course-search .catalog-pickers { display: grid; grid-template-columns: 1fr minmax(0,1fr); gap: 16px; }
+  .course-search .subject-picker { display: flex; flex-direction: column; align-items: stretch; gap: 7px; margin: 0; padding: 0; border: 0; }
+  .course-search .subject-picker > span { font-size: 12px; font-weight: 400; color: var(--muted); }
+  .course-search .catalog-pickers :is(.filter-footnote,.core-disclosure,.catalog-options-error) { grid-column: 1/-1; margin-top: 0; }
+  .course-search .subject-picker { grid-row: 1; grid-column: 2; }
+  .course-search .core-disclosure { border-top: 1px solid var(--border); }
+}
+@media (max-width: 445px) {
+  .course-search .discovery-order label { display: grid; grid-template-columns: minmax(0,1fr); gap: 0; padding-left: 0; }
+  .course-search .discovery-order label > span { position: absolute; left: 12px; top: 6px; font-size: 11px; }
+  .course-search .discovery-order .input { padding: 19px 7px 5px 9px; min-height: 50px; }
+  .course-search .search-quick-panel { padding: 10px 12px 12px; gap: 12px; }
+  .course-search .brand-mark { height: 30px; width: 30px; border-radius: 9px; }
+  .course-search .refinement-fold { padding-inline: 10px; }
+}
+@media (max-width: 380px) {
+  .course-search .filter-control-grid { grid-template-columns: minmax(0,1fr); }
+  .course-search .search-results-header h2 { font-size: 16px; }
+  .course-search .search-result-count { font-size: 11px; padding-inline: 7px; }
+  .course-search .search-input { padding-left: 38px; }
+  .course-search .discovery-search-icon { left: 12px; width: 18px; }
+  .course-search .search-input::placeholder { font-size: 14px; }
+}
+
+/* Preserve full touch targets while bringing the first result above the fold. */
+.course-search .search-quick-panel legend {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+}
+.course-search .search-quick-panel .professor-priority-heading { margin-bottom: 8px; }
+.course-search .search-quick-panel fieldset { margin: 0; }
+.course-search .search-quick-panel .section-status-options { margin: 0; }
