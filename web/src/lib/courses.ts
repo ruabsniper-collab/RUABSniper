@@ -1,3 +1,4 @@
+import { sectionRating } from "./sectionProfiles";
 import { supabase } from "./supabase";
 import type { Course, ProfessorRmpMatch, Section, SectionWithCourse, Watch } from "../types/db";
 import type { Term } from "./term";
@@ -118,28 +119,6 @@ function normalizeInstructorName(raw: string): string {
   return raw.trim().toLowerCase();
 }
 
-/** Best professor rating among a section's instructors (there's sometimes more than one). */
-function bestRatingFor(
-  instructors: string[],
-  ratingsByName: Map<string, ProfessorRmpMatch>,
-): ProfessorRmpMatch | null {
-  let best: ProfessorRmpMatch | null = null;
-  for (const raw of instructors) {
-    const match = ratingsByName.get(normalizeInstructorName(raw));
-    if (!match || match.match_method === "none" || !match.num_ratings) continue;
-    if (!best || (match.avg_rating ?? 0) > (best.avg_rating ?? 0)) best = match;
-  }
-  return best;
-}
-
-/** One entry per instructor, same order, null where there's no RMP row at all -- for showing every co-instructor's own rating rather than just the best one. */
-function ratingsForInstructors(
-  instructors: string[],
-  ratingsByName: Map<string, ProfessorRmpMatch>,
-): (ProfessorRmpMatch | null)[] {
-  return instructors.map((raw) => ratingsByName.get(normalizeInstructorName(raw)) ?? null);
-}
-
 async function attachRatings(sections: SectionWithCourse[], signal?: AbortSignal, required = false): Promise<SectionWithCourse[]> {
   const names = sections.flatMap(section => section.instructors.map(normalizeInstructorName));
   if (!names.length) return sections;
@@ -149,8 +128,16 @@ async function attachRatings(sections: SectionWithCourse[], signal?: AbortSignal
     return null;
   });
   if (!ratings) return sections.map(section => ({ ...section, ratingsUnavailable: true }));
-  return sections.map(section => ({ ...section, professorRating: bestRatingFor(section.instructors, ratings),
-    professorRatings: ratingsForInstructors(section.instructors, ratings) }));
+  return sections.map(section => {
+    const professorRatings = section.instructors.map(name => sectionRating(
+      section.term_year, section.term_code, section.courses.course_string, name, ratings.get(normalizeInstructorName(name))
+    ));
+    let professorRating: ProfessorRmpMatch | null = null;
+    for (const match of professorRatings) {
+      if (match?.num_ratings && (!professorRating || (match.avg_rating ?? 0) > (professorRating.avg_rating ?? 0))) professorRating = match;
+    }
+    return { ...section, professorRating, professorRatings };
+  });
 }
 
 export async function searchCourses(filters: SearchFilters, signal: AbortSignal, onPreview?: (sections: SectionWithCourse[]) => void): Promise<SectionWithCourse[]> {

@@ -1,5 +1,6 @@
 import type { Section } from "../types/db";
 import matches from "../data/course-matches.json";
+import { sectionProfile } from "./sectionProfiles";
 
 // Rutgers sometimes omits the given name. Only expand reviewed Spring 2027
 // listings, and never transfer a surname-only rating to an unrelated course.
@@ -53,6 +54,8 @@ for (const [surname, first, id, courses] of [...reviewed, ...matches as unknown 
 export function courseInstructors(section: Section, code: string | null | undefined) {
   if (section.term_year !== 2027 || section.term_code !== 1 || !code) return section.instructors;
   return section.instructors.map(name => {
+    const profile = sectionProfile(section.term_year, section.term_code, code, name);
+    if (profile) return profile.instructor_name.toUpperCase();
     const entry = bySurname.get(name.trim().toLowerCase());
     return entry?.courses.includes(code) ? entry.full.toUpperCase() : name;
   });

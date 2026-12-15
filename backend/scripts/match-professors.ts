@@ -9,6 +9,7 @@
 // mobile app's professor badge for how "unrated"/low-confidence is shown.
 
 import "dotenv/config";
+import { refreshProfiles } from "../../web/src/lib/sectionProfiles.js";
 import { supabaseAdmin } from "../lib/supabaseAdmin.js";
 import { profileUrl, resolveProfessorMatch } from "../lib/rmp.js";
 import { planRmpRefresh, type SavedRmpMatch } from "../lib/rmpRefresh.js";
@@ -77,7 +78,7 @@ async function savedMatches(): Promise<SavedRmpMatch[]> {
 async function main() {
   const started=Date.now();
   const [allNames, saved] = await Promise.all([distinctInstructorNames(), savedMatches()]);
-  const pending = planRmpRefresh(allNames,saved);
+  const pending = planRmpRefresh([...allNames, ...refreshProfiles.keys()],saved);
 
   console.log(
     `[match] ${allNames.length} distinct instructors, checking ${pending.length} overdue profiles (daily ratings, weekly unmatched retries)`,
@@ -97,7 +98,9 @@ async function main() {
       // hughes" put him first. So reformat before searching; pickBestMatch
       // still scores against the original socName/split, only the text
       // sent to RMP changes.
-      const result = await resolveProfessorMatch(socName, previous?.rmp_legacy_id);
+      const pinned = refreshProfiles.get(socName);
+      const result = await resolveProfessorMatch(socName, pinned ?? previous?.rmp_legacy_id);
+      if (pinned && result.candidate?.legacyId !== pinned) throw new Error("Course profile identity changed");
 
       // Checking `error` here matters: without it, a failed write (a
       // transient Supabase hiccup, a rate limit, whatever) silently vanishes
