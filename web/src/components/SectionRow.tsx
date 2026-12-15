@@ -4,55 +4,14 @@ import { useVerifiedOpen } from "../lib/useVerifiedOpen";
 import type { SectionWithCourse } from "../types/db";
 import { RatingBadge } from "./RatingBadge";
 import { ClockIcon, PersonIcon } from "./icons";
-import { DAY_LABELS, formatMilitaryTime } from "../lib/time";
+import { meetingLines } from "../lib/meetingDisplay";
 import { haptic } from "../lib/haptics";
 import { buildWebRegUrl } from "../lib/webReg";
 import { GradeBadge } from "./GradeBadge";
 
-// A campus of "ONLINE" with no day/time is asynchronous (no live meeting) —
-// see isAsyncMeeting()'s comment in lib/courses.ts for how that was verified.
-function meetingLabel(m: SectionWithCourse["meeting_times"][number]): string {
-  const campus = m.campus ? ` (${m.campus === "ONLINE" ? "Online" : m.campus})` : "";
-  if (!m.day) return m.campus?.toUpperCase() === "ONLINE" ? "Online (async)" : "No regular meeting time";
-  return `${DAY_LABELS[m.day] ?? m.day} ${formatMilitaryTime(m.start)}–${formatMilitaryTime(m.end)}${campus}`;
-}
-
-// Exported for RegisterPage, which shows the same meeting-time summary on
-// the page reached from tapping a notification or "Open WebReg" -- someone
-// shouldn't have to remember what a bare index number means once they're
-// staring at the quick-add box.
-export function meetingSummary(section: SectionWithCourse): string {
-  if (section.meeting_times.length === 0) return "No regular meeting time";
-  return section.meeting_times.map(meetingLabel).join(", ");
-}
-
-// Credits were already ingested onto Course (see types/db.ts) and used
-// internally by scheduleOcr.ts to recognize where a course-code block ends
-// in a screenshot, but never actually shown anywhere. Rutgers has
-// fractional/variable-credit courses (1.5, 0.5, etc.), so this keeps
-// whatever precision the catalog gives rather than rounding. Exported for
-// the same reason meetingSummary is -- RegisterPage and CourseDetailPage
-// show the same course info and shouldn't format it differently.
 export function creditsLabel(credits: number | null): string | null {
   if (credits == null) return null;
   return `${credits} credit${credits === 1 ? "" : "s"}`;
-}
-
-type Meeting = SectionWithCourse["meeting_times"][number];
-function meetingLines(meetings: Meeting[]) {
-  const groups = new Map<string, { days: string[]; time: string; campus: string }>();
-  for (const m of meetings) {
-    const start = formatMilitaryTime(m.start), end = formatMilitaryTime(m.end);
-    const time = start && end ? `${start} – ${end}` : !m.day && m.campus === "ONLINE" ? "Asynchronous" : "Time TBA";
-    const campus = m.campus === "ONLINE" ? "Online" : m.campus || "";
-    const key = [time, campus, m.building, m.room].join("|");
-    const group = groups.get(key) ?? { days: [], time, campus };
-    const day = m.day ? DAY_LABELS[m.day] ?? m.day : "";
-    if (day && !group.days.includes(day)) group.days.push(day);
-    groups.set(key, group);
-  }
-  if (!groups.size) return [{ days: "", time: "No regular meeting time", campus: "" }];
-  return Array.from(groups.values(), g => ({ ...g, days: g.days.join(" / ") }));
 }
 
 export function SectionRow({
@@ -68,6 +27,7 @@ export function SectionRow({
   onClick?: () => void;
   onToggleWatch?: () => void | Promise<void>;
   termName?: string;
+  // Unknown until the first watch list arrives. Reserve the button space.
   isWatched?: boolean;
   // True for one render right after this section flips closed -> open on
   // Watches -- plays a highlight animation for the moment the app exists
@@ -77,6 +37,7 @@ export function SectionRow({
 }) {
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
+  const watchLabel = isWatched === undefined ? "Checking snipes…" : isWatched ? "✓ Sniped" : "Notify me";
   const open = useVerifiedOpen(section);
   const credits = creditsLabel(section.courses.credits);
   const webRegUrl = buildWebRegUrl(section.index_number, { year: section.term_year, code: section.term_code });
@@ -141,8 +102,9 @@ export function SectionRow({
           {onToggleWatch && (
             <button
               className={`watch-btn ${isWatched ? "active" : ""}`}
-              disabled={saving}
-              aria-pressed={!!isWatched}
+              disabled={saving || isWatched === undefined}
+              aria-pressed={isWatched}
+              aria-label={`${watchLabel} · ${section.courses.title}, section ${section.section_number}, index ${section.index_number}`}
               onClick={async (e) => {
                 e.stopPropagation();
                 if (busy.current) return;
@@ -153,7 +115,7 @@ export function SectionRow({
                 finally { busy.current = false; setSaving(false); }
               }}
             >
-              {saving ? "Saving…" : isWatched ? "✓ Sniped" : "Notify me"}
+              {saving ? "Saving…" : watchLabel}
             </button>
           )}
           {open && webRegUrl && (

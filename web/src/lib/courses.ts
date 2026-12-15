@@ -9,7 +9,7 @@ import { applyAvailability, filterByAvailability, getAvailability, verifyAvailab
 import { courseSearchFilter, matchesCatalogFilters, filterCourseSearch, canBroadenCourseSearch, matchesProfessorFilters, sortSectionsByRating, type SearchScope } from "./courseSearch";
 import { filterAndSortByGpa, loadGradeSummaries } from "./gradeSummaries";
 import { loadProfessorRatings } from "./professorRatings";
-import { cachedIndex, cachedBrowseOrder, cachedSectionSnapshot, cachedCourseSnapshot, warmCatalogSnapshot } from "./catalogSnapshot";
+import { cachedIndex, cachedBrowseOrder, cachedSectionSnapshot, cachedCourseSnapshot, warmCatalogSnapshot, joinCatalogLoad } from "./catalogSnapshot";
 import { sectionWithCourse } from "./sectionListings";
 
 const COURSE_COLUMNS = "id,term_year,term_code,campus,subject_code,subject_description,course_number,title,credits,core_codes,updated_at,course_string:raw->>courseString,section_listings:raw->section_listings";
@@ -21,17 +21,7 @@ const catalogCache = new Map<string, { expiresAt: number; courses: CourseWithSec
 // "DOUGLAS/COOK", "DOWNTOWN NB", "LIVINGSTON", "OFF CAMPUS", "ONLINE",
 // "STUDY ABROAD", plus "" (unspecified) for some non-instructional rows.
 // "ASYNCHRONOUS" isn't a SOC value -- it's synthetic, see isAsyncMeeting().
-export const LOCATION_OPTIONS: { value: string; label: string }[] = [
-  { value: "COLLEGE AVENUE", label: "College Ave" },
-  { value: "BUSCH", label: "Busch" },
-  { value: "LIVINGSTON", label: "Livingston" },
-  { value: "DOUGLAS/COOK", label: "Douglass/Cook" },
-  { value: "DOWNTOWN NB", label: "Downtown NB" },
-  { value: "OFF CAMPUS", label: "Off Campus" },
-  { value: "ONLINE", label: "Online" },
-  { value: "ASYNCHRONOUS", label: "Asynchronous" },
-  { value: "STUDY ABROAD", label: "Study Abroad" },
-];
+export { LOCATION_OPTIONS } from "./campus";
 const ASYNC_LOCATION_VALUE = "ASYNCHRONOUS";
 
 // Verified against a live pull of the real Fall 2026 catalog rather than
@@ -127,25 +117,58 @@ async function attachRatings(sections: SectionWithCourse[], signal?: AbortSignal
     if (required) throw error;
     return null;
   });
-  if (!ratings) return sections.map(section => ({ ...section, ratingsUnavailable: true }));
   return sections.map(section => {
     const professorRatings = section.instructors.map(name => sectionRating(
-      section.term_year, section.term_code, section.courses.course_string, name, ratings.get(normalizeInstructorName(name))
+      section.term_year, section.term_code, section.courses.course_string, name, ratings?.get(normalizeInstructorName(name))
     ));
     let professorRating: ProfessorRmpMatch | null = null;
     for (const match of professorRatings) {
       if (match?.num_ratings && (!professorRating || (match.avg_rating ?? 0) > (professorRating.avg_rating ?? 0))) professorRating = match;
     }
-    return { ...section, professorRating, professorRatings };
+    return { ...section, professorRating, professorRatings, ratingsUnavailable: !ratings };
   });
 }
 
-export async function searchCourses(filters: SearchFilters, signal: AbortSignal, onPreview?: (sections: SectionWithCourse[]) => void): Promise<SectionWithCourse[]> {
+// Only retain metadata from the active immutable snapshot. A refreshed
+// catalog gets a different key. Live seat values never enter this cache.
+const recentSearches = new WeakMap<SectionWithCourse[], Map<string, SectionWithCourse[]>>();
+
+export async function searchCourses(filters: SearchFilters, signal: AbortSignal, onPreview?: (sections: SectionWithCourse[]) => void, onUsedSnapshot?: () => void): Promise<SectionWithCourse[]> {
+  signal.throwIfAborted();
+  const { term, availability, mySchedule, ...criteria } = filters;
+  const seats = getAvailability(term, signal).catch(() => null);
+  if (!cachedSectionSnapshot(term) && !/^\d{4,6}$/.test(filters.query?.trim() ?? "")) {
+    await joinCatalogLoad(term, signal);
+  }
+  const snapshot = cachedSectionSnapshot(term);
+  if (snapshot) onUsedSnapshot?.();
+  const key = JSON.stringify([criteria, filters.hideScheduleConflicts ? mySchedule : undefined]);
+  const cache = snapshot && recentSearches.get(snapshot);
+  const hit = cache?.get(key);
+  const rows = hit ?? await matchSections(filters, signal, snapshot);
+  signal.throwIfAborted();
+  if (snapshot && !hit && !rows.some(s => s.ratingsUnavailable)) {
+    const entries = recentSearches.get(snapshot) ?? new Map<string, SectionWithCourse[]>();
+    entries.set(key, rows);
+    // Bound memory even for repeated whole-catalog GPA and rating sorts.
+    let size = 0;
+    for (const value of entries.values()) size += value.length;
+    while (entries.size > 8 || size > 24_000) {
+      const oldest = entries.keys().next().value!;
+      size -= entries.get(oldest)!.length;
+      entries.delete(oldest);
+    }
+    recentSearches.set(snapshot, entries);
+  }
+  if (!availability || availability === "all") onPreview?.(snapshot ? rows : applyAvailability(rows, null));
+  const live = await seats;
+  signal.throwIfAborted();
+  return filterByAvailability(applyAvailability(rows, live), availability);
+}
+
+async function matchSections(filters: SearchFilters, signal: AbortSignal, snapshot: SectionWithCourse[] | null): Promise<SectionWithCourse[]> {
   const { term, query } = filters;
   const q = query?.trim();
-  // Seat checks are independent of catalog and RMP reads. Start them now,
-  // rather than making every search wait for one more network round trip.
-  const availabilityRequest = getAvailability(term, signal).catch(() => null);
   const gradeMode = !!filters.minGradeCount || filters.minGpa != null || filters.sortByGpa;
   const gradeSummaryRequest = gradeMode ? loadGradeSummaries() : null;
   // Handle the promise immediately if the catalog request fails first.
@@ -154,10 +177,12 @@ export async function searchCourses(filters: SearchFilters, signal: AbortSignal,
   let sections: SectionWithCourse[];
 
   const scope = filters.searchScope ?? "all";
-  const snapshot = cachedSectionSnapshot(term);
   if (snapshot) {
     sections = snapshot;
-    if (scope === "all" && q && /^\d{4,6}$/.test(q)) sections = sections.filter(section => section.index_number === q);
+    if (scope === "all" && q && /^\d{4,6}$/.test(q)) {
+      const exact = cachedIndex(term, q);
+      sections = exact ? [exact] : [];
+    }
   } else if (scope === "all" && q && /^\d{4,6}$/.test(q)) {
     // Looks like an index number (real ones run 4-6 digits -- e.g. 17843,
     // 21069) rather than a 1-3 digit subject/course number below. Index
@@ -244,7 +269,7 @@ export async function searchCourses(filters: SearchFilters, signal: AbortSignal,
   }
 
   if (filters.credits != null) sections = sections.filter((section) => section.courses.credits === filters.credits);
-  sections = sections.filter(section => matchesCatalogFilters(section.courses, filters));
+  if (filters.subjectCode || filters.coreCodes?.length) sections = sections.filter(section => matchesCatalogFilters(section.courses, filters));
   if (q && !(scope === "all" && /^\d{4,6}$/.test(q))) {
     sections = filterCourseSearch(sections,q,scope);
   }
@@ -271,17 +296,12 @@ export async function searchCourses(filters: SearchFilters, signal: AbortSignal,
 
   sections = await attachRatings(sections, signal, !!(filters.minRating || filters.minRatingCount || filters.requireRmpMatch));
 
-  sections = sections.filter(section => matchesProfessorFilters(section, filters));
+  if (filters.minRating != null || filters.minRatingCount || filters.requireRmpMatch)
+    sections = sections.filter(section => matchesProfessorFilters(section, filters));
   if (filters.sortByRating || filters.sortByGpa) sections = sortSectionsByRating(sections);
   if (gradeSummaries && filters.sortByGpa) sections = filterAndSortByGpa(sections, gradeSummaries, undefined, true);
 
-  signal.throwIfAborted();
-  // Show matched course/RMP/GPA information while the independent live seat
-  // read finishes. Never preview an OPEN/CLOSED filter using unknown seats.
-  if (!filters.availability || filters.availability === "all") onPreview?.(applyAvailability(sections, null));
-  const live = await availabilityRequest;
-  signal.throwIfAborted();
-  return filterByAvailability(applyAvailability(sections, live), filters.availability);
+  return sections;
 }
 
 const rankedCatalogs = new WeakMap<SectionWithCourse[], SectionWithCourse[]>();
@@ -293,10 +313,12 @@ const rankedCatalogs = new WeakMap<SectionWithCourse[], SectionWithCourse[]>();
  * advances through bounded pages until it has enough verified matches.
  * Rank the complete warm catalog before choosing the first 24 rows.
  */
-export async function browseSections(term: Term, signal: AbortSignal, sortByRating = false, availability: AvailabilityFilter = "all", onPreview?: (sections: SectionWithCourse[]) => void): Promise<SectionWithCourse[]> {
+export async function browseSections(term: Term, signal: AbortSignal, sortByRating = false, availability: AvailabilityFilter = "all", onPreview?: (sections: SectionWithCourse[]) => void, onUsedSnapshot?: () => void): Promise<SectionWithCourse[]> {
   const availabilityRequest = getAvailability(term, signal).catch(() => null);
+  if (!cachedSectionSnapshot(term)) await joinCatalogLoad(term, signal);
   const snapshot = cachedBrowseOrder(term);
   if (snapshot) {
+    onUsedSnapshot?.();
     let ordered = snapshot;
     if (sortByRating) {
       const prior = rankedCatalogs.get(snapshot);
@@ -359,15 +381,15 @@ export async function browseSections(term: Term, signal: AbortSignal, sortByRati
 }
 
 /** All sections for one course, with RMP ratings attached — used by CourseDetailPage. */
-export async function getCourseSections(courseId: string): Promise<SectionWithCourse[]> {
+export async function getCourseSections(courseId: string, preview?: (rows: SectionWithCourse[]) => void): Promise<SectionWithCourse[]> {
   const cached = cachedCourseSnapshot(courseId);
   if (cached) {
     const sections = cached.sections.map(section => sectionWithCourse(section, cached))
       .sort((a, b) => a.section_number.localeCompare(b.section_number));
-    const [rated, live] = await Promise.all([
-      attachRatings(sections), getAvailability({ year: cached.term_year, code: cached.term_code }).catch(() => null),
-    ]);
-    return applyAvailability(rated, live);
+    const live = getAvailability({ year: cached.term_year, code: cached.term_code }).catch(() => null);
+    const rated = await attachRatings(sections);
+    preview?.(applyAvailability(rated, null));
+    return applyAvailability(rated, await live);
   }
   const [{ data: course, error: courseErr }, { data: sectionRows, error: sectionsErr }] = await Promise.all([
     supabase.from("courses").select(COURSE_COLUMNS).eq("id", courseId).single(),
@@ -379,6 +401,7 @@ export async function getCourseSections(courseId: string): Promise<SectionWithCo
   let sections: SectionWithCourse[] = (sectionRows ?? []).map((s) => sectionWithCourse(s as Section, course as Course));
 
   const availabilityRequest = verifyAvailability(sections);
+  preview?.(applyAvailability(sections, null));
   sections = await attachRatings(sections);
   const verified = await availabilityRequest;
   return sections.map((section, i) => ({ ...section, open: verified[i].open, availabilityCheckedAt: verified[i].availabilityCheckedAt }));

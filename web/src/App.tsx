@@ -1,5 +1,5 @@
-import { Route, Routes, useLocation } from "react-router-dom";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { Component, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { BottomNav } from "./components/BottomNav";
 import { ToastHost } from "./components/ToastHost";
 import { NotificationNavigation } from "./components/NotificationNavigation";
@@ -32,8 +32,30 @@ const TABS = [
   { path: "/settings", Page: SettingsPage },
 ];
 
+// A bad chunk after a deployment or a failed view shouldn't strand the
+// other tabs. Reload only on request, never during a schedule edit.
+class PageBoundary extends Component<{children: ReactNode}, {failed: boolean}> {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return <section className="card" role="alert">
+      <h2>This page couldn’t load</h2>
+      <p className="hint">Check your connection and reload to get the latest version.</p>
+      <button className="btn" onClick={() => window.location.reload()}>Reload app</button>
+    </section>;
+  }
+}
+
 export default function App() {
   const { pathname, search } = useLocation();
+  const main = useRef<HTMLElement>(null);
+  const tabScroll = useRef(new Map<string, number>());
+  // The scroll container belongs to the shell. Restore each tab separately
+  // so opening a course from far down Search always starts at its heading.
+  useLayoutEffect(() => {
+    if (main.current) main.current.scrollTop = tabScroll.current.get(pathname) ?? 0;
+  }, [pathname, search]);
   const [visitedTabs, setVisitedTabs] = useState(() => new Set(TABS.some((tab) => tab.path === pathname) ? [pathname, "/watches"] : []));
   useEffect(() => {
     if (TABS.some((tab) => tab.path === pathname)) {
@@ -45,21 +67,25 @@ export default function App() {
   return (
     <>
       <NotificationNavigation />
-      <main className="app-main">
+      <main className="app-main" ref={main} onScroll={event => {
+        if (!onStackPage) tabScroll.current.set(pathname, event.currentTarget.scrollTop);
+      }}>
+        {!onStackPage && !TABS.some(tab => tab.path === pathname) && <Navigate to="/" replace />}
         {TABS.filter(({ path }) => visitedTabs.has(path) || pathname === path).map(({ path, Page }) => (
           <div key={path} className="page-surface" style={{ display: !onStackPage && pathname === path ? "block" : "none" }}>
             <Suspense fallback={<div className="skeleton-row" style={{ height: 120 }} />}>
-              <Page />
+              <PageBoundary><Page /></PageBoundary>
             </Suspense>
           </div>
         ))}
         {onStackPage && (
           <Suspense fallback={<div className="skeleton-row" style={{ height: 120 }} />}>
-            <div className="page-surface" key={pathname}><Routes>
+            <div className="page-surface" key={pathname}><PageBoundary><Routes>
               <Route path="/course/:courseId" element={<CourseDetailPage />} />
               <Route path="/register" element={<RegisterPage key={search} />} />
               <Route path="/watches/open" element={<OpenSnipesPage />} />
-            </Routes></div>
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes></PageBoundary></div>
           </Suspense>
         )}
       </main>

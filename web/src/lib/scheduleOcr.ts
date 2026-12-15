@@ -281,11 +281,13 @@ export function parseScheduleText(text: string): ScheduleBlockDraft[] {
     const { start, end, timeGuessed } = parseTimeRange(timeMatch);
 
     const before = line.slice(0, timeMatch.index);
+    const after = line.slice(timeMatch.index + timeMatch[0].length);
+    const clean = (value: string) => value.replace(/^[\s:–—,|\-]+|[\s:–—,|\-]+$/g, "");
     const dayRuns = [...before.matchAll(DAY_RUN_RE)];
     if (dayRuns.length === 0) {
-      const afterDays = [...line.slice(timeMatch.index + timeMatch[0].length).matchAll(DAY_RUN_RE)];
+      const afterDays = [...after.matchAll(DAY_RUN_RE)];
       if (afterDays.length > 0) {
-        const label = before.trim().replace(/[:\-–—]+$/, "").trim() || "Imported class";
+        const label = clean(before) || clean(after.replace(afterDays[0][0], "")) || "Imported class";
         for (const day of expandDayRun(afterDays[0][0])) drafts.push({ label, day, start, end, sourceLine: line, timeGuessed });
         continue;
       }
@@ -301,7 +303,11 @@ export function parseScheduleText(text: string): ScheduleBlockDraft[] {
     const days = expandDayRun(dayMatch[0]);
     if (days.length === 0 || dayMatch.index == null) continue;
 
-    const label = before.slice(0, dayMatch.index).trim().replace(/[:\-–—]+$/, "").trim() || "Imported class";
+    // Pasted calendars can put the meeting days first, before the course name,
+    // or both days and times before the title. Don't use a room as a title.
+    const trailing = clean(after);
+    const label = clean(before.slice(0, dayMatch.index)) || clean(before.slice(dayMatch.index + dayMatch[0].length)) ||
+      (!normalizeCampusName(trailing) && !/^[A-Z]{1,5}-\d+$/i.test(trailing) && trailing) || "Imported class";
 
     for (const day of days) {
       drafts.push({ label, day, start, end, sourceLine: line, timeGuessed });
@@ -375,6 +381,22 @@ export function parseScheduleImage(
   const headerRow = [...new Map(headerLines.map(d => [d.day, { day: d.day, centerX: d.line.left + d.line.width / 2 }])).values()].sort((a, b) => a.centerX - b.centerX);
   if (headerRow.length < 2) return parseScheduleText(text);
 
+  // With a lost header, blindly snapping to the nearest visible column can
+  // assign Tuesday's meeting to Monday. Interpolate interior gaps only, and
+  // require confirmation before an inferred day can be saved.
+  const week = "MTWHFSU";
+  const inferred = new Set<string>();
+  const first = headerRow[0], last = headerRow[headerRow.length - 1];
+  const offset = (day: string) => week.indexOf(day) - week.indexOf(first.day);
+  const pitch = (last.centerX - first.centerX) / offset(last.day);
+  if (pitch > 0 && headerRow.every(col => Math.abs(col.centerX - first.centerX - pitch * offset(col.day)) < pitch * 0.15)) {
+    for (const day of week.slice(week.indexOf(first.day) + 1, week.indexOf(last.day))) {
+      if (headerRow.some(col => col.day === day)) continue;
+      inferred.add(day);
+      headerRow.push({ day, centerX: first.centerX + pitch * offset(day) });
+    }
+  }
+
   // Campus color legend, built once from whatever campus-name chips sit
   // above the day-header row (the legend, not a class block) -- their own
   // bounding box IS their colored chip, so sampling it directly gives that
@@ -409,7 +431,7 @@ export function parseScheduleImage(
     const day = nearestColumn(line.left + line.width / 2);
     const column = headerRow.find(col => col.day === day)!;
     const spacing = Math.min(...headerRow.filter(col => col.day !== day).map(col => Math.abs(col.centerX - column.centerX)));
-    const dayGuessed = Math.abs(line.left + line.width / 2 - column.centerX) > spacing * 0.4;
+    const dayGuessed = inferred.has(day) || Math.abs(line.left + line.width / 2 - column.centerX) > spacing * 0.4;
     // Read nearby lines in this day column, stopping at the next meeting.
     // Continue past wrapped title lines so the course identity isn't lost.
     const titleParts: string[] = [];

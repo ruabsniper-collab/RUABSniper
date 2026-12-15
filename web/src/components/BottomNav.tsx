@@ -25,7 +25,10 @@ export function BottomNav() {
   return (
     <nav className="bottom-nav" aria-label="Main navigation">
       {TABS.map(({ to, end, label, Icon }) => (
-        <NavLink key={to} to={to} end={end} onClick={(event) => {
+        <NavLink key={to} to={to} end={end}
+          className={({ isActive }) => isActive || to === "/" && pathname.startsWith("/course/") || to === "/watches" && pathname === "/register" ? "active" : ""}
+          aria-label={to === "/watches" && openSnipeCount ? `Snipes, ${openSnipeCount} open` : label}
+          onClick={(event) => {
           if (pathname !== to || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
           event.preventDefault();
           document.querySelector<HTMLElement>(".app-main")?.scrollTo({

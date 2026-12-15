@@ -26,8 +26,10 @@ function updateThemeColorMeta(pref: ThemePref): void {
 }
 
 export function getTheme(): ThemePref {
-  const stored = localStorage.getItem(STORAGE_KEY);
-  return stored === "light" || stored === "dark" ? stored : "system";
+  try {
+    const stored = localStorage.getItem(STORAGE_KEY);
+    return stored === "light" || stored === "dark" ? stored : "system";
+  } catch { return "system"; }
 }
 
 export function applyTheme(pref: ThemePref): void {
@@ -50,6 +52,6 @@ function onSystemChange(): void {
 }
 
 export function setTheme(pref: ThemePref): void {
-  localStorage.setItem(STORAGE_KEY, pref);
+  try { localStorage.setItem(STORAGE_KEY, pref); } catch { /* Still apply the theme for this visit. */ }
   applyTheme(pref);
 }

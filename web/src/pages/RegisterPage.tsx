@@ -6,7 +6,8 @@ import { showToast } from "../lib/toast";
 import { getSectionByIndex } from "../lib/courses";
 import { getAvailability } from "../lib/availability";
 import { buildWebRegUrl } from "../lib/webReg";
-import { creditsLabel, meetingSummary } from "../components/SectionRow";
+import { meetingLines } from "../lib/meetingDisplay";
+import { creditsLabel } from "../components/SectionRow";
 import { RatingBadge } from "../components/RatingBadge";
 import type { SectionWithCourse } from "../types/db";
 import type { Term } from "../lib/term";
@@ -16,6 +17,7 @@ import { PageHeader } from "../components/PageHeader";
 // Notification taps keep the exact-section page; Rutgers' registration URL
 // prefills the index without waiting for clipboard permissions or section data.
 export function RegisterPage() {
+  const [attempt, setAttempt] = useState(0);
   const [searchParams] = useSearchParams();
   const indexNumber = searchParams.get("index") ?? "";
   const label = searchParams.get("label") ?? "";
@@ -71,7 +73,7 @@ export function RegisterPage() {
     return () => {
       cancelled = true;
     };
-  }, [indexNumber, yearParam, codeParam, searchParams]);
+  }, [indexNumber, yearParam, codeParam, searchParams, attempt]);
 
   const sectionYear = section?.term_year;
   const sectionCode = section?.term_code;
@@ -125,7 +127,7 @@ export function RegisterPage() {
     <div className="register-page">
       <Link className="back-link" to="/watches">← Your snipes</Link>
       <div className="register-hero">
-      <PageHeader title="Register for this section" description={label || (section ? section.courses.title : "Section details are loading below")} />
+      <PageHeader title="Register for this section" description={label || section?.courses.title || undefined} />
       <div className="index-bar">
         <div>
           <p className="index-number">Index {indexNumber || "—"}</p>
@@ -159,9 +161,6 @@ export function RegisterPage() {
             <span className="section-title">
               {section.courses.subject_code}:{section.courses.course_number} — {section.courses.title}
             </span>
-            <span className={`pill ${open === null ? "pill-unknown" : open ? "pill-open" : "pill-closed"}`}>
-              {open === null ? "UNVERIFIED" : open ? "OPEN" : "CLOSED"}
-            </span>
           </div>
           <p className="meta">
             Section {section.section_number}
@@ -171,23 +170,21 @@ export function RegisterPage() {
             <p className="meta">Staff</p>
           ) : (
             section.instructors.map((name, i) => (
-              <div key={i} className="card-row" style={{ gap: 6, marginTop: 2 }}>
-                <span className="meta" style={{ flex: 1 }}>
-                  {name}
-                </span>
-                <RatingBadge unavailable={section.ratingsUnavailable} rating={section.professorRatings?.[i] ?? null} />
+              <div key={i} className="section-professor">
+                <RatingBadge name={name} unavailable={section.ratingsUnavailable} rating={section.professorRatings?.[i] ?? null} />
               </div>
             ))
           )}
-          <p className="meta" style={{ marginTop: 4 }}>
-            {meetingSummary(section)}
-          </p>
+          <div className="meeting-lines">
+            {meetingLines(section.meeting_times).map(({days, time, campus}, i) =>
+              <div key={i}>{days && <strong>{days}</strong>}<span>{time}</span>{campus && <small>{campus}</small>}</div>)}
+          </div>
         </div>
       )}
 
       {!loading && !section && (
         <p className="hint" style={{ marginTop: 12 }}>
-          {label || "Couldn't load full section details — you can still register with the index below."}
+          {indexNumber ? <>Couldn’t load section details. <button type="button" className="filter-reset" onClick={() => setAttempt(n => n + 1)}>Retry</button></> : "This link is missing a section index."}
         </p>
       )}
 

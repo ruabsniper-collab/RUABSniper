@@ -5,6 +5,38 @@ import { GRADE_SOURCE, getGradeHistory, gradeCourseCode, gradeRecordKey, gradeRe
 import { mergeCourseListings } from "../lib/courseListings.js";
 import { filterAndSortByGpa, loadGradeSummaries, type GradeSummaries } from "../../web/src/lib/gradeSummaries.js";
 import type { SectionWithCourse } from "../../web/src/types/db.js";
+import { expandGradePeriod } from "../../web/src/lib/gradeHistory.js";
+import breakdowns from "../../web/src/data/semester-breakdowns.json" with {type:"json"};
+
+test("verified semester tables replace each combined record once and preserve all grade buckets", () => {
+  for (const [code, rows] of Object.entries(breakdowns)) {
+    const asset = "../../web/public" + GRADE_SOURCE.dataPath + "/" + code.split(":")[1] + ".json";
+    const original: GradeTerm[] = JSON.parse(readFileSync(new URL(asset,import.meta.url),"utf8"))[code];
+    const terms = expandGradePeriod(original,rows);
+    assert.equal(terms.length, original.length - 1 + rows.length,code);
+    assert.ok(terms.every(t=>!t.period),code);
+    assert.deepEqual(summarizeGrades(terms),summarizeGrades(original),code);
+    assert.equal(new Set(terms.map(gradeRecordKey)).size,terms.length);
+    assert.deepEqual(terms.filter(t=>t.year===2026),original.filter(t=>t.year===2026));
+    const changed = structuredClone(rows);
+    changed[0][2]++;
+    for (const bad of [changed,rows.slice(1),[...rows,rows[0]],[[2026,1,...rows[0].slice(2)],...rows.slice(1)]])
+      assert.equal(expandGradePeriod(original,bad),original);
+  }
+});
+
+test("Theater Appreciation exposes eleven actual semesters including Spring 2026",async t=>{
+  t.mock.method(globalThis,"fetch",async (url:string)=>new Response(readFileSync(new URL("../../web/public"+url,import.meta.url))));
+  const history = await getGradeHistory("07:965:211");
+  assert.ok(history);
+  assert.equal(history.terms.length,11);
+  assert.equal(gradeRecordLabel(history.terms[0]),"Spring 2026");
+  assert.equal(gradeRecordLabel(history.terms[1]),"Fall 2025");
+  assert.equal(gradeRecordLabel(history.terms[10]),"Spring 2021");
+  assert.equal(summarizeGrades(history.terms).letterGrades,9036);
+  assert.equal(summarizeGrades([history.terms[1]]).withdrawals,null);
+  assert.equal(summarizeGrades([history.terms[0]]).withdrawals,10);
+});
 
 const term = (counts: Record<string, number>): GradeTerm => ({ year: 2025, code: 9, sections: 1,
   counts: GRADE_SOURCE.grades.map(grade => counts[grade] ?? 0) });

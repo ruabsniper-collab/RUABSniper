@@ -93,6 +93,12 @@ Unknown-grade courses are excluded by a minimum GPA, and placed last when only G
 
 For a new released workbook, review its schema, coverage and counts before updating the pinned hash and versioned data path. The original workbook is retained locally under ignored build-cache storage; it is not required by the deployed app.
 
+## Semester detail for the largest combined records
+
+On December 14, 2026 we transcribed 99 semester charts covering 94,174 letter grades from the public My Class Grades course pages. The ten largest combined records by letter count are in `web/src/data/semester-breakdowns.json`. Each row contains year, Rutgers term code, A, B, B+, C, C+, D and F, in that order. For example, [Theater Appreciation](https://myclassgrades.com/school/rutgers/course/07:965-211) has ten terms before Spring 2026. To locate another source page, replace the course code's last colon with a hyphen in the URL.
+
+The course detail loader replaces a combined record only if every count reconciles and each semester is unique and within the original period. Keep the original totals for search and fallback. Never infer missing semesters, instructor assignments or withdrawals from the charts. Add new rows from the public semester tables and run the full grade-history tests before release.
+
 ## Spring 2027 professor audit
 
 Run `node backend/scripts/audit-instructors.mjs --refresh` from the repo root to refresh the public catalog and RMP course codes. Review the generated course-matches.json diff before release. Matches use a Rutgers profile with course evidence and a pinned ID. User-entered course codes can be inaccurate. Keep ambiguous profiles unresolved. This audit is separate from grade attribution and adds no requests at runtime.

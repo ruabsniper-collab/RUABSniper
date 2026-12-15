@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { getWatchedSections, type WatchedSection } from "../lib/courses";
 import { useSeatRefresh } from "../lib/useSeatRefresh";
 import { addWatch, removeWatch, onWatchChange } from "../lib/watches";
@@ -12,8 +12,9 @@ import { showToast } from "../lib/toast";
 import { usePullToRefresh } from "../lib/usePullToRefresh";
 import { setOpenSnipeCount } from "../lib/watchStatus";
 import { PageHeader } from "../components/PageHeader";
-
-
+import { filterSnipes, indexSnipes, verifiedSnipes, watchTerm, type SnipeSort, type SnipeStatus } from "../lib/snipeList";
+import { usePushStatus } from "../lib/usePushStatus";
+import "./snipes.css";
 
 function watchLabel({ watch, section }: WatchedSection): string {
   return section
@@ -21,170 +22,227 @@ function watchLabel({ watch, section }: WatchedSection): string {
     : `index ${watch.index_number}`;
 }
 
+async function stopSniping(w: WatchedSection) {
+  const { watch } = w;
+  await removeWatch(watch.id);
+  haptic("tap");
+  showToast(`Stopped sniping ${watchLabel(w)}`, "default", {
+    label: "Undo",
+    onClick: async () => {
+      await addWatch(watchTerm(w), watch.index_number, watch.last_status);
+      haptic("confirm");
+    },
+  });
+}
+
+function MissingSection({ row }: { row: WatchedSection }) {
+  const [busy, setBusy] = useState(false);
+  return <div className="card card-row missing-snipe">
+    <div>
+      <p className="meta">{termLabel(watchTerm(row))}</p>
+      <strong>Index {row.watch.index_number}</strong>
+      <p className="meta">Section details unavailable. This snipe is still saved.</p>
+    </div>
+    <button className="btn btn-danger btn-small" disabled={busy} onClick={async () => {
+      setBusy(true);
+      try { await stopSniping(row); }
+      catch { showToast("Couldn’t remove this snipe. Try again."); }
+      finally { setBusy(false); }
+    }}>{busy ? "Saving…" : "Stop sniping"}</button>
+  </div>;
+}
+
+const filters = [["all", "All"], ["open", "Open"], ["closed", "Closed"], ["unknown", "Unverified"]] as const;
+
+// Pull gestures, refresh controls and notification updates shouldn't re-render
+// every course card. The section objects change with each fresh seat read.
+const SnipeCard = memo(function SnipeCard({ row, opened }: { row: WatchedSection; opened: boolean }) {
+  const navigate = useNavigate();
+  const { section, watch } = row;
+  if (!section) return <MissingSection row={row} />;
+  return <SectionRow section={section} isWatched termName={termLabel(watchTerm(row))}
+    justOpened={opened} onToggleWatch={() => stopSniping(row)}
+    onClick={() => navigate(`/course/${section.course_id}?year=${watch.term_year}&code=${watch.term_code}`)} />;
+});
+
 export function WatchesPage() {
   const navigate = useNavigate();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
+  const active = pathname === "/watches";
   const [watched, setWatched] = useState<WatchedSection[]>([]);
   const [query, setQuery] = useState("");
-  const [status, setStatus] = useState<"all" | "open" | "closed">("all");
+  const [semester, setSemester] = useState("");
+  const [sort, setSort] = useState<SnipeSort>("recent");
+  const [status, setStatus] = useState<SnipeStatus>("all");
   const sequence = useRef(0);
+  const pending = useRef<{ request: Promise<WatchedSection[]>; started: number } | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [initial, setInitial] = useState(true);
+  const [error, setError] = useState(false);
   const [justOpenedIds, setJustOpenedIds] = useState<Set<string>>(new Set());
+  const lastStatus = useRef(new Map<string, boolean>());
+  const { status: pushStatus, failed: pushCheckFailed } = usePushStatus(active && watched.length > 0);
 
-  // Last-seen open/closed per watch id, so refresh() can tell a genuine
-  // closed -> open flip apart from "this is just the first load" (which
-  // starts with nothing in the map, so nothing is flagged as "just
-  // opened") and apart from an already-open watch staying open.
-  const lastStatus = useRef<Map<string, boolean>>(new Map());
+  useEffect(() => {
+    if (active && new URLSearchParams(search).get("status") === "open") {
+      setStatus("open");
+      setQuery("");
+      setSemester("");
+      navigate("/watches", { replace: true });
+    }
+  }, [active, search, navigate]);
 
-  const refresh = useCallback(async (isFirstLoad = false) => {
+  const refresh = useCallback(async () => {
     const read = ++sequence.current;
-    if (isFirstLoad) setLoading(true);
-    setError(null);
+    setLoading(true);
     try {
-      const data = await getWatchedSections();
-      if (read !== sequence.current) return;
-      const newlyOpened = data.filter((w) => lastStatus.current.get(w.watch.id) === false && w.section?.open === true);
-      lastStatus.current = new Map(data.filter((w) => w.section?.open != null).map((w) => [w.watch.id, w.section!.open === true]));
-      setWatched(data);
-      // Published for BottomNav's badge dot (lib/watchStatus.ts) -- this
-      // runs on every poll tick regardless of which tab is active, so the
-      // dot stays live even from Search/My Schedule/Settings.
-      setOpenSnipeCount(data.filter((w) => w.section?.open === true).length);
-
-      if (newlyOpened.length > 0) {
-        setJustOpenedIds(new Set(newlyOpened.map((w) => w.watch.id)));
-        haptic("success");
-        for (const w of newlyOpened) showToast(`🎉 A seat opened — ${watchLabel(w)}`, "success");
-        // The CSS animation plays once on mount and doesn't need to be
-        // "turned off" visually, but clear the flag after it's had time to
-        // finish so a later re-render (e.g. the next poll) doesn't replay it.
-        setTimeout(() => setJustOpenedIds(new Set()), 1600);
+      // Join overlapping focus, resume and mount checks, but don't let a
+      // hung read block a later retry.
+      const now = Date.now();
+      if (!pending.current || now - pending.current.started >= 1000) {
+        pending.current = { request: getWatchedSections(), started: now };
       }
-    } catch (e) {
+      const data = await pending.current.request;
       if (read !== sequence.current) return;
-      setWatched(previous => previous.map(row => row.section
-        ? { ...row, section: { ...row.section, open: null, availabilityCheckedAt: null } } : row));
-      setOpenSnipeCount(0);
-      setError(e instanceof Error ? e.message : "Couldn't load snipes");
+      const { rows } = verifiedSnipes(data, Date.now());
+      const newlyOpened = rows.filter(w => lastStatus.current.get(w.watch.id) === false && w.section?.open === true);
+      // Keep the last verified state through an intermittent availability failure.
+      const known = new Map<string, boolean>();
+      for (const { watch, section } of rows) {
+        const value = section?.open ?? lastStatus.current.get(watch.id);
+        if (value != null) known.set(watch.id, value);
+      }
+      lastStatus.current = known;
+      setWatched(rows);
+      if (rows.length === 0) {
+        setQuery("");
+        setSemester("");
+        setStatus("all");
+      }
+      setError(false);
+      if (newlyOpened.length > 0) {
+        setJustOpenedIds(new Set(newlyOpened.map(w => w.watch.id)));
+        haptic("success");
+        showToast(newlyOpened.length === 1 ? `Seat open · ${watchLabel(newlyOpened[0])}` : `${newlyOpened.length} sniped sections just opened`, "success");
+      }
+    } catch {
+      if (read !== sequence.current) return;
+      setWatched(previous => verifiedSnipes(previous, Infinity).rows);
+      setError(true);
     } finally {
-      if (read === sequence.current) setLoading(false);
+      if (read === sequence.current) {
+        pending.current = null;
+        setInitial(false);
+        setLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    void refresh(true);
-    const unsubscribe = onWatchChange(() => { void refresh(); });
+    void refresh();
+    const unsubscribe = onWatchChange(() => {
+      // An in-flight read started before the mutation is now stale.
+      pending.current = null;
+      void refresh();
+    });
     return () => { sequence.current++; unsubscribe(); };
   }, [refresh]);
+  useEffect(() => {
+    if (justOpenedIds.size === 0) return;
+    const timer = window.setTimeout(() => setJustOpenedIds(new Set()), 1600);
+    return () => clearTimeout(timer);
+  }, [justOpenedIds]);
 
   useSeatRefresh(refresh);
-  const { pull, refreshing, threshold } = usePullToRefresh(() => refresh(false), pathname === "/watches");
+  const { pull, refreshing, threshold } = usePullToRefresh(refresh, active);
 
-  async function stopSniping(w: WatchedSection) {
-    const { watch } = w;
-    await removeWatch(watch.id);
-    haptic("tap");
-    showToast(`Stopped sniping ${watchLabel(w)}`, "default", {
-      label: "Undo",
-      onClick: async () => {
-        // Re-adds it exactly as it was -- same term/index, and last_status
-        // preserved so a currently-open watch doesn't come back "closed"
-        // and misfire a false "it just opened!" on the next poll.
-        await addWatch({ year: watch.term_year, code: watch.term_code }, watch.index_number, watch.last_status);
-        haptic("confirm");
-      },
-    });
-  }
-
-  const searchTokens = query.toLowerCase().split(/[\s,:]+/).filter(Boolean);
-  const shown = watched.filter(({ watch, section }) => {
-    if (status !== "all" && section?.open !== (status === "open")) return false;
-    if (!searchTokens.length) return true;
-    const course = section?.courses;
-    const text = [watch.index_number, termLabel({ year: watch.term_year, code: watch.term_code }),
-      course?.title, course?.subject_code, course?.course_number, section?.section_number, ...(section?.instructors ?? [])].join(" ").toLowerCase();
-    return searchTokens.every(token => text.includes(token));
-  });
-  const unknownCount = watched.filter(w => w.section?.open == null).length;
-  const openCount = watched.filter((w) => w.section?.open === true).length;
-
+  // The badge stays live even while the list is hidden. Expiration is local
+  // and incurs no extra requests, including when a network read hangs.
+  useEffect(() => {
+    const snapshot = verifiedSnipes(watched, Date.now());
+    const { open, nextExpiry } = snapshot;
+    setOpenSnipeCount(open);
+    // The mobile OS can pause timers for longer than the validity window.
+    // Apply already-expired statuses before waiting for the next network read.
+    if (watched.some((row, i) => row !== snapshot.rows[i])) {
+      setWatched(snapshot.rows);
+      return;
+    }
+    if (!Number.isFinite(nextExpiry)) return;
+    const expire = () => {
+      if (Date.now() >= nextExpiry) setWatched(current => verifiedSnipes(current, Date.now()).rows);
+    };
+    const timer = window.setTimeout(expire, Math.max(0, nextExpiry - Date.now()) + 1);
+    document.addEventListener("visibilitychange", expire);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", expire);
+    };
+  }, [watched]);
+  const index = useMemo(() => active ? indexSnipes(watched) : null, [watched, active]);
+  useEffect(() => {
+    if (index && semester && !index.semesters.has(semester)) setSemester("");
+  }, [index, semester]);
+  const input = useRef<HTMLInputElement>(null);
+  if (!index) return null;
+  const { counts, rows } = filterSnipes(index, query, semester, status, sort);
+  const canFilter = watched.length > 0;
+  const showWarning = pushCheckFailed || (pushStatus && pushStatus !== "subscribed");
   return (
-    <div>
+    <div className="snipes-page">
       <PullToRefreshIndicator pull={pull} refreshing={refreshing} threshold={threshold} />
-      <PageHeader title="Your snipes" />
-      {error && <p className="error-text">{error} <button className="filter-reset" onClick={() => refresh()}>Retry</button></p>}
-
-      {loading && watched.length === 0 && (
-        <div>
-          <div className="skeleton-row" />
-          <div className="skeleton-row" />
-          <div className="skeleton-row" />
-        </div>
-      )}
-
-      {!loading && watched.length > 0 && (
-        <div className="stat-row">
-          <div className="stat-card">
-            <div className="stat-label">Watching</div>
-            <div className="stat-value">{watched.length}</div>
-          </div>
-          <button
-            className={`stat-card ${openCount > 0 ? "stat-card-clickable" : ""}`}
-            disabled={openCount === 0}
-            onClick={openCount > 0 ? () => navigate("/watches/open") : undefined}
-          >
-            <span className="stat-label">Open now {openCount > 0 && <span aria-hidden="true">↗</span>}</span>
-            <span className={`stat-value ${openCount > 0 ? "green" : ""}`}>{openCount}</span>
-          </button>
-        </div>
-      )}
-
-      {watched.length > 0 && <div className="snipe-tools">
-        <div className="search-field"><input className="input search-input" value={query} onChange={e => setQuery(e.target.value)}
-          placeholder="Search your snipes" aria-label="Search your snipes" />
-          {query && <button className="search-clear" aria-label="Clear search" onClick={() => setQuery("")}>×</button>}
-        </div>
-        <div className="section-status-options" role="group" aria-label="Filter your snipes">
-          {(["all", "open", "closed"] as const).map(s => <button key={s} data-status={s} className={status === s ? "selected" : ""}
-            aria-pressed={status === s} onClick={() => setStatus(s)}>{s === "all" ? "All" : s === "open" ? "Open" : "Closed"}</button>)}
-        </div>
-        <span className="meta" role="status">{shown.length} of {watched.length} snipes{unknownCount > 0 && ` · ${unknownCount} unverified`}</span>
+      <PageHeader title="Your snipes" action={canFilter && (
+        <button className="snipes-refresh" type="button" onClick={refresh} disabled={loading} aria-label="Refresh snipes">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M20 10a8 8 0 1 0-.6 6M20 4v6h-6" />
+          </svg>
+        </button>
+      )} />
+      {error && <p className="error-text" role="alert">Couldn’t refresh snipes. <button className="filter-reset" disabled={loading} onClick={refresh}>Retry</button></p>}
+      {initial && !canFilter && <div aria-label="Loading snipes" role="status">
+        <div className="skeleton-row" /><div className="skeleton-row" />
       </div>}
-      {watched.length > 0 && !shown.length && <button className="btn btn-secondary" onClick={() => { setQuery(""); setStatus("all"); }}>Clear filters</button>}
-      <div className="section-list">{shown.map((w) => {
-        const { watch, section } = w;
-        return section ? (
-          <SectionRow
-            key={watch.id}
-            section={section}
-            isWatched
-            termName={termLabel({ year: watch.term_year, code: watch.term_code })}
-            justOpened={justOpenedIds.has(watch.id)}
-            onToggleWatch={() => stopSniping(w)}
-            onClick={() => navigate(`/course/${section.course_id}?year=${watch.term_year}&code=${watch.term_code}`)}
-          />
-        ) : (
-          <div key={watch.id} className="card card-row">
-            <div style={{ flex: 1 }}>
-              <p className="meta">{termLabel({ year: watch.term_year, code: watch.term_code })}</p>
-              <p style={{ fontWeight: 700, fontSize: 15 }}>Index {watch.index_number}</p>
-              <p className="meta">Course details aren't cached yet — check back after the next catalog refresh.</p>
-            </div>
-            <button className="btn btn-danger btn-small" onClick={() => stopSniping(w)}>
-              Stop sniping
-            </button>
+      {canFilter && <>
+        <div className="snipe-filters" role="group" aria-label="Filter your snipes">
+          {filters.map(([value, label]) => (value !== "unknown" || counts.unknown > 0 || status === "unknown") &&
+            <button key={value} type="button" data-status={value} aria-pressed={status === value} onClick={() => setStatus(value)}>
+              {label} <strong>{counts[value]}</strong>
+            </button>)}
+        </div>
+        <div className="snipe-toolbar">
+          <div className="search-field">
+            <input ref={input} className="input search-input" value={query} onChange={e => setQuery(e.target.value)}
+              placeholder="Course, professor or index" aria-label="Search your snipes" autoCapitalize="off" spellCheck={false} />
+            {query && <button className="search-clear" aria-label="Clear search" onClick={() => { setQuery(""); input.current?.focus(); }}>×</button>}
           </div>
-        );
-      })}</div>
-
-      {!error && !loading && watched.length === 0 && (
-        <EmptyState icon="target">
-          Nothing sniped yet. Find a closed section in Search and tap "Notify me" to get a push the moment
-          a seat opens.
-        </EmptyState>
-      )}
+          {index.semesters.size > 1 && <select className="input" aria-label="Filter by semester" value={semester} onChange={e => setSemester(e.target.value)}>
+            <option value="">All semesters</option>
+            {Array.from(index.semesters, ([k, name]) => <option key={k} value={k}>{name}</option>)}
+          </select>}
+          <select className="input" aria-label="Sort snipes by" value={sort} onChange={e => setSort(e.target.value as SnipeSort)}>
+            <option value="recent">Newest first</option>
+            <option value="title">Course A–Z</option>
+            <option value="rating">Highest rated</option>
+          </select>
+        </div>
+        {showWarning && <Link className="snipes-alert-link" to="/settings">
+          <span>{pushCheckFailed ? "Couldn’t check seat alerts" : pushStatus === "repair" ? "Reconnect seat alerts" : "Seat alerts are off on this device"}</span>
+          <strong>Settings →</strong>
+        </Link>}
+        <span className="snipes-announcement" role="status">{rows.length} of {watched.length} snipes shown</span>
+        {!rows.length && <div className="snipes-empty">
+          <p>{query || semester ? "No matching snipes." : status === "open" && counts.unknown ? "No confirmed openings. Some seats are unverified." :
+            status === "open" ? "No open sections right now." : status === "closed" ? "No confirmed closed sections." : "All sections checked."}</p>
+          <button className="btn btn-secondary" onClick={() => { setQuery(""); setStatus("all"); setSemester(""); }}>Show all snipes</button>
+        </div>}
+      </>}
+      <div className="section-list">{rows.map(row => (
+        <SnipeCard key={row.watch.id} row={row} opened={justOpenedIds.has(row.watch.id)} />
+      ))}</div>
+      {!error && !initial && !canFilter && <div className="snipes-empty">
+        <EmptyState icon="target">No snipes yet. Tap “Notify me” on a section to track it here.</EmptyState>
+        <Link className="btn" to="/">Find a class</Link>
+      </div>}
     </div>
   );
 }

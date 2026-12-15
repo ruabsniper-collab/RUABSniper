@@ -1,0 +1,83 @@
+/* Schedule-only styles travel with the lazy route. */
+.schedule-page { padding-bottom: 20px; }
+.schedule-page .page-header { gap: 10px; padding-bottom: 12px; }
+.schedule-page .schedule-tabs { margin: 12px 0 0; gap: 6px; }
+.schedule-page .schedule-tabs button { max-width: 100%; overflow-wrap: anywhere; border-radius: 14px; padding: 8px 12px; }
+.schedule-page .schedule-tabs .btn-secondary { background: transparent; border-style: dashed; }
+.schedule-page .schedule-management { margin-bottom: 14px; padding: 6px 0; gap: 10px; }
+.schedule-management strong { font-size: 13px; font-weight: 600; margin-right: auto; color: var(--muted); }
+.agenda-rename, .agenda-save, .agenda-review-heading { display: flex; align-items: center; gap: 8px; }
+.agenda-rename { width: 100%; }
+.agenda-save button:last-child { flex: 1; }
+.agenda-link, .agenda-delete, .agenda-meeting-edit {
+  display: flex;
+  align-items: center;
+  background: none;
+  border: none;
+  min-height: 44px;
+  font: inherit;
+  color: inherit;
+  padding: 0;
+  cursor: pointer;
+}
+.agenda-link, .agenda-edit-label { color: var(--accent); font: 600 13px var(--font-display); }
+.agenda-remove { color: var(--muted); }
+.agenda-delete { color: var(--muted); justify-content: center; width: 44px; height: 44px; flex-shrink: 0; border-radius: 12px; }
+.agenda-delete:is(:hover, :focus-visible), .agenda-remove:is(:hover, :focus-visible) { color: var(--red); }
+.agenda-delete:is(:hover, :focus-visible) { background: var(--red-bg); }
+.agenda-layout, .schedule-page .schedule-blocks, .schedule-import, .agenda-review-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.agenda-layout { align-items: start; }
+.agenda-start { max-width: 550px; margin: 0 auto; }
+.schedule-page .schedule-blocks { margin: 0; }
+.agenda-day, .agenda-review { border: 1px solid var(--border); border-radius: 20px; box-shadow: var(--shadow-card); background: var(--card-bg); }
+.agenda-day h2 { font: 700 15px var(--font-display); margin: 0; padding: 12px 16px; border-radius: 19px 19px 0 0; color: var(--text); background: color-mix(in srgb, var(--accent) 5%, var(--card-bg)); }
+.agenda-entry { padding: 2px 8px 2px 16px; border-top: 1px solid var(--border); }
+.agenda-entry .schedule-form { margin: 4px 8px 12px 0; }
+.agenda-meeting { display: flex; align-items: center; }
+.agenda-meeting-edit { flex: 1; min-width: 0; text-align: left; gap: 12px; padding: 12px 0; }
+.agenda-info { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.agenda-info strong, .agenda-review strong { font: 650 15px/1.35 var(--font-display); }
+.agenda-meta, .agenda-review summary span { display: flex; gap: 2px 8px; flex-wrap: wrap; font-size: 12px; line-height: 1.5; color: var(--muted); margin-top: 4px; font-variant-numeric: tabular-nums; }
+.agenda-meta span + span { color: var(--text); }
+.agenda-info .agenda-collision, .agenda-review summary .agenda-collision { color: var(--red); font-size: 12px; font-weight: 600; }
+.schedule-page .schedule-add { padding: clamp(14px, 4vw, 20px); scroll-margin-top: 14px; }
+.schedule-page .mode-tabs .mode-tab { min-height: 44px; }
+.schedule-page .schedule-form { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.schedule-page .schedule-form label, .schedule-page .schedule-times label {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0;
+  overflow: visible;
+}
+.schedule-page .input { min-width: 0; max-width: 100%; width: 100%; box-sizing: border-box; font-size: 16px; }
+.schedule-page .schedule-times { grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr)); gap: 10px; }
+.schedule-page .schedule-times input[type="time"] { overflow: hidden; padding-inline: 8px; }
+.agenda-caption { display: block; color: var(--muted); font-size: 12px; font-weight: 600; }
+.agenda-caption .input { margin-top: 6px; font-weight: 400; }
+.agenda-caption + .schedule-days { margin-top: 8px; }
+.schedule-page .schedule-days { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.schedule-page .day-chip { font-size: 12px; font-weight: 600; min-height: 44px; }
+.schedule-import { margin-top: 14px; gap: 10px; }
+.schedule-import :is(p, .hint, .meta) { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
+.schedule-import .warning-box button { margin: 6px 0 0; display: block; }
+.agenda-review-heading { justify-content: space-between; font-size: 12px; color: var(--muted); margin: 8px 0; }
+.agenda-review-heading strong { color: var(--text); font-size: 14px; }
+.agenda-review { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: start; background: var(--bg); box-shadow: none; border-radius: 14px; }
+.agenda-review:has(:checked) { background: var(--card-bg); border-color: color-mix(in srgb, var(--accent) 44%, var(--border)); }
+.agenda-include { display: grid; place-items: center; min-height: 64px; cursor: pointer; }
+.agenda-include input { width: 20px; height: 20px; accent-color: var(--accent); }
+.agenda-review summary { cursor: pointer; padding: 12px 24px 12px 0; list-style: none; overflow-wrap: anywhere; position: relative; }
+.agenda-review summary::-webkit-details-marker { display: none; }
+.agenda-review summary::after { content: ""; position: absolute; top: 25px; right: 14px; width: 6px; height: 6px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.agenda-review details[open] summary::after { transform: rotate(225deg); }
+.agenda-review-body { margin: 2px 12px 6px -32px; gap: 10px; }
+.agenda-paste summary { padding: 12px 0; cursor: pointer; font-size: 14px; font-weight: 600; color: var(--accent); }
+.agenda-paste textarea { margin: 8px 0; resize: vertical; }
+.agenda-paste .btn { width: 100%; }
+@media (min-width: 780px) {
+  .agenda-layout { grid-template-columns: minmax(0, 1fr) minmax(370px, 0.95fr); gap: 22px; }
+}
+@media (max-width: 365px) {
+  .schedule-page .schedule-days { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .schedule-page .schedule-management strong { flex-basis: 100%; }
+  .schedule-page .schedule-management { gap: 0 16px; padding-bottom: 0; }
+}

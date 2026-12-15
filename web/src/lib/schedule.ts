@@ -10,6 +10,7 @@
 // actually uses; MySchedulePage is where you switch/rename/delete.
 
 import type { MeetingTime } from "../types/db";
+import { CAMPUS_VALUES } from "./campus";
 import { militaryToMinutes } from "./time";
 import { randomUUID } from "./uuid";
 
@@ -19,9 +20,8 @@ export type ScheduleBlock = {
   day: string; // M/T/W/H/F/S/U
   start: string; // 24h "HHMM"
   end: string; // 24h "HHMM"
-  // "subjectCode:courseNumber" -- only ever set on blocks imported from a
-  // screenshot where a real SOC course-code line was found (see
-  // scheduleOcr.ts). Lets checkConflict recognize "this is the same course
+  // "subjectCode:courseNumber" -- set from a screenshot or an explicit
+  // Rutgers course code. Lets checkConflict recognize "this is the same course
   // as a section you're looking at," which should never count as a
   // conflict -- you'd be replacing that registration, not adding to it.
   courseKey?: string;
@@ -53,26 +53,27 @@ function nextDefaultName(existing: ScheduleSet[]): string {
   return `Schedule ${n}`;
 }
 
+function validBlocks(value: unknown): value is ScheduleBlock[] {
+  return Array.isArray(value) && value.every(block =>
+    block && ["id", "label", "day", "start", "end"].every(key => typeof block[key] === "string"));
+}
+
 function readSets(): ScheduleSet[] | null {
   const raw = localStorage.getItem(SETS_KEY);
-  if (!raw) return null;
-  try {
-    return JSON.parse(raw) as ScheduleSet[];
-  } catch {
-    return null;
+  if (raw === null) return null;
+  // An unreadable schedule must never trigger creation of a blank one over it.
+  const sets: unknown = JSON.parse(raw);
+  if (!Array.isArray(sets) || !sets.every(set => set && typeof set.id === "string"
+    && typeof set.name === "string" && validBlocks(set.blocks))) {
+    throw new Error("Invalid saved schedules");
   }
+  return sets;
 }
 
 function migrateLegacy(): ScheduleSet[] {
   const raw = localStorage.getItem(LEGACY_KEY);
-  let blocks: ScheduleBlock[] = [];
-  if (raw) {
-    try {
-      blocks = JSON.parse(raw) as ScheduleBlock[];
-    } catch {
-      blocks = [];
-    }
-  }
+  const blocks: unknown = raw === null ? [] : JSON.parse(raw);
+  if (!validBlocks(blocks)) throw new Error("Invalid legacy schedule");
   const sets: ScheduleSet[] = [{ id: randomUUID(), name: "Schedule 1", blocks }];
   writeSets(sets);
   localStorage.setItem(ACTIVE_KEY, sets[0].id);
@@ -100,8 +101,7 @@ function migrateOrCreateEmpty(): ScheduleSet[] {
   return sets;
 }
 
-export function getActiveScheduleId(): string {
-  const sets = listSchedules();
+export function getActiveScheduleId(sets = listSchedules()): string {
   const stored = localStorage.getItem(ACTIVE_KEY);
   if (stored && sets.some((s) => s.id === stored)) return stored;
   // Stored id points at nothing (deleted, or never set) -- fall back to the first schedule.
@@ -115,7 +115,7 @@ export function setActiveScheduleId(id: string): void {
 
 export function getActiveSchedule(): ScheduleSet {
   const sets = listSchedules();
-  const activeId = getActiveScheduleId();
+  const activeId = getActiveScheduleId(sets);
   return sets.find((s) => s.id === activeId) ?? sets[0];
 }
 
@@ -142,60 +142,82 @@ export function renameSchedule(id: string, name: string): void {
 /** Deletes a schedule outright. Always leaves at least one behind — deleting the last one just clears it back to empty instead of leaving nothing to switch to. */
 export function deleteSchedule(id: string): ScheduleSet[] {
   const sets = listSchedules();
+  const active = getActiveScheduleId(sets);
   const remaining = sets.filter((s) => s.id !== id);
   const next = remaining.length > 0 ? remaining : [{ id: randomUUID(), name: "Schedule 1", blocks: [] }];
   writeSets(next);
-  if (getActiveScheduleId() === id) setActiveScheduleId(next[0].id);
+  if (active === id) setActiveScheduleId(next[0].id);
   return next;
 }
 
-/**
- * Overwrites the entire schedule list + active pointer with an exact prior
- * snapshot -- the undo for deleteSchedule(). Reconstructing a deleted
- * schedule by calling createSchedule()+addScheduleBlock() for each block
- * (the obvious approach) has a real edge case: deleteSchedule() always
- * leaves at least one schedule behind, so deleting your only/last one
- * auto-creates a blank replacement first -- then a create-based "undo"
- * adds a *second* one on top of it, both named the same thing. A wholesale
- * snapshot restore sidesteps that entirely by returning to the exact
- * pre-delete state, placeholder and all.
- */
-export function restoreSchedules(sets: ScheduleSet[], activeId: string): void {
+// Restore only the deleted schedule. Undo must never discard changes made to
+// another schedule (or to the empty replacement) while the toast was visible.
+export function restoreDeletedSchedule(deleted: ScheduleSet, index: number, placeholder?: ScheduleSet) {
+  const sets = listSchedules();
+  if (sets.some(s => s.id === deleted.id)) return;
+  const kept = sets.filter(s => !(placeholder && s.id === placeholder.id && s.name === placeholder.name && !s.blocks.length));
+  kept.splice(index, 0, deleted);
+  writeSets(kept);
+  setActiveScheduleId(deleted.id);
+}
+
+type Meeting = Omit<ScheduleBlock, "id">;
+
+export function courseKeyFromLabel(label: string) {
+  const match = label.match(/(?:^|[\s(])(?:\d{2}:)?(\d{3}):(\d{3})(?=$|[\s)])/);
+  return match ? match[1] + ":" + match[2] : undefined;
+}
+
+export function sameMeeting(a: Meeting, b: Meeting): boolean {
+  const normalized = (label: string) => label.trim().toLowerCase().replace(/\s+/g, " ");
+  return a.day === b.day && a.start === b.start && a.end === b.end &&
+    (a.courseKey && b.courseKey ? a.courseKey === b.courseKey : normalized(a.label) === normalized(b.label));
+}
+
+export function scheduleBlocksByDay(blocks: ScheduleBlock[]) {
+  const sorted = [...blocks].sort((a, b) => "MTWHFSU".indexOf(a.day) - "MTWHFSU".indexOf(b.day) ||
+    Number(a.start) - Number(b.start) || Number(a.end) - Number(b.end) || a.label.localeCompare(b.label));
+  const grouped = new Map<string, ScheduleBlock[]>();
+  for (const block of sorted) {
+    if (!grouped.has(block.day)) grouped.set(block.day, []);
+    grouped.get(block.day)!.push(block);
+  }
+  return grouped;
+}
+
+export function getScheduleById(id: string) {
+  const schedule = listSchedules().find(s => s.id === id);
+  if (!schedule) throw new Error("This schedule no longer exists.");
+  return schedule;
+}
+
+function updateBlocks(scheduleId: string | undefined, change: (blocks: ScheduleBlock[]) => ScheduleBlock[]) {
+  const sets = listSchedules();
+  const id = scheduleId ?? getActiveScheduleId(sets);
+  const schedule = sets.find(s => s.id === id);
+  if (!schedule) throw new Error("This schedule no longer exists.");
+  schedule.blocks = change(schedule.blocks);
   writeSets(sets);
-  setActiveScheduleId(activeId);
+  return schedule.blocks;
 }
 
-export function addScheduleBlock(block: Omit<ScheduleBlock, "id">): ScheduleBlock[] {
-  return addScheduleBlocks([block]);
+export function addScheduleBlocks(blocks: Meeting[], scheduleId?: string): ScheduleBlock[] {
+  return updateBlocks(scheduleId, current => [...current, ...blocks.map(block => ({ ...block, id: randomUUID() }))]);
 }
 
-export function addScheduleBlocks(blocks: Omit<ScheduleBlock, "id">[]): ScheduleBlock[] {
-  const sets = listSchedules();
-  const activeId = getActiveScheduleId();
-  const nextBlocks = blocks.map(block => ({ ...block, id: randomUUID() }));
-  let updated: ScheduleBlock[] = [];
-  writeSets(
-    sets.map((s) => {
-      if (s.id !== activeId) return s;
-      updated = [...s.blocks, ...nextBlocks];
-      return { ...s, blocks: updated };
-    }),
-  );
-  return updated;
+export function editScheduleBlock(scheduleId: string, id: string, meeting: Meeting) {
+  return updateBlocks(scheduleId, blocks => {
+    if (!blocks.some(block => block.id === id)) throw new Error("This meeting no longer exists.");
+    return blocks.map(block => block.id === id ? { ...meeting, id } : block);
+  });
 }
 
-export function removeScheduleBlock(id: string): ScheduleBlock[] {
-  const sets = listSchedules();
-  const activeId = getActiveScheduleId();
-  let updated: ScheduleBlock[] = [];
-  writeSets(
-    sets.map((s) => {
-      if (s.id !== activeId) return s;
-      updated = s.blocks.filter((b) => b.id !== id);
-      return { ...s, blocks: updated };
-    }),
-  );
-  return updated;
+export function removeScheduleBlock(id: string, scheduleId?: string): ScheduleBlock[] {
+  return updateBlocks(scheduleId, blocks => blocks.filter(b => b.id !== id));
+}
+
+export function restoreScheduleBlock(scheduleId: string, block: ScheduleBlock) {
+  return updateBlocks(scheduleId, blocks => blocks.some(b => b.id === block.id || sameMeeting(block, b)) ? blocks : [...blocks, block]);
 }
 
 /**
@@ -204,9 +226,7 @@ export function removeScheduleBlock(id: string): ScheduleBlock[] {
  * that's the *same course* -- switching to a different section of a class
  * you already have means dropping the old section anyway, so it was never
  * really a conflict to begin with. Only takes effect for blocks that
- * actually carry a courseKey (screenshot-imported ones -- see schedule.ts);
- * manually-typed blocks have no structured course identity to compare, so
- * they're checked as a plain time conflict same as always.
+ * actually carry a courseKey. A free-form name alone doesn't identify a course.
  *
  * `travelBufferMinutes` extends "conflict" past literal time overlap: two
  * same-day meetings on *different* campuses with less than this many
@@ -243,6 +263,7 @@ export function checkConflict(
       if (travelBufferMinutes > 0 && block.campus && mt.campus) {
         const blockCampus = block.campus.trim().toUpperCase();
         const sectionCampus = mt.campus.trim().toUpperCase();
+        if (blockCampus === CAMPUS_VALUES.ONLINE || sectionCampus === CAMPUS_VALUES.ONLINE) continue;
         if (blockCampus && sectionCampus && blockCampus !== sectionCampus) {
           // Not overlapping means exactly one of these is the "later" side.
           // Inclusive (<=), not strict -- a gap exactly equal to the chosen

@@ -2,13 +2,31 @@ import type { Course, ProfessorRmpMatch, SectionWithCourse } from "../types/db";
 
 export type SearchScope = "all" | "subject" | "core";
 
-const aliases: Record<string, string> = { calc: "calculus", chem: "chemistry", orgo: "organic", phys: "physics",
-  psych: "psychology", acct: "accounting", mgmt: "management", engg: "engineering", sci: "science", lab: "laboratory",
-  intro: "introduction", gen: "general", i: "1", ii: "2", iii: "3", iv: "4" };
+const aliases = new Map(Object.entries({ calc: "calculus", chem: "chemistry", orgo: "organic", phys: "physics",
+  psych: "psychology", acct: "accounting", mgmt: "management", engg: "engineering", sci: "science", lab: "laboratory", bio: "biology",
+  intro: "introduction", gen: "general", i: "1", ii: "2", iii: "3", iv: "4" }));
 const normalize = (text: string) => text.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
   .replace(/([a-z])(\d)/g,"$1 $2").replace(/(\d)([a-z])/g,"$1 $2").replace(/[^a-z0-9]+/g, " ").trim();
-const words = (text: string) => normalize(text).split(/\s+/).filter(Boolean).map(word => aliases[word] ?? word);
-const documents = new WeakMap<Course, { title: string[]; subject: string[] }>();
+const words = (text: string) => normalize(text).split(/\s+/).filter(Boolean).map(word => aliases.get(word) ?? word);
+// A bare code like "CS" can be a core. Only interpret abbreviations followed
+// by a course number, and never fuzzy-match a different course or school.
+const subjectAliases = new Map(Object.entries({
+  cs: "198", chem: "160", math: "640", econ: "220", physics: "750", phys: "750",
+  ece: "332", mae: "650", bio: "119", psych: "830", stat: "960", stats: "960",
+  iti: "547", fin: "390", bme: "125", bait: "136", hrm: "533"
+}));
+function courseNumberParts(query: string) {
+  const numeric = query.match(/^(?:(\d{2})[\s:-]+)?(\d{3})[\s:-]+(\d{3})$/);
+  if (numeric) {
+    const [, unit, subject, number] = numeric;
+    return { unit, subject, number };
+  }
+  const shorthand = query.match(/^([a-z]+)[\s:-]*(\d{3})$/);
+  const code = shorthand && subjectAliases.get(shorthand[1]);
+  if (shorthand && code) return { unit: undefined, subject: code, number: shorthand[2] };
+}
+const documents = new WeakMap<Course, { all: string[]; subject: string[] }>();
+const subjectDocuments = new Map<string, string[]>();
 function phraseAtWord(text:string,query:string):boolean {
   let at=text.indexOf(query);
   while(at>=0){if(at===0 || !/[a-z0-9]/.test(text[at-1]))return true;at=text.indexOf(query,at+1);}
@@ -29,21 +47,45 @@ export function canBroadenCourseSearch(query: string, scope: SearchScope): boole
   return scope !== "core" && !/^[\d\s:-]+$/.test(query) && words(query).some(word=>/^[a-z]{4,}$/.test(word));
 }
 
-/** Compile once per query; stable catalog objects reuse their normalized words. */
+// Course objects are immutable within a catalog snapshot. Keep a small set of
+// compiled matchers so a backspace or seat refresh can reuse its comparisons.
+const recent = new Map<string, (course: Course) => boolean>();
 export function createCourseSearch(query: string, scope: SearchScope = "all", allowTypos=true): (course: Course) => boolean {
   const q=query.trim().toLowerCase(), tokens=words(query);
+  const key = `${scope}|${allowTypos}|${q}`;
+  const cached = recent.get(key);
+  if (cached) return cached;
+  if (scope === "all") {
+    const parts = courseNumberParts(q);
+    if (parts) {
+      const { unit, subject, number } = parts;
+      return course => unit ? course.course_string === `${unit}:${subject}:${number}`
+        : course.subject_code === subject && course.course_number === number;
+    }
+  }
   const broaden=canBroadenCourseSearch(query,scope);
+  const numericSubject = /^\d{1,3}$/.test(q) ? q.padStart(3, "0") : null;
   const evaluate=(course:Course) => {
     if(!q) return true;
-    const subject=/^\d{1,3}$/.test(q) ? course.subject_code===q.padStart(3,"0") : phraseAtWord(course.subject_description?.toLowerCase()??"",q);
+    const subject=numericSubject ? course.subject_code===numericSubject : phraseAtWord(course.subject_description?.toLowerCase()??"",q);
     const core=course.core_codes.some(code=>code.toLowerCase()===q);
     if(scope==="core") return core;
     if(subject || scope==="all" && (core || phraseAtWord(course.title.toLowerCase(),q) || course.course_number===q ||
       course.course_string?.toLowerCase()===q)) return true;
     if(!broaden) return false;
     let doc=documents.get(course);
-    if(!doc){doc={title:words(course.title),subject:words(course.subject_description??"")};documents.set(course,doc);}
-    const candidates=scope==="subject" ? doc.subject : [...doc.title,...doc.subject,course.subject_code,course.course_number];
+    if(!doc){
+      const description = course.subject_description ?? "";
+      let subjectWords = subjectDocuments.get(description);
+      if (!subjectWords) {
+        subjectWords = words(description);
+        if (subjectDocuments.size >= 512) subjectDocuments.clear();
+        subjectDocuments.set(description, subjectWords);
+      }
+      doc={all: [...words(course.title),...subjectWords,course.subject_code,course.course_number],subject:subjectWords};
+      documents.set(course,doc);
+    }
+    const candidates=scope==="subject" ? doc.subject : doc.all;
     let typos=0;
     return tokens.every(token=>{
       if(candidates.some(word=>word===token || word.startsWith(token))) return true;
@@ -53,15 +95,18 @@ export function createCourseSearch(query: string, scope: SearchScope = "all", al
     });
   };
   const matched=new WeakMap<Course,boolean>();
-  return course=>{
+  const matcher = (course: Course) => {
     const previous=matched.get(course);
     if(previous!==undefined)return previous;
     const result=evaluate(course);matched.set(course,result);return result;
   };
+  if (recent.size >= 10) recent.delete(recent.keys().next().value!);
+  recent.set(key, matcher);
+  return matcher;
 }
 
 const instructorWords = new Map<string, string[]>();
-export function instructorSearch(query: string) {
+export function instructorSearch(query: string, allowTypo = false) {
   const tokens = normalize(query).split(" ").filter(Boolean);
   if (!tokens.length || !tokens.some(word => word.length >= 2) || /\d/.test(query)) return () => false;
   return (name: string) => {
@@ -71,7 +116,12 @@ export function instructorSearch(query: string) {
       parts = normalize(name).split(" ");
       instructorWords.set(name, parts);
     }
-    return tokens.every(token => parts.some(part => part.startsWith(token)));
+    let mistakes = 0;
+    for (const token of tokens) {
+      if (parts.some(part => part.startsWith(token))) continue;
+      if (!allowTypo || token.length < 5 || ++mistakes > 1 || !parts.some(part => oneTypo(token, part))) return false;
+    }
+    return true;
   };
 }
 
@@ -82,7 +132,12 @@ export function filterCourseSearch<T extends {courses:Course; instructors?: stri
   const exact=rows.filter(row=>strict(row.courses) || (scope === "all" && row.instructors?.some(professor)));
   if(exact.length || !canBroadenCourseSearch(query,scope))return exact;
   const tolerant=createCourseSearch(query,scope);
-  return rows.filter(row=>tolerant(row.courses));
+  const courses = rows.filter(row=>tolerant(row.courses));
+  if (courses.length || scope !== "all") return courses;
+  // A typed name can contain a typo, but this only broadens search results.
+  // The actual profile and its ratings are still matched independently.
+  const similarName = instructorSearch(query, true);
+  return rows.filter(row => row.instructors?.some(similarName));
 }
 
 export function sortSectionsByRating(sections: SectionWithCourse[]): SectionWithCourse[] {
@@ -112,6 +167,8 @@ export function courseSearchFilter(query: string, scope: SearchScope): string {
   const core = `raw->>coreCodes.ilike.${pattern},raw->>section_listings.ilike.${pattern}`;
   if (scope === "subject") return subject;
   if (scope === "core") return core;
+  const parts = courseNumberParts(q.toLowerCase());
+  if (parts) return `and(subject_code.eq.${parts.subject},course_number.eq.${parts.number})`;
   if (/^\d{1,3}$/.test(q)) return `${subject},course_number.eq.${q}`;
   return `title.ilike.${pattern},subject_description.ilike.${pattern},raw->>listing_titles.ilike.${pattern},${core}`;
 }

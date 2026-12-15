@@ -1,285 +1,187 @@
-import { useCallback, useEffect, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { useLocation } from "react-router-dom";
 import {
-  addScheduleBlock,
-  addScheduleBlocks,
-  createSchedule,
-  deleteSchedule,
-  getActiveScheduleId,
-  listSchedules,
-  loadMySchedule,
-  removeScheduleBlock,
-  renameSchedule,
-  restoreSchedules,
-  setActiveScheduleId,
-  type ScheduleBlock,
-  type ScheduleSet,
+  createSchedule, deleteSchedule, getActiveScheduleId, listSchedules,
+  removeScheduleBlock, renameSchedule, restoreDeletedSchedule, restoreScheduleBlock,
+  scheduleBlocksByDay, setActiveScheduleId, type ScheduleBlock, type ScheduleSet,
 } from "../lib/schedule";
-import { DAY_LABELS, formatMilitaryTime, parseTimeToMilitary } from "../lib/time";
+import { formatMilitaryTime } from "../lib/time";
 import { CAMPUS_PICKER_OPTIONS } from "../lib/campus";
-import { ScreenshotImport } from "../components/ScreenshotImport";
 import { haptic } from "../lib/haptics";
 import { showToast } from "../lib/toast";
 import { PageHeader } from "../components/PageHeader";
+import { ScheduleEditor } from "../components/ScheduleEditor";
+import "./schedule.css";
 
-const DAYS = ["M", "T", "W", "H", "F"];
+const ScreenshotImport = lazy(() => import("../components/ScreenshotImport").then(m => ({ default: m.ScreenshotImport })));
+const DAY_NAMES: Record<string, string> = {
+  M: "Monday", T: "Tuesday", W: "Wednesday", H: "Thursday", F: "Friday", S: "Saturday", U: "Sunday",
+};
 
 export function MySchedulePage() {
+  const { pathname } = useLocation();
   const [schedules, setSchedules] = useState<ScheduleSet[]>([]);
-  const [activeId, setActiveId] = useState<string>("");
-  const [blocks, setBlocks] = useState<ScheduleBlock[]>([]);
+  const [activeId, setActiveId] = useState("");
+  const [storageError, setStorageError] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const [renameValue, setRenameValue] = useState("");
+  const [editing, setEditing] = useState<string | null>(null);
   const [addMode, setAddMode] = useState<"manual" | "screenshot">("manual");
-  const [label, setLabel] = useState("");
-  const [days, setDays] = useState<string[]>(["M"]);
-  const [start, setStart] = useState("");
-  const [end, setEnd] = useState("");
-  const [campus, setCampus] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [openedImport, setOpenedImport] = useState(false);
+  const addRef = useRef<HTMLElement>(null);
 
   const refresh = useCallback(() => {
-    setSchedules(listSchedules());
-    setActiveId(getActiveScheduleId());
-    setBlocks(loadMySchedule());
+    try {
+      const sets = listSchedules();
+      setSchedules(sets);
+      setActiveId(getActiveScheduleId(sets));
+      setStorageError(false);
+    } catch { setStorageError(true); }
   }, []);
 
+  // Search can select another schedule while this tab stays mounted.
   useEffect(() => {
+    if (pathname !== "/schedule") return;
     refresh();
-  }, [refresh]);
+    function onStorage(e: StorageEvent) {
+      if (!e.key || e.key === "ruabsniper:scheduleSets" || e.key === "ruabsniper:activeScheduleId") refresh();
+    }
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, [pathname, refresh]);
 
-  const activeSchedule = schedules.find((s) => s.id === activeId);
+  useEffect(() => { setEditing(null); setRenaming(false); }, [activeId]);
 
-  function switchTo(id: string) {
-    setActiveScheduleId(id);
-    setRenaming(false);
-    refresh();
+  const active = schedules.find(s => s.id === activeId);
+  if (storageError) return <div className="schedule-page">
+    <PageHeader title="My schedule" />
+    <p role="alert">Your schedule couldn’t be saved or opened. Check browser storage, then try again.</p>
+    <button className="btn" onClick={refresh}>Try again</button>
+  </div>;
+  if (!active) return <div className="skeleton-row" aria-label="Loading schedule" />;
+
+  function change(action: () => void) {
+    try {
+      action();
+      refresh();
+    } catch { setStorageError(true); }
   }
 
-  function handleNewSchedule() {
-    createSchedule();
-    setRenaming(false);
-    refresh();
-  }
-
-  function startRename() {
-    setRenameValue(activeSchedule?.name ?? "");
-    setRenaming(true);
-  }
-
-  function commitRename() {
-    if (activeId) renameSchedule(activeId, renameValue);
-    setRenaming(false);
-    refresh();
-  }
-
-  // Instant delete + an Undo toast, same pattern as unsniping (see
-  // WatchesPage/SearchPage) -- no more window.confirm(), which was the one
-  // place left in the whole app that broke out to a plain, unstyled browser
-  // dialog instead of the app's own UI. Undo restores a full snapshot of
-  // the schedule list + active pointer taken right before deleting, rather
-  // than recreating just the one deleted schedule -- deleteSchedule()
-  // always leaves at least one schedule behind, so deleting your only one
-  // auto-creates a blank replacement first, and a create-based "undo"
-  // would stack a second one on top of it instead of cleanly reversing.
-  function handleDeleteSchedule() {
-    if (!activeSchedule) return;
-    const priorSets = schedules;
-    const priorActiveId = activeId;
-    const deletedName = activeSchedule.name;
-    deleteSchedule(activeId);
-    setRenaming(false);
-    refresh();
+  function handleDeleteSchedule(schedule: ScheduleSet) {
+    const index = schedules.indexOf(schedule);
+    const next = deleteSchedule(schedule.id);
     haptic("tap");
-    showToast(`Deleted "${deletedName}"`, "default", {
+    showToast(`Deleted ${schedule.name}`, "default", {
       label: "Undo",
       onClick: () => {
-        restoreSchedules(priorSets, priorActiveId);
+        restoreDeletedSchedule(schedule, index, schedules.length === 1 ? next[0] : undefined);
         haptic("confirm");
         refresh();
       },
     });
   }
 
-  function submit() {
-    const startMilitary = parseTimeToMilitary(start);
-    const endMilitary = parseTimeToMilitary(end);
-    if (!label.trim()) return setError('Give it a name, e.g. "CS 111".');
-    if (!days.length) return setError("Choose at least one day.");
-    if (!startMilitary || !endMilitary) return setError("Choose a start and end time.");
-    if (endMilitary <= startMilitary) return setError("End time must be later than start time.");
-    setError(null);
-    try {
-      addScheduleBlocks(days.map(day => ({ label: label.trim(), day, start: startMilitary, end: endMilitary, campus: campus || undefined })));
-    } catch { return setError("Couldn't save this class. Please check your browser storage and try again."); }
-    refresh();
-    haptic("confirm");
-    showToast(`Added ${label.trim()} to ${activeSchedule?.name ?? "schedule"}`, "success");
-    setLabel("");
-    setStart("");
-    setEnd("");
-  }
-
   function removeBlock(block: ScheduleBlock) {
-    removeScheduleBlock(block.id);
-    refresh();
+    removeScheduleBlock(block.id, activeId);
+    setEditing(null);
     haptic("tap");
     showToast(`Removed ${block.label}`, "default", {
       label: "Undo",
       onClick: () => {
-        addScheduleBlock({
-          label: block.label,
-          day: block.day,
-          start: block.start,
-          end: block.end,
-          courseKey: block.courseKey,
-          campus: block.campus,
-        });
+        restoreScheduleBlock(activeId, block);
         haptic("confirm");
         refresh();
       },
     });
   }
 
+  const agenda = scheduleBlocksByDay(active.blocks);
+  const count = active.blocks.length;
   return (
     <div className="schedule-page">
-      <PageHeader title="My schedule" />
-      <p className="hint">Add your registered classes to filter out conflicts in Search.</p>
-
-      <div className="schedule-tabs">
-        {schedules.map((s) => (
-          <button
-            key={s.id}
-            className={`mode-tab ${s.id === activeId ? "active" : ""}`}
-            aria-pressed={s.id === activeId}
-            style={{ flex: "0 1 auto" }}
-            onClick={() => switchTo(s.id)}
-          >
+      <PageHeader title="My schedule" description="Use this schedule to filter out conflicts in Search."
+        action={count > 0 && <button className="btn" onClick={() => {
+          addRef.current?.focus({ preventScroll: true });
+          addRef.current?.scrollIntoView({ block: "start" });
+        }}>+ Add class</button>} />
+      <div className="schedule-tabs" role="group" aria-label="Schedules">
+        {schedules.map(s => (
+          <button key={s.id} className={s.id === activeId ? "mode-tab active" : "mode-tab"}
+            aria-pressed={s.id === activeId} onClick={() => change(() => setActiveScheduleId(s.id))}>
             {s.name}
           </button>
         ))}
-        <button className="btn-secondary btn btn-small" onClick={handleNewSchedule}>
-          + New schedule
-        </button>
+        <button className="btn-secondary btn btn-small" onClick={() => change(() => createSchedule())}>+ New schedule</button>
       </div>
-
       <div className="schedule-management">
-        {renaming ? (
-          <input
-            className="input"
-            style={{ flex: 1 }}
-            aria-label="Schedule name"
-            value={renameValue}
-            autoFocus
-            onChange={(e) => setRenameValue(e.target.value)}
-            onBlur={commitRename}
-            onKeyDown={(e) => e.key === "Enter" && commitRename()}
-          />
-        ) : (
-          <h3 style={{ flex: 1, margin: 0 }}>{activeSchedule?.name}</h3>
-        )}
-        {!renaming && (
-          <button className="btn-secondary btn btn-small" onClick={startRename}>
-            Rename
-          </button>
-        )}
-        <button className="btn-danger btn btn-small" onClick={handleDeleteSchedule}>
-          Delete schedule
-        </button>
+        {renaming ? <form className="agenda-rename" onSubmit={e => {
+          e.preventDefault();
+          if (!renameValue.trim()) return;
+          change(() => renameSchedule(activeId, renameValue));
+          setRenaming(false);
+        }}>
+          <input className="input" aria-label="Schedule name" value={renameValue} autoFocus
+            onChange={e => setRenameValue(e.target.value)} onKeyDown={e => { if (e.key === "Escape") setRenaming(false); }} />
+          <button className="btn btn-small" type="submit" disabled={!renameValue.trim()}>Save</button>
+          <button className="agenda-link" type="button" onClick={() => setRenaming(false)}>Cancel</button>
+        </form> : <>
+          <strong>{count} {count === 1 ? "meeting" : "meetings"}{count > 0 && ` · ${agenda.size} ${agenda.size === 1 ? "day" : "days"}`}</strong>
+          <button className="agenda-link" onClick={() => { setRenameValue(active.name); setRenaming(true); }}>Rename</button>
+          <button className="agenda-link agenda-remove" aria-label={`Delete schedule ${active.name}`}
+            onClick={() => change(() => handleDeleteSchedule(active))}>Delete schedule</button>
+        </>}
       </div>
-
-      <div className="schedule-blocks">
-        {blocks.map((item) => (
-          <div key={item.id} className="card card-row schedule-block">
-            <span className="schedule-day">{DAY_LABELS[item.day]}</span>
-            <div style={{ flex: 1 }}>
-              <p className="schedule-block-title">{item.label}</p>
-              <p className="meta">
-                {DAY_LABELS[item.day]} {formatMilitaryTime(item.start)} – {formatMilitaryTime(item.end)}
-              </p>
-            </div>
-            <button className="btn btn-danger btn-small" onClick={() => removeBlock(item)}>
-              Remove
-            </button>
+      <div className={count ? "agenda-layout" : "agenda-start"}>
+        {count > 0 && <div className="schedule-blocks">
+          {Array.from(agenda, ([day, meetings]) => <section key={day} className="agenda-day">
+            <h2>{DAY_NAMES[day]}</h2>
+            {meetings.map(item => {
+              const campus = CAMPUS_PICKER_OPTIONS.find(option => option.value === item.campus)?.label ?? item.campus;
+              const time = `${formatMilitaryTime(item.start)} – ${formatMilitaryTime(item.end)}`;
+              const conflict = meetings.some(other => other !== item && item.start < other.end && other.start < item.end);
+              return <div className="agenda-entry" key={item.id}>
+                <div className="agenda-meeting">
+                  <button className="agenda-meeting-edit" aria-expanded={editing === item.id}
+                    aria-label={`Edit ${item.label}, ${DAY_NAMES[day]}, ${time}${campus ? ", " + campus : ""}${conflict ? ", time conflict" : ""}`}
+                    onClick={() => setEditing(editing === item.id ? null : item.id)}>
+                    <span className="agenda-info">
+                      <strong>{item.label}</strong>
+                      <span className="agenda-meta"><span>{time}</span>{campus && <span>{campus}</span>}</span>
+                      {conflict && <span className="agenda-collision">Time conflict</span>}
+                    </span>
+                    <span className="agenda-edit-label">{editing === item.id ? "Close" : "Edit"}</span>
+                  </button>
+                  <button className="agenda-delete" aria-label={`Remove ${item.label}, ${DAY_NAMES[day]}, ${time}`}
+                    onClick={() => change(() => removeBlock(item))}>
+                    <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7"/>
+                    </svg>
+                  </button>
+                </div>
+                {editing === item.id && <ScheduleEditor scheduleId={activeId} block={item}
+                  onSaved={() => { setEditing(null); refresh(); }} onCancel={() => setEditing(null)} />}
+              </div>;
+            })}
+          </section>)}
+        </div>}
+        <section ref={addRef} tabIndex={-1} className="schedule-add" aria-label="Add classes to schedule">
+          <div className="content-heading"><h2>{count ? "Add a class" : "Add your first class"}</h2></div>
+          <div className="mode-tabs" role="group" aria-label="Add classes">
+            <button className={addMode === "manual" ? "mode-tab active" : "mode-tab"} aria-pressed={addMode === "manual"}
+              onClick={() => setAddMode("manual")}>Add manually</button>
+            <button className={addMode === "screenshot" ? "mode-tab active" : "mode-tab"} aria-pressed={addMode === "screenshot"}
+              onClick={() => { setOpenedImport(true); setAddMode("screenshot"); }}>Import schedule</button>
           </div>
-        ))}
-        {blocks.length === 0 && <div className="schedule-empty"><h2>No classes added</h2><p>Add a class below or import your schedule.</p></div>}
+          <div hidden={addMode !== "manual"}>
+            <ScheduleEditor key={activeId} scheduleId={activeId} onSaved={refresh} />
+          </div>
+          {openedImport && <div hidden={addMode !== "screenshot"}>
+            <Suspense fallback={<p role="status">Loading import…</p>}>
+              <ScreenshotImport key={activeId} visible={addMode === "screenshot"} scheduleId={activeId} onImported={refresh} />
+            </Suspense>
+          </div>}
+        </section>
       </div>
-
-      <section className="schedule-add" aria-label="Add classes to schedule">
-      <div className="content-heading"><h2>Add your classes</h2></div>
-      <div className="mode-tabs">
-        <button
-          className={`mode-tab ${addMode === "manual" ? "active" : ""}`}
-          aria-pressed={addMode === "manual"}
-          onClick={() => setAddMode("manual")}
-        >
-          Add manually
-        </button>
-        <button
-          className={`mode-tab ${addMode === "screenshot" ? "active" : ""}`}
-          aria-pressed={addMode === "screenshot"}
-          onClick={() => setAddMode("screenshot")}
-        >
-          Import from screenshot
-        </button>
-      </div>
-
-      {addMode === "manual" ? (
-        <div className="schedule-form">
-          <label><span>Course name</span>
-          <input
-            className="input"
-            placeholder="Course name (e.g. CS 111)"
-            value={label}
-            onChange={(e) => setLabel(e.target.value)}
-          />
-          </label>
-          <div className="schedule-days" role="group" aria-label="Day of the week">
-            {DAYS.map((d) => (
-              <button key={d} className={`day-chip ${days.includes(d) ? "active" : ""}`} aria-pressed={days.includes(d)} onClick={() => setDays(current => current.includes(d) ? current.filter(day => day !== d) : [...current, d])}>
-                {DAY_LABELS[d]}
-              </button>
-            ))}
-          </div>
-          <p className="hint">Select every day this class meets at the same time.</p>
-          <div className="schedule-times">
-            <label><span>Start time</span>
-            <input
-              className="input"
-              type="time"
-              step={60}
-              value={start}
-              onChange={(e) => setStart(e.target.value)}
-            />
-            </label><label><span>End time</span>
-            <input
-              className="input"
-              type="time"
-              step={60}
-              value={end}
-              onChange={(e) => setEnd(e.target.value)}
-            />
-            </label>
-          </div>
-          <label><span>Campus</span>
-          <select className="input" value={campus} onChange={(e) => setCampus(e.target.value)}>
-            <option value="">Campus (optional)</option>
-            {CAMPUS_PICKER_OPTIONS.map((opt) => (
-              <option key={opt.value} value={opt.value}>
-                {opt.label}
-              </option>
-            ))}
-          </select>
-          </label>
-          {error && <p className="error-text">{error}</p>}
-          <button className="btn btn-green" onClick={submit}>
-            Add to my schedule
-          </button>
-        </div>
-      ) : (
-        <ScreenshotImport key={activeId} onImported={refresh} />
-      )}
-      </section>
     </div>
   );
 }

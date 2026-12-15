@@ -73,10 +73,10 @@ export function GradeHistory({ courseCode, roster, semester }: { courseCode: str
       </select></label>}
       </div>
       {instructor && <p className="grade-scope">{teams.includes(instructor) ? "Shared section grades for this group as listed by Rutgers." : surnames.includes(instructor) ? "Rutgers listed only this surname. Different instructors may share it." : courseCode?.startsWith("01:640:") ? "Includes sections matched to the archived math lecture schedule." : "Sections listing only this instructor in archived schedules."} Terms with fewer than 10 letter grades are excluded.</p>}
-      <div className="grade-summary">
-        <div className={`grade-summary-gpa ${summary.gpa === null ? "" : `gpa-${gpaTone(summary.gpa)}`}`}><span>Average GPA</span><strong>{summary.gpa === null ? "—" : summary.gpa.toFixed(2)}</strong><span>out of 4.00</span></div>
-        <div><strong>{summary.aRate === null ? "—" : `${(summary.aRate * 100).toFixed(1)}%`}</strong><span>Earned an A</span></div>
-        <div><strong>{countLabel(summary.letterGrades)}</strong><span>Letter grades</span></div>
+      <div className="grade-summary" role="group" aria-label="Letter grade statistics">
+        <div className={`grade-summary-gpa ${summary.gpa === null ? "" : `gpa-${gpaTone(summary.gpa)}`}`}><strong>{summary.gpa === null ? "—" : summary.gpa.toFixed(2)}</strong><span>Avg. GPA</span></div>
+        <div><strong>{summary.aRate === null ? "—" : `${(summary.aRate * 100).toFixed(1)}%`}</strong><span>A rate</span></div>
+        <div><strong>{countLabel(summary.letterGrades)}</strong><span>Grades</span></div>
       </div>
       {summary.letterGrades > 0 && summary.letterGrades < 20 && <p className="grade-caution">Small sample · Only {summary.letterGrades} letter {summary.letterGrades === 1 ? "grade" : "grades"} reported.</p>}
       {!instructor && summary.withdrawals != null && summary.reportedGrades && summary.reportedGrades > 0 ?

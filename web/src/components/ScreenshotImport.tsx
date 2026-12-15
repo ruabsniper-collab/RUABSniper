@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { addScheduleBlocks, loadMySchedule } from "../lib/schedule";
+import { addScheduleBlocks, getScheduleById } from "../lib/schedule";
 import { runScheduleOcr, parseScheduleImage, parseScheduleText } from "../lib/scheduleOcr";
-import { DAY_LABELS, timeInputValue } from "../lib/time";
+import { DAY_LABELS, formatMilitaryTime, parseTimeToMilitary, timeInputValue } from "../lib/time";
 import { CAMPUS_PICKER_OPTIONS } from "../lib/campus";
 import { loadImageCanvas, sampleRegionColor } from "../lib/colorSample";
 import { prepareCalendarRetry, prepareScheduleImage } from "../lib/scheduleImage";
@@ -14,7 +14,7 @@ const DAYS = ["M", "T", "W", "H", "F", "S", "U"];
  * then show every guessed class as an editable row so nothing gets added
  * to My Schedule without the user looking at it first.
  */
-export function ScreenshotImport({ onImported }: { onImported: () => void }) {
+export function ScreenshotImport({ scheduleId, visible, onImported }: { scheduleId: string; visible: boolean; onImported: () => void }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const scanRef = useRef<AbortController | null>(null);
   const lastFileRef = useRef<File | null>(null);
@@ -27,6 +27,12 @@ export function ScreenshotImport({ onImported }: { onImported: () => void }) {
   const [foundCount, setFoundCount] = useState(0);
   const [scanMessage, setScanMessage] = useState("");
   useEffect(() => () => scanRef.current?.abort(), []);
+  useEffect(() => {
+    if (!visible && status === "scanning") {
+      scanRef.current?.abort();
+      setStatus("idle");
+    }
+  }, [status, visible]);
   useEffect(() => () => { if (imageUrl) URL.revokeObjectURL(imageUrl); }, [imageUrl]);
 
   async function onFileChosen(e: React.ChangeEvent<HTMLInputElement>) {
@@ -56,7 +62,8 @@ export function ScreenshotImport({ onImported }: { onImported: () => void }) {
       let result = await runScheduleOcr(base64, scan.signal);
       let parsed = parseScheduleImage(result);
       if (parsed.length === 0 || parsed.some(row => row.dayGuessed || row.label === "Imported class")) {
-        const retryImage = await prepareCalendarRetry(base64, result.lines, scan.signal);
+        const retryImage = await prepareCalendarRetry(base64, result.lines, scan.signal).catch(() => null);
+        if (scan.signal.aborted) return;
         if (retryImage) {
           setScanMessage("Small calendar detected. Taking a closer look…");
           try {
@@ -104,24 +111,26 @@ export function ScreenshotImport({ onImported }: { onImported: () => void }) {
 
   function commitSelected() {
     try {
-      const result = prepareScheduleImport(drafts, loadMySchedule());
-      if (result.blocks.length > 0) addScheduleBlocks(result.blocks);
+      const result = prepareScheduleImport(drafts, getScheduleById(scheduleId).blocks);
+      if (result.blocks.length > 0) addScheduleBlocks(result.blocks, scheduleId);
       setDrafts(result.remaining);
-      setSkippedMsg(`Added ${result.blocks.length} class blocks.${result.duplicates ? ` ${result.duplicates} already in your schedule.` : ""}${result.invalid ? ` ${result.invalid} need corrections below and were kept for you.` : ""}`);
+      setSkippedMsg(`Added ${result.blocks.length} meeting${result.blocks.length === 1 ? "" : "s"}.${result.duplicates ? ` Already saved · ${result.duplicates}.` : ""}${result.invalid ? ` Check the highlighted fields below.` : ""}`);
+      if (!result.remaining.length) {
+        setRawText(""); setImageUrl(null); lastFileRef.current = null; setStatus("idle");
+      }
       setError(null);
       if (result.blocks.length > 0) onImported();
     } catch {
-      setError("Couldn't save the import. Your review rows are still here; free some browser storage and try again.");
+      setError("Couldn’t save the import. Your review rows are still here. Check browser storage and try again.");
     }
   }
 
-  const includedCount = drafts.filter((d) => d.included).length;
+  const includedCount = drafts.filter(d => d.included && !importRowError(d)).length;
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+    <div className="schedule-import">
       <p className="hint">
-        For the best result, use a screenshot cropped to the schedule grid with day headers and full
-        class times visible. Check every day and time before adding the results.
+        Crop to the calendar grid, including days and times. Remove your name and student ID before sending the image to OCR.space.
       </p>
 
       {/* No `capture` attribute on purpose — that forces mobile browsers
@@ -151,127 +160,125 @@ export function ScreenshotImport({ onImported }: { onImported: () => void }) {
       {status === "scanning" && <><p className="hint" role="status">{scanMessage || "Preparing your screenshot…"}</p>
         <button className="btn btn-secondary" onClick={() => { scanRef.current?.abort(); setStatus("idle"); }}>Cancel scan</button></>}
       {status !== "scanning" && lastFileRef.current && <button className="btn btn-secondary" onClick={() => { if (lastFileRef.current) void scanFile(lastFileRef.current); }}>Scan again</button>}
-      {error && <p className="error-text">{error}</p>}
-      {skippedMsg && <p className="warning-box">{skippedMsg}</p>}
-
-      {/* Same action as the button below the review rows -- duplicated up
-          here so it's visible the moment scanning finishes, not just after
-          scrolling past every row. With a long schedule that button was
-          easy to miss entirely. */}
-      {drafts.length > 0 && (
-        <button className="btn btn-green" onClick={commitSelected} disabled={includedCount === 0}>
-          Add {includedCount} class{includedCount === 1 ? "" : "es"} to my schedule
-        </button>
-      )}
+      {error && <p role="alert" className="error-text">{error}</p>}
+      {skippedMsg && <p role="status" className="hint">{skippedMsg}</p>}
 
       {status === "done" && foundCount === 0 && drafts.length === 0 && !error && (
         <div>
           <p className="warning-box">
-            Couldn't find any "day + time" patterns in that image. Raw text it read is below — use Manual
-            entry if this isn't useful.
+            Couldn’t find a meeting. Check the text below or switch to manual entry.
           </p>
         </div>
       )}
 
+      {drafts.length > 0 && <div className="agenda-review-heading">
+        <strong>Review meetings</strong><span role="status">{includedCount} of {drafts.length} ready</span>
+      </div>}
       {drafts.map((d, i) => (
-        <div key={d.id} className="card" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-          <div className="row-flex" style={{ alignItems: "center" }}>
+        <div key={d.id} className="agenda-review">
+          <label className="agenda-include">
             <input
               type="checkbox"
-              aria-label={`Include ${d.label || "class"}`}
+              aria-label={`Include ${d.label || "class"} ${DAY_LABELS[d.day]}`}
               checked={d.included}
               onChange={(e) => updateDraft(i, { included: e.target.checked })}
             />
-            <input
-              className="input"
-              style={{ flex: 1, fontWeight: 600 }}
-              value={d.label}
-              aria-label="Class name"
-              onChange={(e) => updateDraft(i, { label: e.target.value })}
-            />
-            <button className="btn-danger btn btn-small" aria-label={`Remove ${d.label || "class"}`} onClick={() => removeDraft(i)}>
-              ✕
-            </button>
-          </div>
-          <p className="meta" style={{ fontStyle: "italic" }}>
-            from: "{d.sourceLine}"
-          </p>
-          {d.label === "Imported class" && <p className="warning-box">Couldn't read the class name. Enter it above before including this meeting.</p>}
-          {d.dayGuessed && (
-            <p className="warning-box">
-              Couldn't confidently read this class's day. Choose the correct day before including it.
-            </p>
-          )}
-          {d.timeGuessed && <div className="warning-box">AM/PM was unclear. Check the times below.
-            <button className="btn btn-small" onClick={() => updateDraft(i, { timeGuessed: false })}>These times are correct</button>
-          </div>}
-          {d.included && importRowError(d) && <p className="error-text" role="status">{importRowError(d)}</p>}
-          <div className="row-flex">
-            {DAYS.map((day) => (
-              <button
-                key={day}
-                className={`day-chip ${d.day === day ? "active" : ""}`}
-                aria-pressed={d.day === day && !d.dayGuessed}
-                onClick={() => updateDraft(i, { day, dayGuessed: false })}
-              >
-                {DAY_LABELS[day]}
-              </button>
-            ))}
-          </div>
-          <div className="schedule-times">
-            <label><span>Start time</span>
-            <input
-              className="input"
-              type="time"
-              step={60}
-              aria-label="Start time"
-              value={timeInputValue(d.startText)}
-              onChange={(e) => updateDraft(i, { startText: e.target.value, timeGuessed: false })}
-            />
-            </label><label><span>End time</span>
-            <input
-              className="input"
-              type="time"
-              step={60}
-              aria-label="End time"
-              value={timeInputValue(d.endText)}
-              onChange={(e) => updateDraft(i, { endText: e.target.value, timeGuessed: false })}
-            />
-            </label>
-          </div>
-          <label className="row-flex" style={{ alignItems: "center", gap: 8 }}>
-            <span className="filter-label" style={{ whiteSpace: "nowrap" }}>
-              Campus
-            </span>
-            <select
-              className="input"
-              value={d.campus ?? ""}
-              onChange={(e) => updateDraft(i, { campus: e.target.value || undefined })}
-            >
-              <option value="">Campus not detected</option>
-              {CAMPUS_PICKER_OPTIONS.map((opt) => (
-                <option key={opt.value} value={opt.value}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
           </label>
+          <details>
+            <summary>
+              <strong>{d.label || "Unnamed class"}</strong>
+              <span>{d.dayGuessed ? "Check day" : DAY_LABELS[d.day]} · {formatMilitaryTime(parseTimeToMilitary(d.startText)) || "?"} – {formatMilitaryTime(parseTimeToMilitary(d.endText)) || "?"}</span>
+              {importRowError(d) && <span className="agenda-collision">Needs review</span>}
+            </summary>
+            <div className="agenda-review-body">
+              <label className="agenda-caption">Course name
+                <input
+                  className="input"
+                  value={d.label}
+                  aria-label="Class name"
+                  onChange={(e) => updateDraft(i, { label: e.target.value })}
+                />
+              </label>
+              <p className="meta">Read as “{d.sourceLine}”</p>
+              {d.label === "Imported class" && <p className="warning-box">Couldn't read the class name. Enter it above before including this meeting.</p>}
+              {d.dayGuessed && (
+                <p className="warning-box">
+                  Couldn't confidently read this class's day. Choose the correct day before including it.
+                </p>
+              )}
+              {d.timeGuessed && <div className="warning-box">AM/PM was unclear. Check the times below.
+                <button className="btn btn-small" onClick={() => updateDraft(i, { timeGuessed: false })}>These times are correct</button>
+              </div>}
+              {d.included && importRowError(d) && <p className="error-text" role="status">{importRowError(d)}</p>}
+              <div className="schedule-days" role="group" aria-label="Meeting day">
+                {DAYS.map((day) => (
+                  <button
+                    key={day}
+                    className={`day-chip ${d.day === day && !d.dayGuessed ? "active" : ""}`}
+                    aria-pressed={d.day === day && !d.dayGuessed}
+                    onClick={() => updateDraft(i, { day, dayGuessed: false })}
+                  >
+                    {DAY_LABELS[day]}
+                  </button>
+                ))}
+              </div>
+              <div className="schedule-times">
+                <label><span>Start time</span>
+                <input
+                  className="input"
+                  type="time"
+                  step={60}
+                  aria-label="Start time"
+                  value={timeInputValue(d.startText)}
+                  onChange={(e) => updateDraft(i, { startText: e.target.value, timeGuessed: false })}
+                />
+                </label><label><span>End time</span>
+                <input
+                  className="input"
+                  type="time"
+                  step={60}
+                  aria-label="End time"
+                  value={timeInputValue(d.endText)}
+                  onChange={(e) => updateDraft(i, { endText: e.target.value, timeGuessed: false })}
+                />
+                </label>
+              </div>
+              <label className="agenda-caption">Campus
+                <select
+                  className="input"
+                  value={d.campus ?? ""}
+                  onChange={(e) => updateDraft(i, { campus: e.target.value || undefined })}
+                >
+                  <option value="">Campus not detected</option>
+                  {CAMPUS_PICKER_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button className="agenda-link agenda-remove" onClick={() => removeDraft(i)}>Discard meeting</button>
+            </div>
+          </details>
         </div>
       ))}
 
-      {rawText && <details><summary>Review or fix the recognized text</summary>
-        <p className="hint">For a corrected list, use one class per line, for example: Biology Mon/Wed 9:00 AM–10:20 AM.</p>
-        <textarea className="input" aria-label="Recognized schedule text" rows={7} value={rawText} onChange={e => setRawText(e.target.value)} />
-        <button className="btn btn-secondary" onClick={() => {
-          const rows = parseScheduleText(rawText).map(toImportRow); setDrafts(rows); setFoundCount(rows.length); setSkippedMsg(null);
-        }}>Rebuild review rows from this text</button>
-      </details>}
-
       {drafts.length > 0 && (
-        <button className="btn btn-green" onClick={commitSelected} disabled={includedCount === 0}>
-          Add {includedCount} class{includedCount === 1 ? "" : "es"} to my schedule
+        <button className="btn" onClick={commitSelected} disabled={includedCount === 0}>
+          {includedCount ? `Add ${includedCount} meeting${includedCount === 1 ? "" : "s"}` : "Check and select meetings"}
         </button>
       )}
+      {status !== "scanning" && <details className="agenda-paste"><summary>{imageUrl ? "Review recognized text" : "Paste a schedule instead"}</summary>
+        <p className="hint">Use one class per line. Pasted text stays on this device.</p>
+        <textarea className="input" aria-label="Schedule text" placeholder="Biology Mon/Wed 9:00 AM–10:20 AM" rows={5} value={rawText} onChange={e => setRawText(e.target.value)} />
+        <button className="btn btn-secondary" disabled={!rawText.trim()} onClick={e => {
+          const rows = parseScheduleText(rawText).map(toImportRow);
+          if (!rows.length) { setError("No times found. Try a line like Biology Mon/Wed 9:00 AM–10:20 AM."); return; }
+          const details = e.currentTarget.closest("details");
+          if (details) details.open = false;
+          setError(null); setDrafts(rows); setFoundCount(rows.length); setSkippedMsg(null); setStatus("done");
+        }}>{drafts.length ? "Replace review rows with text" : "Review meetings"}</button>
+      </details>}
     </div>
   );
 }
