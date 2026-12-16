@@ -103,7 +103,7 @@ async function main() {
   }, 86_400_000) : undefined;
   console.log("[poll-worker] public course-label preloading enabled");
   const feeds = new SemesterPoller(
-    (term, signal) => fetchOpenIndexes(term, "NB", signal),
+    (term, signal, timeoutMs) => fetchOpenIndexes(term, "NB", signal, timeoutMs),
     async (term, openSet, feedMs) => {
       const observedAt = Date.now();
       // Use the current shared snapshot; this callback performs no watch-list/revision read.
@@ -126,7 +126,7 @@ async function main() {
       // Dispatch openings before warming public metadata, across the full watch set.
       labelCache.warm(watchHints.map(watch => ({ year: watch.term_year, code: watch.term_code, index: watch.index_number })));
     },
-    (term, error) => console.error(`[poll-worker] fetch/dispatch failed for ${termLabel(term)}: ${error instanceof Error ? error.message : String(error)}`),
+    (term, error, detail) => console.error(`[poll-worker] fetch/dispatch failed (${detail}) for ${termLabel(term)}: ${error instanceof Error ? error.message : String(error)}`),
   );
   stopFeeds = () => { void feeds.close(); };
   console.log("[poll-worker] independent semester feeds enabled (maximum 4 in flight)");

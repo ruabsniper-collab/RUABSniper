@@ -131,3 +131,36 @@ test("slow healthy requests keep their original minimum rest and fast requests k
     await poller.close();
   }
 });
+
+test("warm feed gets one quick recovery after a stall, then normal outage backoff", async () => {
+  const clock = new FakeClock();
+  const starts: number[] = [];
+  const poller = new SemesterPoller(async (_, signal, deadline) => {
+    starts.push(clock.time);
+    if (starts.length <= 10) return 1;
+    assert.equal(deadline, starts.length === 11 ? 3000 : 10000);
+    await clock.wait(deadline, signal);
+    throw new DOMException("timeout", "TimeoutError");
+  }, async () => {}, () => {}, clock);
+  poller.reconcile([spring]);
+  await clock.advance(26000);
+  assert.deepEqual(starts.slice(10), [2500, 6000, 26000]);
+  await poller.close();
+});
+
+test("a warm feed still respects server pauses and dispatch failures", async () => {
+  for (const dispatch of [false,true]) {
+    const clock = new FakeClock();
+    let calls = 0;
+    const poller = new SemesterPoller(async () => {
+      if (++calls === 11 && !dispatch) throw Object.assign(new Error("busy"), {retryAfterMs:9000});
+      return calls;
+    }, async (_,n) => { if (n === 11) throw new DOMException("timeout","TimeoutError"); }, () => {}, clock);
+    poller.reconcile([spring]);
+    await clock.advance(2500 + (dispatch ? 5000 : 9000) - 1);
+    assert.equal(calls,11);
+    await clock.advance(1);
+    assert.equal(calls,12);
+    await poller.close();
+  }
+});
