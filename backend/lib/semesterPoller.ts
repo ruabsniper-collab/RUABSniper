@@ -1,7 +1,13 @@
 import { pollDelay } from "./pollTiming.js";
 import { termKey, type Term } from "./term.js";
 
-type Entry = { term: Term; due: number; failures: number; pending?: Promise<void>; abort?: AbortController };
+type Entry = { term: Term; due: number; failures: number; healthy: number; pending?: Promise<void>; abort?: AbortController };
+
+function transientNetworkFailure(error: unknown) {
+  if (!(error instanceof Error) || "retryAfterMs" in error) return false;
+  const code = (error.cause as { code?: string } | undefined)?.code;
+  return error.name === "TimeoutError" || ["ECONNRESET", "ETIMEDOUT", "EPIPE", "UND_ERR_SOCKET"].includes(code ?? "");
+}
 type Clock = { now(): number; random(): number; setTimer(work: () => void, ms: number): unknown; clearTimer(timer: unknown): void };
 const realClock: Clock = {
   now: () => performance.now(), random: Math.random,
@@ -22,9 +28,9 @@ export class SemesterPoller<T> {
   maxMs = 0;
 
   constructor(
-    private fetch: (term: Term, signal: AbortSignal) => Promise<T>,
+    private fetch: (term: Term, signal: AbortSignal, timeoutMs: number) => Promise<T>,
     private receive: (term: Term, value: T, elapsedMs: number) => Promise<void>,
-    private onError: (term: Term, error: unknown) => void,
+    private onError: (term: Term, error: unknown, detail: string) => void,
     private clock: Clock = realClock,
     readonly limit = 4,
   ) {
@@ -44,7 +50,7 @@ export class SemesterPoller<T> {
       if (!wanted.has(key)) { this.entries.delete(key); entry.abort?.abort(); }
     }
     for (const [key, term] of wanted) {
-      if (!this.entries.has(key)) this.entries.set(key, { term: { ...term }, due: this.clock.now(), failures: 0 });
+      if (!this.entries.has(key)) this.entries.set(key, { term: { ...term }, due: this.clock.now(), failures: 0, healthy: 0 });
     }
     this.pump();
   }
@@ -70,11 +76,17 @@ export class SemesterPoller<T> {
     this.runningTerms.add(termKey(entry.term));
     const current = () => !this.stopped && this.entries.get(termKey(entry.term)) === entry;
     let retryAfterMs = 0;
-    const job = Promise.resolve().then(() => this.fetch(entry.term, entry.abort!.signal)).then(async value => {
+    // Only shorten the deadline on an established, responsive feed. Recovery
+    // gets the full deadline and still occupies the same single request slot.
+    const warm = entry.healthy >= 10;
+    let received = false, quickRecovery = false;
+    const job = Promise.resolve().then(() => this.fetch(entry.term, entry.abort!.signal, warm ? 3000 : 10000)).then(async value => {
+      received = true;
       if (!current()) return;
       const elapsed = this.clock.now() - started;
       this.lastMs = elapsed; this.maxMs = Math.max(this.maxMs, elapsed);
       await this.receive(entry.term, value, elapsed);
+      entry.healthy = elapsed < 1000 ? Math.min(10, entry.healthy + 1) : 0;
       entry.failures = 0; this.completed++;
     }).catch(error => {
       if (!current()) return;
@@ -83,10 +95,16 @@ export class SemesterPoller<T> {
       retryAfterMs = typeof requested === "number" && Number.isFinite(requested) ? Math.max(0, requested) : 0;
       // A provider Retry-After can cover the IP, so preserve the global pause.
       this.pauseUntil = Math.max(this.pauseUntil, this.clock.now() + retryAfterMs);
-      try { this.onError(entry.term, error); } catch { /* Logging must not stop scheduling. */ }
+      quickRecovery = warm && !received && !retryAfterMs && transientNetworkFailure(error);
+      entry.healthy = 0;
+      const phase = received ? "dispatch" : "feed";
+      const cause = error instanceof Error ? (error.cause as {code?: string} | undefined)?.code ?? error.name : "unknown";
+      try { this.onError(entry.term, error, `${phase} ${cause} after ${Math.round(this.clock.now()-started)}ms, ${quickRecovery ? "quick recovery" : "backoff"}`); } catch { /* Logging must not stop scheduling. */ }
     }).finally(() => {
       this.jobs.delete(job); this.runningTerms.delete(termKey(entry.term)); entry.pending = undefined; entry.abort = undefined;
-      entry.due = this.clock.now() + pollDelay(this.clock.now() - started, entry.failures, this.clock.random(), retryAfterMs);
+      const delay = quickRecovery ? 500 + this.clock.random() * 250
+        : pollDelay(this.clock.now() - started, entry.failures, this.clock.random(), retryAfterMs);
+      entry.due = this.clock.now() + delay;
       this.pump();
     });
     entry.pending = job; this.jobs.add(job);
