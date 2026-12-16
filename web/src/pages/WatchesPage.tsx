@@ -264,7 +264,7 @@ export function WatchesPage() {
           })}>
             <span><small>{first.courses.course_string ?? first.courses.subject_code} · {termLabel(watchTerm(matches[0]))}</small>
               <strong>{first.courses.title}</strong>
-              <small>{matches.length} sections{unknown > 0 && " · " + unknown + " unverified"}</small>
+              <small>{matches.length <= 4 ? "Sections " + matches.map(m => m.section!.section_number).join(", ") : matches.length + " sections"}{unknown > 0 && " · " + unknown + " unverified"}</small>
             </span>
             <span className="group-count" data-state={open ? "open" : unknown ? "unknown" : "closed"}>
               {open ? open + " open" : unknown ? "Unverified" : "All closed"}
@@ -272,8 +272,11 @@ export function WatchesPage() {
             <span className="group-chevron" aria-hidden="true">⌄</span>
           </button>
           {shown && <>
+            <div className="group-actions">
+              <Link to={`/course/${first.course_id}?year=${first.term_year}&code=${first.term_code}#section-heading`}>View all sections →</Link>
+              <button className="stop-group" onClick={() => setRemoving(matches)}>Stop these {matches.length} snipes</button>
+            </div>
             <div className="section-list">{matches.map(renderCard)}</div>
-            <button className="stop-group" onClick={() => setRemoving(matches)}>Stop sniping these {matches.length} sections</button>
           </>}
         </section>;
       })}</div>

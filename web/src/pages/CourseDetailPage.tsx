@@ -76,6 +76,7 @@ export function CourseDetailPage() {
   const hasGradeHistory = sections.length > 0;
   useEffect(() => {
     if (hash === "#grade-history" && hasGradeHistory) document.getElementById("grade-history")?.scrollIntoView({ block: "start" });
+    if (hash === "#section-heading" && hasGradeHistory) document.getElementById("section-heading")?.scrollIntoView({ block: "start" });
   }, [courseId, hash, listing, hasGradeHistory]);
 
   async function toggleWatch(section: SectionWithCourse) {
@@ -151,7 +152,7 @@ export function CourseDetailPage() {
           </button>}
       </div>}
       {watchError && <p role="alert" className="error-text">Couldn’t load your snipes. <button className="filter-reset" onClick={refreshWatches}>Retry</button></p>}
-      {first && watches && !watchError && <BulkSnipes sections={sections} existing={watchIdByIndex}
+      {first && watches && !watchError && <BulkSnipes sections={highest ? [...sections].sort(byProfessor) : sections} existing={watchIdByIndex}
         term={{year:first.term_year,code:first.term_code}} firstWatch={!watches.length}
         disabled={error} refresh={refreshWatches} />}
       <div className="section-list">{(highest ? [...sections].sort(byProfessor) : sections).map((item) => (
