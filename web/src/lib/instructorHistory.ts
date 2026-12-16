@@ -1,3 +1,4 @@
+import { gradeName } from "./gradeName";
 import subjects from "../data/instructor-subjects.json";
 import type { GradeTerm } from "./gradeHistory";
 
@@ -37,15 +38,20 @@ export async function loadInstructors(course: string, signal: AbortSignal): Prom
   signal.throwIfAborted();
   const result: InstructorHistory = {};
   for (const [name, terms] of Object.entries(data[course] ?? {})) {
-    result[name] = Object.entries(terms).map(([term, counts]) => {
+    const key = gradeName(course, name);
+    const records = result[key] ??= [];
+    for (const [term, counts] of Object.entries(terms)) {
       const [year, code] = term.split("-").map(Number);
       if (!/^\d{4}-[0179]$/.test(term) || !Array.isArray(counts) || counts.length !== 7 ||
           !counts.every(n => Number.isSafeInteger(n) && n >= 0) || counts.reduce((a,b) => a+b,0) < 10) {
         if (subjectsByCode.get(subject) === request) subjectsByCode.delete(subject);
         throw new Error("Invalid instructor grades");
       }
-      return { year, code, counts, sections: null, nonLetterGradesComplete: false as const };
-    }).sort((a,b) => b.year - a.year || b.code - a.code);
+      const same = records.find(r => r.year === year && r.code === code);
+      if (same) same.counts = same.counts.map((n,i) => n + counts[i]);
+      else records.push({ year, code, counts, sections: null, nonLetterGradesComplete: false });
+    }
+    records.sort((a,b) => b.year - a.year || b.code - a.code);
   }
   return result;
 }

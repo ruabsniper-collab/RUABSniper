@@ -76,3 +76,35 @@ test("instructor picker excludes unsupported listings and keeps course totals se
   assert.equal(stats.withdrawals,null);
   assert.equal(stats.gpa?.toFixed(2),"2.16");
 });
+
+test("alias consolidation preserves each grade bucket by course and semester",async t=>{
+  t.mock.method(globalThis,"fetch",async (url:string)=>new Response(readFileSync(new URL("../../web/public"+url,import.meta.url))));
+  const dir = new URL("../../web/public/data/instructors/2026-12-14-listings/",import.meta.url);
+  const signal = new AbortController().signal;
+  let merged = 0;
+  for (const f of readdirSync(dir)) {
+    const raw = JSON.parse(readFileSync(new URL(f,dir),"utf8"));
+    for (const course of Object.keys(raw)) {
+      const history = await loadInstructors(course,signal);
+      merged += Object.keys(raw[course]).length - Object.keys(history).length;
+      const expected: Record<string,number[]> = {}, actual: Record<string,number[]> = {};
+      function add(dest: Record<string,number[]>, term:string, counts:number[]) {
+        dest[term] = counts.map((n,i)=>n+(dest[term]?.[i]??0));
+      }
+      for (const name in raw[course]) for (const term in raw[course][name]) add(expected,term,raw[course][name][term]);
+      for (const terms of Object.values(history)) {
+        assert.equal(new Set(terms.map(r=>r.year+"-"+r.code)).size,terms.length);
+        for(const r of terms) add(actual,r.year+"-"+r.code,r.counts);
+      }
+      assert.deepEqual(actual,expected,course);
+    }
+  }
+  console.log("Instructor entries consolidated", merged);
+  const alba = await loadInstructors("01:750:205",signal);
+  assert.ok(alba["ALBA, GABRIEL"]);
+  assert.ok(!alba["ALBA, GABE"]);
+  const chem = await loadInstructors("01:160:162",signal);
+  assert.ok(chem["LANGOWSKI, BRYAN"]);
+  assert.ok(!chem.LANGOWSKI);
+  assert.ok(chem["GUERRA + LANGOWSKI, BRYAN"]);
+});

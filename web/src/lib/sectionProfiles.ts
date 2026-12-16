@@ -35,7 +35,9 @@ for (const [course, catalogKey, first, last, id, avg, count, difficulty, again, 
 
 export function sectionProfile(year: number, term: number, code: string | null | undefined, name: string) {
   if (year !== 2027 || term !== 1 || !code) return;
-  return profiles.get(code + "|" + name.trim().toLowerCase());
+  const key = name.trim().toLowerCase();
+  // Rutgers abbreviates Glodowski Trotta in the schedule. RMP lists D. Glodowski.
+  return profiles.get(code + "|" + (key === "glodowski trott" ? "glodowski" : key));
 }
 
 export function sectionRating(year: number, term: number, code: string | null | undefined, name: string, live?: ProfessorRmpMatch) {

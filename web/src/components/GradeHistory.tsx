@@ -1,3 +1,4 @@
+import { gradeName } from "../lib/gradeName";
 import { useEffect, useId, useState } from "react";
 import { gradeRoster } from "../lib/courseDetail";
 import { loadInstructors, type InstructorHistory } from "../lib/instructorHistory";
@@ -31,7 +32,7 @@ export function GradeHistory({ courseCode, roster, semester }: { courseCode: str
   }, [courseCode, attempt]);
   const terms = instructor ? instructors[instructor] : history?.terms ?? [];
   const names = Object.keys(instructors).sort();
-  const { matches, individual, possible, surnames, teams, missing } = gradeRoster(names, roster, expanded);
+  const { matches, individual, possible, surnames, teams, missing } = gradeRoster(names, roster.map(team => team.map(name => gradeName(courseCode ?? "", name))), expanded);
   const selectedTerms = terms.filter(term => selection === "all" || gradeRecordKey(term) === selection);
   const includesCombinedHistory = terms.some(term => term.period);
   const summary = summarizeGrades(selectedTerms);
