@@ -15,6 +15,17 @@ function fixture(name: string) {
   return JSON.parse(readFileSync(new URL(`./fixtures/schedules/webreg-${name}.json`, import.meta.url), "utf8"));
 }
 
+test("WebReg reads C/D and keeps the clipped Friday lab separate from yellow College Ave blocks", () => {
+  const rows = parseScheduleImage(fixture("2"), (left) =>
+    left > 700 ? {r:207,g:255,b:203} : {r:254,g:253,b:190});
+  assert.deepEqual(rows.filter(r => r.courseKey === "160:307").map(r => r.campus),
+    Array(3).fill("DOUGLAS/COOK"));
+  assert.deepEqual(rows.filter(r => r.courseKey === "840:211").map(r => r.campus),
+    Array(2).fill("COLLEGE AVENUE"));
+  const textOnly = parseScheduleImage(fixture("2"));
+  assert.equal(textOnly.filter(r => r.campus === "DOUGLAS/COOK").length, 2);
+});
+
 test("real WebReg screenshot preserves all five Organic Chemistry and Religion meetings", () => {
   const rows = parseScheduleImage(fixture("2"));
   assert.equal(rows.length, 5);

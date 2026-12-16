@@ -7,8 +7,17 @@
 // field before anything is saved. See components/ScreenshotImport.tsx for
 // the review UI -- nothing in this file writes to storage.
 
-import { normalizeCampusName } from "./campus";
+import { CAMPUS_VALUES, normalizeCampusName } from "./campus";
 import { nearestCampusByColor, type RGB } from "./colorSample";
+
+const webRegColors = new Map<string, RGB>([
+  [CAMPUS_VALUES.DOUGLASS_COOK, {r:204,g:255,b:204}],
+  [CAMPUS_VALUES.COLLEGE_AVENUE, {r:255,g:255,b:191}],
+  [CAMPUS_VALUES.BUSCH, {r:191,g:239,b:255}],
+  [CAMPUS_VALUES.LIVINGSTON, {r:255,g:204,b:153}],
+  [CAMPUS_VALUES.ONLINE, {r:255,g:128,b:128}],
+  [CAMPUS_VALUES.DOWNTOWN, {r:255,g:214,b:232}],
+]);
 
 export type ScheduleBlockDraft = {
   label: string;
@@ -482,7 +491,8 @@ export function parseScheduleImage(
         const sameColumn = nearestColumn(next.left + next.width / 2) === day;
         if (!sameColumn) continue;
         if (j !== codeLineIndex && timeRange(next.text)) break;
-        const found = normalizeCampusName(next.text);
+        const found = /(?:^|[^a-z])D?C\s*\/\s*D\b|\bHCK-\d+/i.test(next.text)
+          ? CAMPUS_VALUES.DOUGLASS_COOK : normalizeCampusName(next.text);
         if (found) {
           campus = found;
           break;
@@ -490,13 +500,14 @@ export function parseScheduleImage(
       }
     }
 
-    // Color fallback: only when the text search above found nothing, and
-    // only when a legend was actually built for this screenshot. Sampled
-    // from the time line's own region, which sits inside the same colored
-    // cell as the rest of the block.
-    if (!campus && sampleColor && colorLegend.size > 0) {
+    // Cropped calendars can lose both the legend and the bottom of a meeting.
+    if (!campus && sampleColor) {
       const blockColor = sampleColor(line.left, line.top, line.width, line.height);
-      if (blockColor) campus = nearestCampusByColor(blockColor, colorLegend) ?? undefined;
+      if (blockColor && Math.max(blockColor.r, blockColor.g, blockColor.b) -
+          Math.min(blockColor.r, blockColor.g, blockColor.b) >= 20) {
+        campus = nearestCampusByColor(blockColor, webRegColors, 32)
+          ?? nearestCampusByColor(blockColor, colorLegend, 25) ?? undefined;
+      }
     }
 
     drafts.push({
