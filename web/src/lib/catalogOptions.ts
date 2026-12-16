@@ -7,7 +7,12 @@ type OptionRow = { subject_code: string; subject_description: string | null; cor
   core_details?: { coreCode?: string; coreCodeDescription?: string }[] | null;
   section_listings?: Record<string, { core_codes?: string[] }> | null };
 
+// One immutable array per catalog revision. The options loader and the
+// background refresh listener can both receive that same revision.
+const optionsForRows = new WeakMap<OptionRow[], CatalogOptions>();
 export function buildCatalogOptions(rows: OptionRow[]): CatalogOptions {
+  const cached = optionsForRows.get(rows);
+  if (cached) return cached;
   const subjects = new Map<string, string>(), cores = new Map<string, { code: string; name: string }>();
   for (const row of rows) {
     subjects.set(row.subject_code, row.subject_description || row.subject_code);
@@ -17,13 +22,17 @@ export function buildCatalogOptions(rows: OptionRow[]): CatalogOptions {
       if (!cores.has(key) || name) cores.set(key, { code, name: name || cores.get(key)?.name || code });
     }
   }
-  return { subjects: [...subjects].map(([code, name]) => ({ code, name })).sort((a, b) => a.name.localeCompare(b.name)),
+  const options = { subjects: [...subjects].map(([code, name]) => ({ code, name })).sort((a, b) => a.name.localeCompare(b.name)),
     cores: [...cores.values()].sort((a, b) => a.code.localeCompare(b.code)) };
+  optionsForRows.set(rows, options);
+  return options;
 }
 
 const cache = new Map<string, { expires: number; options: CatalogOptions }>();
 export async function getCatalogOptions(term: Term, signal: AbortSignal): Promise<CatalogOptions> {
   const key = `${term.year}:${term.code}`;
+  const existing = cachedCatalogSnapshot(term);
+  if (existing) return buildCatalogOptions(existing);
   const cached = cache.get(key);
   if (cached && cached.expires > Date.now()) return cached.options;
   // Reuse the same download Search already started. Keep the paged fallback
@@ -33,7 +42,11 @@ export async function getCatalogOptions(term: Term, signal: AbortSignal): Promis
     signal.throwIfAborted();
     const courses = cachedCatalogSnapshot(term);
     if (courses) return buildCatalogOptions(courses);
-  } catch { signal.throwIfAborted(); }
+  } catch {
+    signal.throwIfAborted();
+    const saved = cachedCatalogSnapshot(term);
+    if (saved) return buildCatalogOptions(saved);
+  }
   const rows: OptionRow[] = [];
   const page = (offset: number) => supabase.from("courses")
       .select("subject_code,subject_description,core_codes,core_details:raw->coreCodes,section_listings:raw->section_listings", { count: "exact" })

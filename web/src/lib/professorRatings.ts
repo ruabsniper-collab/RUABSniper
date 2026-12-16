@@ -1,3 +1,4 @@
+import { FALLBACK_MS } from "./catalogStorage";
 import { supabase } from "./supabase";
 import type { ProfessorRmpMatch } from "../types/db";
 import { directoryKey, reviewedName } from "./courseInstructors";
@@ -8,24 +9,42 @@ const cache = new Map<string, { expires: number; rating: ProfessorRmpMatch | nul
 let completeUntil = 0;
 const COLUMNS = "instructor_name,rmp_legacy_id,rmp_first_name,rmp_last_name,rmp_department,avg_rating,num_ratings,would_take_again_percent,difficulty,profile_url,confidence,match_method,updated_at";
 
-function validate(rating: ProfessorRmpMatch) {
+function validateDirectoryRating(rating: ProfessorRmpMatch) {
   const checked = { ...rating, instructor_name: reviewedName(rating.instructor_name, rating.rmp_legacy_id) };
   return trustedRating(checked) ? checked : null;
 }
 
+// Keep the catalog's directory separate from individual lookup responses.
+// Only validate profiles that actually appear on screen or in a filter.
+type Directory = { raw: Map<string,ProfessorRmpMatch>; checked: Map<string,ProfessorRmpMatch|null> };
+let snapshot: (Directory & {expires:number}) | undefined;
 export function seedProfessorRatings(ratings: ProfessorRmpMatch[], expires: number) {
-  if (expires <= Date.now()) return;
-  for (const rating of ratings) {
-    const existing = cache.get(rating.instructor_name);
-    if (!existing || existing.expires < expires || !existing.rating) cache.set(rating.instructor_name, { rating: validate(rating), expires });
+  if (snapshot && snapshot.expires > expires) return;
+  snapshot = { raw: new Map(ratings.map(r => [r.instructor_name, r])), checked: new Map(), expires };
+}
+
+function fromDirectory(directory: Directory, name: string) {
+  const key = directoryKey(name);
+  if (!directory.checked.has(key)) {
+    const raw = directory.raw.get(key);
+    directory.checked.set(key, raw ? validateDirectoryRating(raw) : null);
   }
-  completeUntil = Math.max(completeUntil, expires);
+  const rating = directory.checked.get(key);
+  return rating?.instructor_name === name ? rating : null;
 }
 
 /** Public RMP metadata changes slowly; seats are never stored in this cache. */
 export async function loadProfessorRatings(names: string[], signal?: AbortSignal): Promise<Map<string, ProfessorRmpMatch>> {
   signal?.throwIfAborted();
   const now = Date.now();
+  if (snapshot && snapshot.expires + FALLBACK_MS > now && (snapshot.expires >= completeUntil || completeUntil <= now)) {
+    const result = new Map<string, ProfessorRmpMatch>();
+    for (const name of new Set(names)) {
+      const rating = fromDirectory(snapshot, name);
+      if (rating) result.set(name, rating);
+    }
+    return result;
+  }
   const unique = [...new Set(names)];
   const missing = [...new Set(unique.map(directoryKey))].filter(name => (cache.get(name)?.expires ?? completeUntil) <= now);
   const loaded: ProfessorRmpMatch[] = [];
@@ -76,7 +95,7 @@ export async function loadProfessorRatings(names: string[], signal?: AbortSignal
   const expires = Date.now() + TTL_MS;
   for (const [name, entry] of cache) if (entry.expires <= now) cache.delete(name);
   for (const name of missing) cache.set(name, { expires, rating: null });
-  for (const rating of loaded) cache.set(rating.instructor_name, { expires, rating: validate(rating) });
+  for (const rating of loaded) cache.set(rating.instructor_name, { expires, rating: validateDirectoryRating(rating) });
   return new Map(unique.flatMap(name => {
     const rating = cache.get(directoryKey(name))?.rating;
     return rating?.instructor_name === name ? [[name, rating] as const] : [];

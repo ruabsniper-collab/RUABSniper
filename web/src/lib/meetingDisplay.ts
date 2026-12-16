@@ -21,3 +21,8 @@ export function meetingLines(meetings: MeetingTime[]) {
   if (!groups.size) return [{ days: "", time: "No regular meeting time", campus: "" }];
   return Array.from(groups.values(), g => ({ ...g, days: g.days.join(" / ") }));
 }
+
+export function creditsLabel(credits: number | null): string | null {
+  if (credits == null) return null;
+  return `${credits} credit${credits === 1 ? "" : "s"}`;
+}

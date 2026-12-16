@@ -2,12 +2,25 @@ import { unpackCatalog, type CatalogSnapshot } from "../../server/catalogSnapsho
 import { seedProfessorRatings } from "./professorRatings";
 import type { Term } from "./term";
 import { sectionWithCourse } from "./sectionListings";
-import { readStoredCatalog, storeCatalog } from "./catalogStorage";
+import { FALLBACK_MS, readStoredCatalog, storeCatalog } from "./catalogStorage";
 import type { SectionWithCourse } from "../types/db";
 
 const cache = new Map<string, { expires: number; data: ReturnType<typeof unpackCatalog>; sections: SectionWithCourse[]; byIndex: Map<string, SectionWithCourse> }>();
 const pending = new Map<string, Promise<void>>();
 const termKey = (term: Term) => `${term.year}:${term.code}`;
+
+const listeners = new Set<(key: string) => void>();
+export function onCatalogChange(term: Term, notify: () => void) {
+  const key = termKey(term);
+  const handle = (changed: string) => { if (changed === key) notify(); };
+  listeners.add(handle);
+  return () => { listeners.delete(handle); };
+}
+
+export function usingSavedCatalog(term: Term) {
+  const expires = cache.get(termKey(term))?.expires;
+  return expires !== undefined && expires <= Date.now() && expires + FALLBACK_MS > Date.now();
+}
 
 // Let a search join a catalog load that's almost done (especially a disk
 // restore). A slow catalog must never block the smaller database fallback.
@@ -18,9 +31,11 @@ export async function joinCatalogLoad(term: Term, signal: AbortSignal) {
   await new Promise<void>(resolve => {
     const finish = () => {
       clearTimeout(timer);
+      unsubscribe();
       signal.removeEventListener("abort", finish);
       resolve();
     };
+    const unsubscribe = onCatalogChange(term, finish);
     const timer = setTimeout(finish, 60);
     signal.addEventListener("abort", finish, { once: true });
     loading.then(finish, finish);
@@ -36,18 +51,18 @@ export function catalogRefreshDelay(term: Term): number {
 
 export function cachedCatalogSnapshot(term: Term) {
   const entry = cache.get(termKey(term));
-  if (!entry || entry.expires <= Date.now()) return null;
+  if (!entry || entry.expires + FALLBACK_MS <= Date.now()) return null;
   return entry.data.courses;
 }
 
 export function cachedSectionSnapshot(term:Term) {
   const entry=cache.get(termKey(term));
-  return entry && entry.expires>Date.now() ? entry.sections : null;
+  return entry && entry.expires + FALLBACK_MS > Date.now() ? entry.sections : null;
 }
 
 export function cachedIndex(term: Term, index: string) {
   const entry = cache.get(termKey(term));
-  return entry && entry.expires > Date.now() ? entry.byIndex.get(index) : undefined;
+  return entry && entry.expires + FALLBACK_MS > Date.now() ? entry.byIndex.get(index) : undefined;
 }
 
 export function cachedBrowseOrder(term: Term) {
@@ -66,7 +81,7 @@ const browseOrders = new WeakMap<SectionWithCourse[], SectionWithCourse[]>();
 
 export function cachedCourseSnapshot(courseId: string) {
   for (const entry of cache.values()) {
-    if (entry.expires <= Date.now()) continue;
+    if (entry.expires + FALLBACK_MS <= Date.now()) continue;
     const course = entry.data.courses.find(course => course.id === courseId);
     if (course) {
       return course;
@@ -78,7 +93,7 @@ export function cachedCourseSnapshot(courseId: string) {
 /** Warm once in the background; keystrokes keep their independent abort signals. */
 export function warmCatalogSnapshot(term: Term, force = false): Promise<void> {
   const key = termKey(term);
-  if (!force && cachedCatalogSnapshot(term)) return Promise.resolve();
+  if (!force && cachedCatalogSnapshot(term) && !usingSavedCatalog(term)) return Promise.resolve();
   let request = pending.get(key);
   if (!request) {
     const publish=(body:CatalogSnapshot,expires:number)=>{
@@ -88,18 +103,23 @@ export function warmCatalogSnapshot(term: Term, force = false): Promise<void> {
       if(cache.size>=2 && !cache.has(key)) cache.delete(cache.keys().next().value!);
       cache.set(key,{data,sections,expires,byIndex:new Map(sections.map(s => [s.index_number, s]))});
       seedProfessorRatings(data.ratings,expires);
+      for (const notify of listeners) notify(key);
     };
     request = (async()=>{
-      if(!force){
+      if(!force && !cachedCatalogSnapshot(term)){
         const stored=await readStoredCatalog(term);
-        if(stored){try{publish(stored.body,stored.expires);return;}catch{/* Rebuild malformed cached metadata from the network. */}}
+        if(stored){try{publish(stored.body,stored.expires);if (stored.expires > Date.now()) return;}catch{/* Rebuild malformed cached metadata from the network. */}}
       }
       const response=await fetch(`/api/catalog?year=${term.year}&term=${term.code}`, { signal: AbortSignal.timeout(25_000) });
       if (!response.ok) throw new Error("Catalog snapshot unavailable");
-      const body = await response.json() as CatalogSnapshot;
+      // Retain the exact public payload for the disk cache. Serializing the
+      // entire semester again while the first cards render stalls scrolling.
+      const json = await response.text();
+      const body = JSON.parse(json) as CatalogSnapshot;
       const expires=Date.now()+5*60_000;
+      if (!body.courses?.length && cachedSectionSnapshot(term)?.length) throw new Error("Empty catalog refresh");
       publish(body,expires);
-      void storeCatalog(term,body,expires);
+      void storeCatalog(term,json,expires);
     })().finally(() => { pending.delete(key); });
     pending.set(key, request);
   }

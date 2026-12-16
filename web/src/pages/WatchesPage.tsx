@@ -2,7 +2,9 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { getWatchedSections, type WatchedSection } from "../lib/courses";
 import { useSeatRefresh } from "../lib/useSeatRefresh";
-import { addWatch, removeWatch, onWatchChange } from "../lib/watches";
+import { Sheet } from "../components/Sheet";
+import { groupSnipes } from "../lib/snipeGroups";
+import { removeMatchingWatches, addWatch, removeWatch, onWatchChange } from "../lib/watches";
 import { termLabel } from "../lib/term";
 import { SectionRow } from "../components/SectionRow";
 import { EmptyState } from "../components/EmptyState";
@@ -69,6 +71,10 @@ export function WatchesPage() {
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
   const active = pathname === "/watches";
+  const [grouped, setGrouped] = useState(true);
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+  const [removing, setRemoving] = useState<WatchedSection[] | null>(null);
+  const [saving, setSaving] = useState(false);
   const [watched, setWatched] = useState<WatchedSection[]>([]);
   const [query, setQuery] = useState("");
   const [semester, setSemester] = useState("");
@@ -86,6 +92,7 @@ export function WatchesPage() {
   useEffect(() => {
     if (active && new URLSearchParams(search).get("status") === "open") {
       setStatus("open");
+      setGrouped(false);
       setQuery("");
       setSemester("");
       navigate("/watches", { replace: true });
@@ -186,6 +193,9 @@ export function WatchesPage() {
   const input = useRef<HTMLInputElement>(null);
   if (!index) return null;
   const { counts, rows } = filterSnipes(index, query, semester, status, sort);
+  const groups = grouped ? groupSnipes(rows) : [];
+  const renderCard = (row: WatchedSection) =>
+    <SnipeCard key={row.watch.id} row={row} opened={justOpenedIds.has(row.watch.id)} />;
   const canFilter = watched.length > 0;
   const showWarning = pushCheckFailed || (pushStatus && pushStatus !== "subscribed");
   return (
@@ -229,6 +239,13 @@ export function WatchesPage() {
           <span>{pushCheckFailed ? "Couldn’t check seat alerts" : pushStatus === "repair" ? "Reconnect seat alerts" : "Seat alerts are off on this device"}</span>
           <strong>Settings →</strong>
         </Link>}
+        <div className="snipe-layout">
+          <strong>{grouped ? groups.length + (groups.length === 1 ? " course" : " courses") : rows.length + (rows.length === 1 ? " section" : " sections")}</strong>
+          <div role="group" aria-label="Group snipes">
+            <button aria-pressed={grouped} onClick={() => setGrouped(true)}>By course</button>
+            <button aria-pressed={!grouped} onClick={() => setGrouped(false)}>List</button>
+          </div>
+        </div>
         <span className="snipes-announcement" role="status">{rows.length} of {watched.length} snipes shown</span>
         {!rows.length && <div className="snipes-empty">
           <p>{query || semester ? "No matching snipes." : status === "open" && counts.unknown ? "No confirmed openings. Some seats are unverified." :
@@ -236,9 +253,46 @@ export function WatchesPage() {
           <button className="btn btn-secondary" onClick={() => { setQuery(""); setStatus("all"); setSemester(""); }}>Show all snipes</button>
         </div>}
       </>}
-      <div className="section-list">{rows.map(row => (
-        <SnipeCard key={row.watch.id} row={row} opened={justOpenedIds.has(row.watch.id)} />
-      ))}</div>
+      <div className="section-list">{!grouped ? rows.map(renderCard) : groups.map(({ key, rows: matches, first, open, unknown }) => {
+        if (!first || matches.length === 1) return renderCard(matches[0]);
+        const shown = expanded.has(key);
+        return <section className="snipe-group" key={key}>
+          <button className="group-heading" aria-expanded={shown} onClick={() => setExpanded(prior => {
+            const next = new Set(prior);
+            if (shown) next.delete(key); else next.add(key);
+            return next;
+          })}>
+            <span><small>{first.courses.course_string ?? first.courses.subject_code} · {termLabel(watchTerm(matches[0]))}</small>
+              <strong>{first.courses.title}</strong>
+              <small>{matches.length} sections{unknown > 0 && " · " + unknown + " unverified"}</small>
+            </span>
+            <span className="group-count" data-state={open ? "open" : unknown ? "unknown" : "closed"}>
+              {open ? open + " open" : unknown ? "Unverified" : "All closed"}
+            </span>
+            <span className="group-chevron" aria-hidden="true">⌄</span>
+          </button>
+          {shown && <>
+            <div className="section-list">{matches.map(renderCard)}</div>
+            <button className="stop-group" onClick={() => setRemoving(matches)}>Stop sniping these {matches.length} sections</button>
+          </>}
+        </section>;
+      })}</div>
+      {removing && <Sheet title={"Remove " + removing.length + " snipes?"} busy={saving} onClose={() => setRemoving(null)}
+        subtitle={removing[0].section!.courses.title + " · " + termLabel(watchTerm(removing[0]))}
+        actions={<>
+          <button className="btn btn-secondary" disabled={saving} onClick={() => setRemoving(null)}>Cancel</button>
+          <button className="btn btn-danger" disabled={saving} onClick={async () => {
+            setSaving(true);
+            try {
+              await removeMatchingWatches(removing.map(r => r.watch));
+              showToast("Stopped sniping the selected sections.");
+            } catch { showToast("Couldn’t finish removing snipes. Check the list and retry."); }
+            finally { setSaving(false); setRemoving(null); }
+          }}>{saving ? "Removing…" : "Remove snipes"}</button>
+        </>}>
+        <p className="sheet-hint">You’ll stop receiving alerts for these sections only.</p>
+        <div className="stop-list">{removing.map(row => <span key={row.watch.id}>Sec {row.section!.section_number} · {row.watch.index_number}</span>)}</div>
+      </Sheet>}
       {!error && !initial && !canFilter && <div className="snipes-empty">
         <EmptyState icon="target">No snipes yet. Tap “Notify me” on a section to track it here.</EmptyState>
         <Link className="btn" to="/">Find a class</Link>

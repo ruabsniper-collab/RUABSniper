@@ -5,7 +5,10 @@ const givenParts = (name: string) => name.replace(/\([^)]*\)/g, " ").trim().spli
 const surname = (name: string) => token(name.replace(/\s+(?:jr|sr|ii|iii|iv)\.?$/i, ""));
 
 export function compatibleProfessorFirstName(instructorName: string, firstName: string | null | undefined): boolean {
-  const [given, middle] = givenParts(instructorName.split(",")[1] ?? "");
+  return compatibleGivenParts(givenParts(instructorName.split(",")[1] ?? ""), firstName);
+}
+
+function compatibleGivenParts([given, middle]: string[], firstName: string | null | undefined) {
   const [candidate, second] = givenParts(firstName ?? "");
   if (!given || !candidate || !(given === candidate || (given.length === 1 && candidate.startsWith(given)))) return false;
   if (!middle || !second) return true;
@@ -20,10 +23,10 @@ export function compatibleSurname(name: string, last: string | null | undefined)
 // Validate once on ingestion. Search, sorting and profile taps must agree, even
 // while the nightly matching job is still refreshing older records.
 export function trustedRating(r: ProfessorRmpMatch): boolean {
-  const given = givenParts(r.instructor_name.split(",")[1] ?? "")[0];
-  return !!given && given.length > 1 && compatibleProfessorFirstName(r.instructor_name, r.rmp_first_name)
+  if (r.match_method === "none" || !(r.confidence >= 0.72) || !r.rmp_legacy_id || !r.rmp_first_name || !r.rmp_last_name) return false;
+  const parts = givenParts(r.instructor_name.split(",")[1] ?? "");
+  return !!parts[0] && parts[0].length > 1 && compatibleGivenParts(parts, r.rmp_first_name)
     && compatibleSurname(r.instructor_name, r.rmp_last_name)
-    && r.match_method !== "none" && r.confidence >= 0.72
     && Number.isSafeInteger(r.num_ratings) && r.num_ratings! >= 0
     && r.avg_rating != null && Number.isFinite(r.avg_rating) && r.avg_rating <= 5
     && (r.num_ratings === 0 ? r.avg_rating >= 0 : r.avg_rating >= 1)
