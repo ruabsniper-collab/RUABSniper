@@ -7,6 +7,7 @@ import { addMatchingWatches } from "../lib/watches";
 import { maybePromptAfterAddingWatch } from "../lib/push";
 import { showToast } from "../lib/toast";
 import { haptic } from "../lib/haptics";
+import { DAY_LABELS, formatMilitaryTime } from "../lib/time";
 import { Sheet } from "./Sheet";
 
 export function BulkSnipes({ sections, existing, term, availability = "all", firstWatch, refresh, disabled }: {
@@ -18,6 +19,7 @@ export function BulkSnipes({ sections, existing, term, availability = "all", fir
   const [review, setReview] = useState<SectionWithCourse[] | null>(null);
   const groups = useMemo(() => groupByCourse(review ?? [], row => row), [review]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [limit, setLimit] = useState(20);
   const [busy, setBusy] = useState(false);
   function choose(rows: SectionWithCourse[], include: boolean) {
@@ -53,37 +55,55 @@ export function BulkSnipes({ sections, existing, term, availability = "all", fir
   return <>
     <button type="button" className="bulk-launch" disabled={disabled} onClick={() => {
       setReview(matches);
-      setLimit(20);
-      setSelected(new Set(matches.length > 100 ? [] : matches.map(s => s.index_number)));
+      setLimit(20); setExpanded(new Set());
+      setSelected(new Set());
     }}>
-      <span>Snipe matching sections</span><strong>{matches.length.toLocaleString()} new</strong>
+      <span>Choose sections to snipe</span><strong>{matches.length.toLocaleString()} left</strong>
       <span aria-hidden="true">›</span>
     </button>
-    {review && <Sheet title="Review snipes" subtitle={termLabel(term) + " · " + review.length + " new matches"}
+    {review && <Sheet title="Choose sections" subtitle={termLabel(term) + " · Already sniped sections hidden"}
       onClose={() => setReview(null)} busy={busy} actions={
         <button className="btn" disabled={busy || !selected.size} onClick={save}>
-          {busy ? "Saving…" : selected.size ? "Snipe " + selected.size + (selected.size === 1 ? " section" : " sections") : "Select sections"}
+          {busy ? "Saving…" : selected.size ? "Snipe " + selected.size + (selected.size === 1 ? " section" : " sections") : "Select a section"}
         </button>}>
-      <p className="sheet-hint">Already sniped sections are excluded. {availability === "all" ?
-        "Open sections alert you the next time they reopen." : "Only sections still " + availability + " when you confirm will be added."}</p>
-      <div className="batch-options"><strong aria-live="polite">{selected.size} selected</strong>
-        <button className="filter-reset" disabled={busy} onClick={() => choose(review, selected.size !== review.length)}>
-          {selected.size === review.length ? "Clear all" : "Select all " + review.length}
-        </button>
-      </div>
+      {availability !== "all" && <p className="sheet-hint">Only sections still {availability} when you save will be added.</p>}
+      {groups.length > 1 && <div className="batch-options">
+        <strong>{groups.length} courses</strong>
+        {selected.size > 0 ? <button className="filter-reset" disabled={busy} onClick={() => setSelected(new Set())}>Clear selection</button>
+          : <button className="filter-reset" disabled={busy} onClick={() => choose(review,true)}>Select all {review.length} sections</button>}
+      </div>}
       {groups.slice(0, limit).map(({ first, key, rows }) => {
-        const all = rows.every(s => selected.has(s.index_number));
-        return <div className="batch-group" key={key}>
-          <label><input type="checkbox" checked={all} disabled={busy}
-            ref={node => { if (node) node.indeterminate = !all && rows.some(s => selected.has(s.index_number)); }}
-            onChange={e => choose(rows, e.target.checked)} />
-            <span>{first!.courses.title}<small>{first!.courses.course_string ?? first!.courses.subject_code} · {rows.length} {rows.length === 1 ? "section" : "sections"}</small></span>
-          </label>
-          <div>{rows.map(s => <button key={s.index_number} type="button" aria-pressed={selected.has(s.index_number)}
-            aria-label={"Section " + s.section_number + ", index " + s.index_number} disabled={busy}
-            onClick={() => choose([s], !selected.has(s.index_number))}>
-            {selected.has(s.index_number) && "✓ "}{s.section_number} · {s.index_number}
-          </button>)}</div>
+        const count = rows.filter(s => selected.has(s.index_number)).length;
+        const all = count === rows.length;
+        const single = groups.length === 1;
+        const list = (single || expanded.has(key)) && <div className="pick-list">{rows.map(s => {
+          const meetings = s.meeting_times.map(m => [
+            DAY_LABELS[m.day ?? ""], m.start && formatMilitaryTime(m.start) + (m.end ? "–" + formatMilitaryTime(m.end) : ""), m.campus
+          ].filter(Boolean).join(" ")).filter(Boolean);
+          return <label key={s.index_number} className="pick-row">
+            <input type="checkbox" checked={selected.has(s.index_number)} disabled={busy}
+              onChange={e => choose([s], e.target.checked)} />
+            <span><b>Section {s.section_number}</b> · {s.index_number}
+              <small>{s.instructors.join(", ") || "Instructor TBA"}</small>
+              {meetings.length ? meetings.map((m,i) => <small key={i}>{m}</small>) : <small>Time TBA</small>}
+            </span>
+            <span className="pick-status" data-state={s.open == null ? "unknown" : s.open ? "open" : "closed"}>
+              {s.open == null ? "Unverified" : s.open ? "Open" : "Closed"}
+            </span>
+          </label>;
+        })}</div>;
+        const heading = <span>{first!.courses.title}<small>{first!.courses.course_string ?? first!.courses.subject_code} · {count ? count + " of " : ""}{rows.length} {count ? "selected" : rows.length === 1 ? "section" : "sections"}</small></span>;
+        return <div key={key} className="pick-course">
+          <div className="pick-head">
+            {single ? heading : <button className="pick-toggle" aria-expanded={expanded.has(key)} onClick={() => setExpanded(prev => {
+              const next = new Set(prev);
+              if (next.has(key)) next.delete(key); else next.add(key);
+              return next;
+            })}>{heading}<span aria-hidden="true">{expanded.has(key) ? "−" : "+"}</span></button>}
+            <button className="filter-reset" disabled={busy} aria-label={(all ? "Clear " : "Select ") + first!.courses.title}
+              onClick={() => choose(rows,!all)}>{all ? "Clear" : rows.length === 1 ? "Select" : "Select all " + rows.length}</button>
+          </div>
+          {list}
         </div>;
       })}
       {limit < groups.length && <button className="btn btn-secondary" onClick={() => setLimit(n => n + 20)}>Show more courses</button>}
