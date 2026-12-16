@@ -65,12 +65,15 @@ export function sampleRegionColor(
   let b = 0;
   let count = 0;
   for (let i = 0; i < data.length; i += 4) {
+    // Ignore dark lettering, transparent pixels and neutral grid backgrounds.
+    const high = Math.max(data[i], data[i+1], data[i+2]);
+    if (data[i+3] < 200 || high < 205 || high - Math.min(data[i], data[i+1], data[i+2]) < 18) continue;
     r += data[i];
     g += data[i + 1];
     b += data[i + 2];
     count++;
   }
-  if (count === 0) return null;
+  if (count < w * h * 0.25) return null;
   return { r: r / count, g: g / count, b: b / count };
 }
 
