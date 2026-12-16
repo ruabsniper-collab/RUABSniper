@@ -1,3 +1,4 @@
+import { BulkSnipes } from "../components/BulkSnipes";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { useSeatRefresh } from "../lib/useSeatRefresh";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -22,8 +23,8 @@ import { showToast } from "../lib/toast";
 import { usePullToRefresh } from "../lib/usePullToRefresh";
 import type { SectionWithCourse } from "../types/db";
 import { CourseFilters, DEFAULT_COURSE_FILTERS, activeFilterCount, type CourseFilterValues } from "../components/CourseFilters";
-import { getCatalogOptions, type CatalogOptions } from "../lib/catalogOptions";
-import { cachedCatalogSnapshot, catalogRefreshDelay, warmCatalogSnapshot } from "../lib/catalogSnapshot";
+import { buildCatalogOptions, getCatalogOptions, type CatalogOptions } from "../lib/catalogOptions";
+import { cachedCatalogSnapshot, catalogRefreshDelay, warmCatalogSnapshot, onCatalogChange, usingSavedCatalog } from "../lib/catalogSnapshot";
 import { loadGradeSummaries } from "../lib/gradeSummaries";
 import { PageHeader } from "../components/PageHeader";
 import { SearchIcon, TargetIcon } from "../components/icons";
@@ -38,14 +39,14 @@ const SECTION_BATCH_SIZE = 40;
 const SearchControls = memo(CourseFilters);
 
 // Typing and pull gestures must not repaint every card or its grade badge.
-const SearchRows = memo(function SearchRows({ results, visibleCount, watches, checking, toggleWatch }: {
+const SearchRows = memo(function SearchRows({ results, visibleCount, watches, checking, travelBuffer, toggleWatch }: {
   results: SectionWithCourse[]; visibleCount: number; watches: Map<string, string> | null;
-  checking: boolean; toggleWatch?: (section: SectionWithCourse) => Promise<void>;
+  travelBuffer: number; checking: boolean; toggleWatch?: (section: SectionWithCourse) => Promise<void>;
 }) {
   const navigate = useNavigate();
   return <div className="section-list">{results.slice(0, visibleCount).map(item => (
     <SectionRow key={item.id} section={item} isWatched={watches?.has(item.index_number)}
-      checkingSeats={checking} onToggleWatch={toggleWatch ? () => toggleWatch(item) : undefined}
+      travelBuffer={travelBuffer} checkingSeats={checking} onToggleWatch={toggleWatch ? () => toggleWatch(item) : undefined}
       onClick={() => navigate(`/course/${item.course_id}?year=${item.term_year}&code=${item.term_code}`)} />
   ))}</div>;
 });
@@ -80,24 +81,37 @@ export function SearchPage() {
         timer = setTimeout(() => warm(true), delay);
       }
     };
+    let observed = cachedCatalogSnapshot(term);
+    const changed = () => {
+      const next = cachedCatalogSnapshot(term);
+      if (!active || !next || next === observed) return;
+      observed = next;
+      setCatalogOptions(buildCatalogOptions(next));
+      setOptionsError(false);
+      setOptionsLoading(false);
+      // A disk restore can finish well before the network refresh.
+      setTimeout(() => {
+        if (active && next === observed && next !== searchCatalog.current) setCatalogVersion(value => value + 1);
+      }, 0);
+    };
+    const unsubscribe = onCatalogChange(term, changed);
     const warm = (force = false) => {
       if (!active || document.visibilityState !== "visible") return;
-      const before = cachedCatalogSnapshot(term);
+
       void warmCatalogSnapshot(term, force).then(() => {
         const next = cachedCatalogSnapshot(term);
         if (!active) return;
         schedule(next ? catalogRefreshDelay(term) : 60_000);
-        if (!next || next === before) return;
-        // Let a search that joined this load read the new snapshot first.
-        setTimeout(() => {
-          if (active && next !== searchCatalog.current) setCatalogVersion(value => value + 1);
-        }, 0);
-      }).catch(() => schedule(60_000));
+        changed();
+      }).catch(() => {
+        if (active && !cachedCatalogSnapshot(term) && searchCatalog.current) setCatalogVersion(value => value + 1);
+        schedule(60_000);
+      });
     };
     warm();
     const onVisible = () => { if (document.visibilityState === "visible") warm(); };
     document.addEventListener("visibilitychange", onVisible);
-    return () => { active = false; clearTimeout(timer); document.removeEventListener("visibilitychange", onVisible); };
+    return () => { active = false; unsubscribe(); clearTimeout(timer); document.removeEventListener("visibilitychange", onVisible); };
   }, [term, activeTab]);
   const { availability, subjectCode, coreCodes, minRating, minRatingCount, creditsFilter, includeUnrated, requireRmpMatch,
     sortByRating, minGpa, minGradeCount, sortByGpa, locations, filterDays, earliestStartText, latestEndText, hideConflicts, travelBuffer } = filters;
@@ -108,6 +122,7 @@ export function SearchPage() {
   useEffect(() => {
     const request = new AbortController();
     setOptionsLoading(true); setOptionsError(false);
+    setCatalogOptions({ subjects: [], cores: [] });
     getCatalogOptions(term, request.signal).then(options => {
       if (!request.signal.aborted) setCatalogOptions(options);
     }).catch(() => { if (!request.signal.aborted) { setOptionsError(true); setCatalogOptions({ subjects: [], cores: [] }); } })
@@ -122,6 +137,7 @@ export function SearchPage() {
   const [results, setResults] = useState<SectionWithCourse[]>([]);
   const [visibleCount, setVisibleCount] = useState(SECTION_BATCH_SIZE);
   const [watchIdByIndex, setWatchIdByIndex] = useState<Map<string, string> | null>(null);
+  const [completeSearch, setCompleteSearch] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [snipesError, setSnipesError] = useState(false);
@@ -210,10 +226,12 @@ export function SearchPage() {
     // Ordinary background refreshes preserve the last verified WebReg links.
     const changed = () => lastQuery.current.query !== query || lastQuery.current.filters !== filters ||
       lastQuery.current.conflicts !== conflicts || lastQuery.current.term !== term;
+    if (changed()) setCompleteSearch(false);
     if (availability !== "all" && changed()) {
       setResults([]);
     }
     searchCatalog.current = cachedCatalogSnapshot(term);
+    let complete = false;
     try {
       const preview = (sections: SectionWithCourse[]) => {
         if (request.signal.aborted) return;
@@ -226,6 +244,7 @@ export function SearchPage() {
         });
       };
       const usedSnapshot = () => {
+        complete = true;
         if (!request.signal.aborted) searchCatalog.current = cachedCatalogSnapshot(term);
       };
       const data = !hasSearchConstraints
@@ -256,6 +275,7 @@ export function SearchPage() {
           }, request.signal, preview, usedSnapshot);
       if (!request.signal.aborted) {
         lastQuery.current = { query, filters, term, conflicts };
+        setCompleteSearch(complete && hasSearchConstraints);
         setResults(data);
       }
     } catch (e) {
@@ -369,6 +389,7 @@ export function SearchPage() {
         schedules={schedules} activeScheduleId={activeScheduleId} onScheduleChange={handleScheduleChange}
         scheduleName={scheduleName} scheduleBlocks={mySchedule.length} />
 
+      {usingSavedCatalog(term) && <p className="saved-catalog" role="status">Saved course details · Seats checked separately</p>}
       {scheduleError && <p role="alert" className="error-text">Schedule unavailable. Conflicts aren’t filtered. <button className="filter-reset" onClick={refreshSchedules}>Retry</button></p>}
       {snipesError && <p role="alert" className="error-text">Couldn't refresh your snipes. <button className="filter-reset" onClick={refreshWatches}>Retry</button></p>}
       <section ref={resultsRegion} className="search-results" tabIndex={-1} aria-label="Course results" aria-busy={loading}>
@@ -390,7 +411,12 @@ export function SearchPage() {
             </span>
           </div>
         )}
-        <SearchRows results={results} visibleCount={visibleCount} watches={watchIdByIndex} checking={loading && results[0]?.open === null} toggleWatch={snipesError ? undefined : toggleWatch} />
+        {activeTab && completeSearch && watchIdByIndex && !snipesError && !error &&
+          <BulkSnipes key={termKey(term)} sections={results} existing={watchIdByIndex} term={term} availability={availability}
+            firstWatch={watchTotal.current === 0} refresh={refreshWatches}
+            disabled={lastQuery.current.query !== query || lastQuery.current.filters !== filters ||
+              lastQuery.current.conflicts !== conflicts} />}
+        <SearchRows travelBuffer={travelBuffer} results={results} visibleCount={visibleCount} watches={watchIdByIndex} checking={loading && results[0]?.open === null} toggleWatch={snipesError ? undefined : toggleWatch} />
         {!loading && results.length > visibleCount && (
           <button className="btn btn-secondary search-more" onClick={() => setVisibleCount((count) => count + SECTION_BATCH_SIZE)}>
             Show {Math.min(SECTION_BATCH_SIZE, results.length - visibleCount)} more sections

@@ -34,7 +34,7 @@
      selectors that use this below) -- everything else stays the system
      font for speed and native-feeling inputs. Same weight regardless of
      theme, so this doesn't need repeating in the dark blocks below. */
-  --font-display: "Space Grotesk", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  --font-display: "Space Grotesk Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
   --shadow-card: 0 2px 4px rgba(28, 29, 42, 0.02), 0 8px 28px -12px rgba(28, 29, 42, 0.12);
 }
 
@@ -134,7 +134,7 @@
 
   .section-row,
   .card {
-    animation: pop-in 0.2s ease-out both;
+    animation: reveal-results .16s ease-out;
     transition: transform 0.1s ease, box-shadow 0.15s ease;
   }
 
@@ -1319,15 +1319,21 @@ button:focus-visible {
     position: absolute;
     inset: 0;
     background: linear-gradient(105deg, transparent 23%, color-mix(in srgb, var(--muted) 10%, transparent), transparent 77%);
-    animation: skeleton-shimmer 1.5s ease-in-out infinite;
+    animation: skeleton-shimmer 1.65s ease-in-out infinite;
   }
-  .search-progress::after { animation: search-sweep 1s ease-in-out infinite; }
-  .page-surface, .course-filter-panel { animation: reveal-surface 175ms cubic-bezier(.2,.75,.35,1); }
-  .section-list, .grade-history[aria-busy="false"] { animation: reveal-results 160ms ease-out; }
+  .search-progress { animation: progress-appear .15s .12s ease-out backwards; }
+  .search-progress::after { animation: search-sweep 1.1s ease-in-out infinite; }
+  .skeleton-row { animation: progress-appear .14s .07s ease-out backwards; }
+  .page-surface .section-row:not(.just-opened) { animation: none; }
+  .section-list:empty { animation: none; }
+  .section-list:not(:empty) { animation: reveal-results 165ms ease-out; }
+  @keyframes progress-appear { from { opacity: 0; } }
+  .page-surface, .course-filter-panel { animation: reveal-surface 215ms cubic-bezier(.16,.84,.36,1); }
+  .grade-history[aria-busy="false"] { animation: reveal-results 160ms ease-out; }
   .grade-track > span { transition: width 230ms ease-out; }
 }
 @keyframes reveal-surface {
-  from { opacity: .5; transform: translateY(4px); }
+  from { opacity: .35; transform: translate3d(0,7px,0); }
   to { opacity: 1; transform: translateY(0); }
 }
 @keyframes reveal-results { from { opacity: .6; } to { opacity: 1; } }

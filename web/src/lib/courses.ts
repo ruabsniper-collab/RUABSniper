@@ -109,8 +109,19 @@ function normalizeInstructorName(raw: string): string {
   return raw.trim().toLowerCase();
 }
 
+// A ranked browse already resolves every instructor in this immutable
+// catalog. Reuse that exact mapping for filters and Snipes. Replacing the
+// catalog creates new section objects, so old ratings expire with it.
+const ratedSections = new WeakMap<SectionWithCourse, SectionWithCourse>();
 async function attachRatings(sections: SectionWithCourse[], signal?: AbortSignal, required = false): Promise<SectionWithCourse[]> {
-  const names = sections.flatMap(section => section.instructors.map(normalizeInstructorName));
+  if (sections.length && ratedSections.has(sections[0])) {
+    const rated = sections.map(section => ratedSections.get(section));
+    if (rated.every((row): row is SectionWithCourse => row !== undefined)) return rated;
+  }
+  const names: string[] = [];
+  for (const section of sections) {
+    for (const name of section.instructors) names.push(normalizeInstructorName(name));
+  }
   if (!names.length) return sections;
   const ratings = await loadProfessorRatings(names, signal).catch(error => {
     signal?.throwIfAborted();
@@ -327,7 +338,10 @@ export async function browseSections(term: Term, signal: AbortSignal, sortByRati
         const rated = await attachRatings(snapshot, signal);
         signal.throwIfAborted();
         ordered = sortSectionsByRating(rated);
-        if (!rated.some(s => s.ratingsUnavailable)) rankedCatalogs.set(snapshot, ordered);
+        if (!rated.some(s => s.ratingsUnavailable)) {
+          rankedCatalogs.set(snapshot, ordered);
+          snapshot.forEach((raw, i) => ratedSections.set(raw, rated[i]));
+        }
       }
     }
     if (availability === "all") {
@@ -476,6 +490,9 @@ export async function getWatchedSections(): Promise<WatchedSection[]> {
     const term = { year: group[0].term_year, code: group[0].term_code };
     // The catalog supplies metadata only. Always start a fresh seat check.
     const live = getAvailability(term).catch(() => null);
+    // If the app is already restoring the catalog, use the time while
+    // live seats load to avoid a second watch-metadata download.
+    if (!cachedSectionSnapshot(term)) await joinCatalogLoad(term, new AbortController().signal);
     const found: SectionWithCourse[] = [];
     const missing: string[] = [];
     for (const w of group) {

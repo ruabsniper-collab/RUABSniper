@@ -50,7 +50,7 @@ async function openFixture() {
   try {
     const { warmCatalogSnapshot } = await vite.ssrLoadModule("/src/lib/catalogSnapshot.ts");
     const { searchCourses, browseSections } = await vite.ssrLoadModule("/src/lib/courses.ts");
-    return { state, close, warmCatalogSnapshot, searchCourses, browseSections };
+    return { vite, state, close, warmCatalogSnapshot, searchCourses, browseSections };
   } catch (error) { await close(); throw error; }
 }
 
@@ -116,4 +116,53 @@ test("a canceled search cannot cancel shared warming, and cached matches honor e
     assert.equal(state.catalogReads, 1);
     assert.equal(state.unexpectedReads, 0);
   } finally { release(); await close(); }
+});
+
+test("batch changes recheck availability, bound writes, skip duplicates and remove only this device's selected IDs", async () => {
+  const { vite, state, close } = await openFixture();
+  const storage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  const fixtureFetch = globalThis.fetch;
+  const batches: number[] = [];
+  const deletes: string[] = [];
+  const seen = new Set(["13913"]);
+  try {
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {getItem: () => "local-device"} });
+    globalThis.fetch = async (input, init) => {
+      const url = new URL(String(input), "https://example.test");
+      if (url.pathname !== "/rest/v1/watches") return fixtureFetch(input, init);
+      if (init?.method === "DELETE") {
+        assert.equal(url.searchParams.get("device_id"), "eq.local-device");
+        deletes.push(url.searchParams.get("id")!);
+        return new Response(null, {status:204});
+      }
+      assert.equal(init?.method, "POST");
+      assert.match(new Headers(init?.headers).get("prefer") ?? "", /resolution=ignore-duplicates/);
+      const batch = JSON.parse(String(init?.body));
+      batches.push(batch.length);
+      const added = [];
+      for (const row of batch) {
+        assert.equal(row.device_id, "local-device");
+        if (seen.has(row.index_number)) continue;
+        seen.add(row.index_number);
+        added.push({index_number:row.index_number});
+      }
+      return Response.json(added, {status:201});
+    };
+    const {addMatchingWatches,removeMatchingWatches}=await vite.ssrLoadModule("/src/lib/watches.ts");
+    const ids = Array.from({length:205},(_,i)=>String(13913+i));
+    assert.equal((await addMatchingWatches(term,ids,"all")).added.length,204);
+    assert.deepEqual(batches,[100,100,5]);
+    assert.deepEqual(await addMatchingWatches(term,ids,"open"), {added:[],skipped:204});
+    assert.equal(state.seatReads,2);
+    state.offline = true;
+    await assert.rejects(addMatchingWatches(term,ids,"closed"),/verify seats/);
+    assert.deepEqual(batches,[100,100,5,1]);
+    await removeMatchingWatches([...ids.map(id=>({id,device_id:"local-device"})),{id:"other",device_id:"someone-else"}]);
+    assert.equal(deletes.length,3);
+    assert.ok(deletes.every(filter=>filter.startsWith("in.(") && !filter.includes("other")));
+  } finally {
+    if(storage) Object.defineProperty(globalThis,"localStorage",storage);
+    else Reflect.deleteProperty(globalThis,"localStorage");
+    await close();
+  }
 });

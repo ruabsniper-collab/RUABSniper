@@ -1,3 +1,4 @@
+import { BulkSnipes } from "../components/BulkSnipes";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSeatRefresh } from "../lib/useSeatRefresh";
 import { Link, useLocation, useParams } from "react-router-dom";
@@ -13,6 +14,8 @@ import { termLabel } from "../lib/term";
 import { byProfessor } from "../lib/courseDetail";
 import { GradeHistory } from "../components/GradeHistory";
 import { gradeCourseCode } from "../lib/gradeHistory";
+import { SeatHistory } from "../components/SeatHistory";
+import { usingSavedCatalog } from "../lib/catalogSnapshot";
 import { PageHeader } from "../components/PageHeader";
 
 function sectionLabel(section: SectionWithCourse): string {
@@ -135,8 +138,11 @@ export function CourseDetailPage() {
           </div>
         </div>
       )}
+      {first && usingSavedCatalog({ year:first.term_year, code:first.term_code }) &&
+        <p className="saved-catalog">Saved course details · Seats checked separately</p>}
       <div id="grade-history">{gradeCodes.map(code => <GradeHistory key={code ?? "unknown-listing"} courseCode={code}
         semester={semester} roster={sections.filter(s => gradeCourseCode(s.courses) === code).map(s => s.instructors)} />)}</div>
+      {first && <SeatHistory sections={sections} term={{ year:first.term_year, code:first.term_code }} />}
       {sections.length > 0 && <div id="section-heading" tabIndex={-1} className="content-heading section-heading">
         <h2>Sections <span>{sections.length}</span></h2>
         {sections.length > 1 && sections.some(s => s.professorRating?.avg_rating) &&
@@ -145,6 +151,9 @@ export function CourseDetailPage() {
           </button>}
       </div>}
       {watchError && <p role="alert" className="error-text">Couldn’t load your snipes. <button className="filter-reset" onClick={refreshWatches}>Retry</button></p>}
+      {first && watches && !watchError && <BulkSnipes sections={sections} existing={watchIdByIndex}
+        term={{year:first.term_year,code:first.term_code}} firstWatch={!watches.length}
+        disabled={error} refresh={refreshWatches} />}
       <div className="section-list">{(highest ? [...sections].sort(byProfessor) : sections).map((item) => (
         <SectionRow
           key={item.id}

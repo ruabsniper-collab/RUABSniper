@@ -1,18 +1,16 @@
-import { useRef, useState } from "react";
+import { PreviewContext } from "../lib/preview";
+import { useContext, useRef, useState } from "react";
 import { showToast } from "../lib/toast";
 import { useVerifiedOpen } from "../lib/useVerifiedOpen";
 import type { SectionWithCourse } from "../types/db";
 import { RatingBadge } from "./RatingBadge";
-import { ClockIcon, PersonIcon } from "./icons";
-import { meetingLines } from "../lib/meetingDisplay";
+import { CalendarIcon, ClockIcon, PersonIcon } from "./icons";
+import { creditsLabel, meetingLines } from "../lib/meetingDisplay";
 import { haptic } from "../lib/haptics";
 import { buildWebRegUrl } from "../lib/webReg";
 import { GradeBadge } from "./GradeBadge";
 
-export function creditsLabel(credits: number | null): string | null {
-  if (credits == null) return null;
-  return `${credits} credit${credits === 1 ? "" : "s"}`;
-}
+export { creditsLabel } from "../lib/meetingDisplay";
 
 export function SectionRow({
   section,
@@ -22,6 +20,7 @@ export function SectionRow({
   justOpened,
   termName,
   checkingSeats = false,
+  travelBuffer,
 }: {
   section: SectionWithCourse;
   onClick?: () => void;
@@ -34,7 +33,9 @@ export function SectionRow({
   // for. See WatchesPage.tsx's refresh().
   justOpened?: boolean;
   checkingSeats?: boolean;
+  travelBuffer?: number;
 }) {
+  const preview = useContext(PreviewContext);
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
   const watchLabel = isWatched === undefined ? "Checking snipes…" : isWatched ? "✓ Sniped" : "Notify me";
@@ -52,7 +53,8 @@ export function SectionRow({
           <p className="section-code">
             {section.courses.subject_code}:{section.courses.course_number} · Section {section.section_number}{termName && ` · ${termName}`}
           </p>
-          {onClick ? <button className="section-title section-title-link" aria-label={`View ${section.courses.title}, section ${section.section_number}`}>{section.courses.title}</button>
+          {onClick ? <button className="section-title section-title-link"
+            onPointerDown={() => { void import("../pages/CourseDetailPage").catch(() => {}); }} aria-label={`View ${section.courses.title}, section ${section.section_number}`}>{section.courses.title}</button>
             : <p className="section-title">{section.courses.title}</p>}
         </div>
         <span className={`pill section-status ${open === null ? checkingSeats ? "pill-checking" : "pill-unknown" : open ? "pill-open" : "pill-closed"}`}>
@@ -96,6 +98,10 @@ export function SectionRow({
         </span>
         <div className="meeting-lines">{meetingLines(section.meeting_times).map(({ days, time, campus }, i) =>
           <div key={i}>{days && <strong>{days}</strong>}<span>{time}</span>{campus && <small>{campus}</small>}</div>)}</div>
+        <button type="button" className="preview-week" aria-label={"Preview schedule for " + section.courses.title + " section " + section.section_number}
+          onClick={e => { e.stopPropagation(); preview({ section, buffer: travelBuffer }); }}>
+          <CalendarIcon />Preview
+        </button>
       </div>
       {(onToggleWatch || open) && (
         <div className="section-footer">

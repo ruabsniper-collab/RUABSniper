@@ -1,4 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
+import { PreviewContext } from "../lib/preview";
+import { lazy, useContext, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import {
   createSchedule, deleteSchedule, getActiveScheduleId, listSchedules,
@@ -19,6 +20,7 @@ const DAY_NAMES: Record<string, string> = {
 };
 
 export function MySchedulePage() {
+  const preview = useContext(PreviewContext);
   const { pathname } = useLocation();
   const [schedules, setSchedules] = useState<ScheduleSet[]>([]);
   const [activeId, setActiveId] = useState("");
@@ -133,6 +135,7 @@ export function MySchedulePage() {
       </div>
       <div className={count ? "agenda-layout" : "agenda-start"}>
         {count > 0 && <div className="schedule-blocks">
+          <button className="btn btn-secondary" onClick={() => preview({})}>Week view</button>
           {Array.from(agenda, ([day, meetings]) => <section key={day} className="agenda-day">
             <h2>{DAY_NAMES[day]}</h2>
             {meetings.map(item => {

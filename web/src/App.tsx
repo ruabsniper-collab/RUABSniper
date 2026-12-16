@@ -4,6 +4,10 @@ import { BottomNav } from "./components/BottomNav";
 import { ToastHost } from "./components/ToastHost";
 import { NotificationNavigation } from "./components/NotificationNavigation";
 import { RegisterPage } from "./pages/RegisterPage";
+import { Sheet } from "./components/Sheet";
+import { PreviewContext, type Preview } from "./lib/preview";
+import "./planner.css";
+const WeekPreview = lazy(() => import("./components/WeekPreview"));
 const SearchPage = lazy(() => import("./pages/SearchPage").then((m) => ({ default: m.SearchPage })));
 const CourseDetailPage = lazy(() => import("./pages/CourseDetailPage").then((m) => ({ default: m.CourseDetailPage })));
 const OpenSnipesPage = lazy(() => import("./pages/OpenSnipesPage").then((m) => ({ default: m.OpenSnipesPage })));
@@ -49,11 +53,13 @@ class PageBoundary extends Component<{children: ReactNode}, {failed: boolean}> {
 
 export default function App() {
   const { pathname, search } = useLocation();
+  const [preview, setPreview] = useState<Preview | null>(null);
   const main = useRef<HTMLElement>(null);
   const tabScroll = useRef(new Map<string, number>());
   // The scroll container belongs to the shell. Restore each tab separately
   // so opening a course from far down Search always starts at its heading.
   useLayoutEffect(() => {
+    setPreview(null);
     if (main.current) main.current.scrollTop = tabScroll.current.get(pathname) ?? 0;
   }, [pathname, search]);
   const [visitedTabs, setVisitedTabs] = useState(() => new Set(TABS.some((tab) => tab.path === pathname) ? [pathname, "/watches"] : []));
@@ -67,6 +73,7 @@ export default function App() {
   return (
     <>
       <NotificationNavigation />
+      <PreviewContext.Provider value={setPreview}>
       <main className="app-main" ref={main} onScroll={event => {
         if (!onStackPage) tabScroll.current.set(pathname, event.currentTarget.scrollTop);
       }}>
@@ -89,6 +96,14 @@ export default function App() {
           </Suspense>
         )}
       </main>
+      </PreviewContext.Provider>
+      {preview && <Sheet title={preview.section ? "Schedule preview" : "Your week"}
+        subtitle={preview.section && preview.section.courses.title + " · Section " + preview.section.section_number}
+        onClose={() => setPreview(null)}>
+        <PageBoundary><Suspense fallback={<div role="status" aria-label="Loading week" className="skeleton-row" />}>
+          <WeekPreview {...preview} />
+        </Suspense></PageBoundary>
+      </Sheet>}
       <ToastHost />
       <BottomNav />
     </>

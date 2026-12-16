@@ -3,11 +3,10 @@ import { useVerifiedOpen } from "../lib/useVerifiedOpen";
 import { Link, useSearchParams } from "react-router-dom";
 import { haptic } from "../lib/haptics";
 import { showToast } from "../lib/toast";
-import { getSectionByIndex } from "../lib/courses";
 import { getAvailability } from "../lib/availability";
 import { buildWebRegUrl } from "../lib/webReg";
 import { meetingLines } from "../lib/meetingDisplay";
-import { creditsLabel } from "../components/SectionRow";
+import { creditsLabel } from "../lib/meetingDisplay";
 import { RatingBadge } from "../components/RatingBadge";
 import type { SectionWithCourse } from "../types/db";
 import type { Term } from "../lib/term";
@@ -58,7 +57,7 @@ export function RegisterPage() {
     setLoading(true);
     setCopied(searchParams.get("copied") === "1");
     const term: Term | undefined = yearParam && codeParam ? { year: Number(yearParam), code: Number(codeParam) } : undefined;
-    const loadSection = () => getSectionByIndex(indexNumber, term)
+    const loadSection = () => import("../lib/courses").then(({ getSectionByIndex }) => getSectionByIndex(indexNumber, term))
       .then((s) => {
         if (!cancelled) setSection(s);
       })

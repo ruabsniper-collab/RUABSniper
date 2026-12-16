@@ -14,6 +14,13 @@ const TABS = [
   { to: "/settings", end: false, label: "Settings", Icon: SettingsIcon },
 ];
 
+function preloadTab(to: string) {
+  if (to === "/schedule") void import("../pages/MySchedulePage").catch(() => {});
+  if (to === "/watches") void import("../pages/WatchesPage").catch(() => {});
+  if (to === "/settings") void import("../pages/SettingsPage").catch(() => {});
+  if (to === "/") void import("../pages/SearchPage").catch(() => {});
+}
+
 export function BottomNav() {
   const { pathname } = useLocation();
   // Published by WatchesPage, which polls continuously once mounted
@@ -27,6 +34,7 @@ export function BottomNav() {
       {TABS.map(({ to, end, label, Icon }) => (
         <NavLink key={to} to={to} end={end}
           className={({ isActive }) => isActive || to === "/" && pathname.startsWith("/course/") || to === "/watches" && pathname === "/register" ? "active" : ""}
+          onPointerDown={() => preloadTab(to)} onFocus={() => preloadTab(to)}
           aria-label={to === "/watches" && openSnipeCount ? `Snipes, ${openSnipeCount} open` : label}
           onClick={(event) => {
           if (pathname !== to || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;

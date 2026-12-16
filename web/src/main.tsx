@@ -5,8 +5,8 @@ import App from "./App";
 import { applyTheme, getTheme } from "./lib/theme";
 import { restoreNotificationOnLaunch } from "./lib/notificationNavigation";
 import { traceNotification } from "./lib/notificationTrace";
-import { warmCatalogSnapshot } from "./lib/catalogSnapshot";
 import { guessCurrentTerm, loadTermPreference } from "./lib/term";
+import "@fontsource-variable/space-grotesk/index.css";
 import "./styles.css";
 
 // The data-theme attribute itself was already set (if any) by the inline
@@ -26,12 +26,16 @@ if ("serviceWorker" in navigator) {
   });
 }
 
+// Start routing code in parallel with the service worker's launch-intent check.
+if (location.pathname === "/" && !document.hidden) void import("./pages/SearchPage").catch(() => {});
+
 void restoreNotificationOnLaunch().finally(() => {
   traceNotification("app-start", window.location.href);
   // Start the catalog alongside the search UI. Notification deep links
   // must get to WebReg without competing with a full semester download.
   if (window.location.pathname === "/" && !document.hidden) {
-    void warmCatalogSnapshot(loadTermPreference() ?? guessCurrentTerm()).catch(() => {});
+    void import("./lib/catalogSnapshot").then(({ warmCatalogSnapshot }) =>
+      warmCatalogSnapshot(loadTermPreference() ?? guessCurrentTerm())).catch(() => {});
   }
   createRoot(document.getElementById("root")!).render(
     <StrictMode>

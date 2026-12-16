@@ -1,0 +1,9 @@
+# Seat-opening history
+
+Apply any missing migrations in order, first `0003_seat_history.sql` and then `0004_seat_windows.sql`. Set `SEAT_HISTORY_ENABLED=true` in `backend/.env` on one Ubuntu worker and restart `poll-worker`. Verify that its startup log says `[history] recording openings and feed coverage`. Stop any standalone recorder before enabling the integrated one. Existing opening rows remain intact. The coverage clock starts with the first verified feed interval for each semester. Old event timestamps alone cannot establish uptime.
+
+The New Brunswick worker observes the full open-index set for each semester with an active watch, after alert dispatch. It makes no extra Rutgers requests. It batches changed rows once a minute and saves coverage every five minutes after the event batch succeeds. Daily cleanup expires old events and inactive coverage. Failed uploads, feed gaps over five seconds, bulk changes and restarts cannot bridge coverage gaps. A short disappearance followed by a return within six seconds is treated as a single opening.
+
+The public query requires a checkpoint within 12 minutes and at least 99% coverage of a full rolling window. Overlapping intervals count once. It chooses the longest eligible window of 7, 14, 21 or 30 days. The course panel stays hidden when there are no observed openings or no eligible window. Durations include completed observations only. The most frequent Eastern hour appears only for a unique peak with at least two observations. Counts represent observations, not guaranteed availability or successful registrations.
+
+Run backend/tests/seatWindows.sql against a disposable PostgreSQL test database with Supabase roles and both migrations. It exercises anonymous access, age boundaries, overlapping coverage, missing feeds and semester isolation in a rolled-back transaction.
