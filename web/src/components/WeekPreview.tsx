@@ -3,7 +3,7 @@ import { DAY_LABELS } from "../lib/time";
 import { weekPlan } from "../lib/week";
 import { getActiveScheduleId, listSchedules } from "../lib/schedule";
 import type { SectionWithCourse } from "../types/db";
-import { CAMPUS_PICKER_OPTIONS } from "../lib/campus";
+import { CAMPUS_PICKER_OPTIONS, normalizeCampusName } from "../lib/campus";
 import "./week.css";
 
 function shortLabel(label: string, lanes: number) {
@@ -35,6 +35,7 @@ export default function WeekPreview({ section, buffer }: { section?: SectionWith
   const active = weekdays.includes(selected) ? selected :
     weekdays.find(day => days.get(day)?.some(r => r.proposed)) ?? weekdays.find(day => days.has(day)) ?? "M";
   const events = days.get(active) ?? [];
+  const campuses = new Set([...days.values()].flatMap(rows => rows.map(row => normalizeCampusName(row.campus))));
   const hours = last - first;
   return <div className="week-preview">
     <div className="week-legend">
@@ -50,6 +51,10 @@ export default function WeekPreview({ section, buffer }: { section?: SectionWith
     {alerts.map(line => <p key={line} className="week-warning">{line}</p>)}
     {!alerts.length && !plan.untimed && section && schedule.blocks.length > 0 && <p className="week-clear">No overlapping class times</p>}
     {days.size > 0 && <>
+      <div className="week-campus-key">
+        {CAMPUS_PICKER_OPTIONS.filter(c => campuses.has(c.value)).map(c =>
+          <span key={c.value} data-campus={c.value}>{c.label}</span>)}
+      </div>
       <div className="week-grid" style={{ gridTemplateColumns: "34px repeat(" + weekdays.length + ",minmax(0,1fr))" }}>
         <div className="week-axis" aria-hidden="true">
           {Array.from({length:hours},(_,i) => <span key={i} style={{top:(i/hours*100)+"%"}}>{(first+i)%12 || 12}{first+i < 12 ? "a" : "p"}</span>)}
@@ -58,7 +63,7 @@ export default function WeekPreview({ section, buffer }: { section?: SectionWith
           onClick={() => setSelected(day)} aria-label={DAY_LABELS[day] + ", " + (days.get(day)?.length ?? 0) + (days.get(day)?.length === 1 ? " meeting" : " meetings")}>
           <strong>{DAY_LABELS[day]}</strong>
           <span className="day-track" style={{height:Math.max(284,hours*30), backgroundSize:"100% " + (100/hours) + "%"}}>
-            {days.get(day)?.map((row,i) => <span key={i} className="week-block" data-new={row.proposed}
+            {days.get(day)?.map((row,i) => <span key={i} className="week-block" data-new={row.proposed} data-campus={normalizeCampusName(row.campus)}
               title={row.label + " · " + clock(row.start) + " – " + clock(row.end)} data-overlap={row.conflict} aria-hidden="true" style={{
                 top:(row.start/60-first)/hours*100+"%",height:(row.end-row.start)/60/hours*100+"%",
                 left:row.lane/row.width*100+"%",width:100/row.width+"%"
@@ -73,7 +78,7 @@ export default function WeekPreview({ section, buffer }: { section?: SectionWith
           const gap = i ? row.start - Math.max(...events.slice(0,i).map(e => e.end)) : 0;
           return <div key={i}>
             {gap > 0 && <small>{gap} min gap</small>}
-            <div className="week-entry" data-new={row.proposed}><strong>{row.label}</strong>
+            <div className="week-entry" data-new={row.proposed} data-campus={normalizeCampusName(row.campus)}><strong>{row.label}</strong>
               <span>{clock(row.start)} – {clock(row.end)}{place && " · " + place}</span>
             </div>
           </div>;
