@@ -22,3 +22,12 @@ test("recover Spring chemistry and math profiles only for the right listings", (
     assert.equal(sectionRating(2027, 1, code, name + ", ANDY"), null);
   }
 });
+
+test("Genetics matches the truncated Rutgers listing to D. Glodowski only on reviewed courses",()=>{
+  const s = {term_year:2027,term_code:1,instructors:["GLODOWSKI TROTT"]} as Section;
+  const [name] = courseInstructors(s,"01:447:380");
+  assert.equal(name,"GLODOWSKI, DOREEN");
+  assert.equal(sectionRating(2027,1,"01:447:380",name)?.rmp_legacy_id,"1144993");
+  assert.equal(sectionRating(2027,1,"01:447:380","GLODOWSKI, DAVID"),null);
+  assert.equal(sectionRating(2027,1,"01:447:999","GLODOWSKI TROTT"),null);
+});
