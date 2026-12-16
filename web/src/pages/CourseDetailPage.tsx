@@ -152,9 +152,9 @@ export function CourseDetailPage() {
           </button>}
       </div>}
       {watchError && <p role="alert" className="error-text">Couldn’t load your snipes. <button className="filter-reset" onClick={refreshWatches}>Retry</button></p>}
-      {first && watches && !watchError && <BulkSnipes sections={highest ? [...sections].sort(byProfessor) : sections} existing={watchIdByIndex}
+      {first && watches && !watchError && <BulkSnipes sections={sections} existing={watchIdByIndex}
         term={{year:first.term_year,code:first.term_code}} firstWatch={!watches.length}
-        disabled={error} refresh={refreshWatches} />}
+        disabled={error || loading || first.course_id !== courseId} refresh={refreshWatches} />}
       <div className="section-list">{(highest ? [...sections].sort(byProfessor) : sections).map((item) => (
         <SectionRow
           key={item.id}

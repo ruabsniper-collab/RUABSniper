@@ -1,4 +1,3 @@
-import { BulkSnipes } from "../components/BulkSnipes";
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { useSeatRefresh } from "../lib/useSeatRefresh";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -137,7 +136,6 @@ export function SearchPage() {
   const [results, setResults] = useState<SectionWithCourse[]>([]);
   const [visibleCount, setVisibleCount] = useState(SECTION_BATCH_SIZE);
   const [watchIdByIndex, setWatchIdByIndex] = useState<Map<string, string> | null>(null);
-  const [completeSearch, setCompleteSearch] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [snipesError, setSnipesError] = useState(false);
@@ -226,12 +224,10 @@ export function SearchPage() {
     // Ordinary background refreshes preserve the last verified WebReg links.
     const changed = () => lastQuery.current.query !== query || lastQuery.current.filters !== filters ||
       lastQuery.current.conflicts !== conflicts || lastQuery.current.term !== term;
-    if (changed()) setCompleteSearch(false);
     if (availability !== "all" && changed()) {
       setResults([]);
     }
     searchCatalog.current = cachedCatalogSnapshot(term);
-    let complete = false;
     try {
       const preview = (sections: SectionWithCourse[]) => {
         if (request.signal.aborted) return;
@@ -244,7 +240,6 @@ export function SearchPage() {
         });
       };
       const usedSnapshot = () => {
-        complete = true;
         if (!request.signal.aborted) searchCatalog.current = cachedCatalogSnapshot(term);
       };
       const data = !hasSearchConstraints
@@ -275,7 +270,6 @@ export function SearchPage() {
           }, request.signal, preview, usedSnapshot);
       if (!request.signal.aborted) {
         lastQuery.current = { query, filters, term, conflicts };
-        setCompleteSearch(complete && hasSearchConstraints);
         setResults(data);
       }
     } catch (e) {
@@ -411,11 +405,6 @@ export function SearchPage() {
             </span>
           </div>
         )}
-        {activeTab && completeSearch && watchIdByIndex && !snipesError && !error &&
-          <BulkSnipes key={termKey(term)} sections={results} existing={watchIdByIndex} term={term} availability={availability}
-            firstWatch={watchTotal.current === 0} refresh={refreshWatches}
-            disabled={lastQuery.current.query !== query || lastQuery.current.filters !== filters ||
-              lastQuery.current.conflicts !== conflicts} />}
         <SearchRows travelBuffer={travelBuffer} results={results} visibleCount={visibleCount} watches={watchIdByIndex} checking={loading && results[0]?.open === null} toggleWatch={snipesError ? undefined : toggleWatch} />
         {!loading && results.length > visibleCount && (
           <button className="btn btn-secondary search-more" onClick={() => setVisibleCount((count) => count + SECTION_BATCH_SIZE)}>
