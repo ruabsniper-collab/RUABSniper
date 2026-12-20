@@ -42,7 +42,7 @@ function Planner({rows,missing,schedules,close}:Props & {rows:Section[];missing:
   const [term,setTerm] = useState([...terms.keys()][0]);
   const [id,choose] = useState("");
   const [selected,setSelected] = useState<string[]>([]);
-  const [goal,setGoal] = useState<Goal>("days");
+  const [goal,setGoal] = useState<Goal>("rating");
   const [buffer,setBuffer] = useState(MIN_TRAVEL);
   const [dayOff,setDayOff] = useState("");
   const [result,setResult] = useState<ReturnType<typeof optimize>>();
@@ -94,15 +94,19 @@ function Planner({rows,missing,schedules,close}:Props & {rows:Section[];missing:
           <span>{g.first!.courses.title}<small>{courseKey(g.first!)} · {count} of {g.rows.length} eligible</small></span>
         </label>
       })}</div>
-      <small>Includes open and closed sections, including asynchronous online classes.</small>
+      <fieldset className="plan-priority">
+        <legend>Prioritize</legend>
+        <div className="plan-switch">
+          {([["rating","Highest RMP"],["days","Fewer days"],["late","Later starts"]] as const).map(([value,label])=>
+            <button type="button" key={value} aria-pressed={goal===value}
+              onClick={()=>{setGoal(value);setResult(undefined)}}>{label}</button>)}
+        </div>
+      </fieldset>
+      <ScheduleChoice sets={schedules} id={id} choose={choose}/>
+      {keep.length!==fixed.length && <small>Selected courses replace their existing meetings in the new plan only.</small>}
       <label>No new classes on<select className="input" value={dayOff} onChange={e=>setDayOff(e.target.value)}>
         <option value="">No preference</option>
         {Object.entries(DAY_LABELS).map(([d,label])=><option key={d} value={d}>{label}</option>)}
-      </select></label>
-      <ScheduleChoice sets={schedules} id={id} choose={choose}/>
-      {keep.length!==fixed.length && <small>Selected courses replace their existing meetings in the new plan only.</small>}
-      <label>Prioritize<select className="input" value={goal} onChange={e=>setGoal(e.target.value as Goal)}>
-        <option value="days">Fewer class days</option><option value="rating">Higher RMP ratings</option><option value="late">Later starts</option>
       </select></label>
       <TravelGap value={buffer} change={setBuffer}/>
       {!!blocked.length && <p role="status">No eligible sections for {blocked.map(g=>g.first!.courses.title).join(", ")}.</p>}

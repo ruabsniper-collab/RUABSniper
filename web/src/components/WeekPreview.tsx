@@ -7,6 +7,7 @@ import { CAMPUS_PICKER_OPTIONS, normalizeCampusName } from "../lib/campus";
 import "./week.css";
 
 function shortLabel(label: string, lanes: number) {
+  label = label.replace(/\s+·\s+\w+$/, "");
   const words = label.trim().split(/\s+/);
   if (lanes > 1) return words[0].slice(0,1).toUpperCase();
   if (label.length <= 6) return label;

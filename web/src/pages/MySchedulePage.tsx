@@ -12,6 +12,7 @@ import { haptic } from "../lib/haptics";
 import { showToast } from "../lib/toast";
 import { PageHeader } from "../components/PageHeader";
 import { ScheduleEditor } from "../components/ScheduleEditor";
+import "../components/planning.css";
 import "./schedule.css";
 
 const PlanSheet = lazy(()=>import("../components/PlanSheet"));
@@ -30,8 +31,7 @@ export function MySchedulePage() {
   const [renaming, setRenaming] = useState(false);
   const [renameValue, setRenameValue] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
-  const [addMode, setAddMode] = useState<"manual" | "screenshot">("manual");
-  const [openedImport, setOpenedImport] = useState(false);
+  const [addMode, setAddMode] = useState<"manual" | "screenshot">("screenshot");
   const addRef = useRef<HTMLElement>(null);
 
   const refresh = useCallback(() => {
@@ -46,6 +46,7 @@ export function MySchedulePage() {
   // Search can select another schedule while this tab stays mounted.
   useEffect(() => {
     if (pathname !== "/schedule") return;
+    setAddMode("screenshot");
     refresh();
     function onStorage(e: StorageEvent) {
       if (!e.key || e.key === "ruabsniper:scheduleSets" || e.key === "ruabsniper:activeScheduleId") refresh();
@@ -191,19 +192,19 @@ export function MySchedulePage() {
         <section ref={addRef} tabIndex={-1} className="schedule-add" aria-label="Add classes to schedule">
           <div className="content-heading"><h2>{count ? "Add a class" : "Add your first class"}</h2></div>
           <div className="mode-tabs" role="group" aria-label="Add classes">
+            <button className={addMode === "screenshot" ? "mode-tab active" : "mode-tab"} aria-pressed={addMode === "screenshot"}
+              onClick={() => setAddMode("screenshot")}>Import schedule</button>
             <button className={addMode === "manual" ? "mode-tab active" : "mode-tab"} aria-pressed={addMode === "manual"}
               onClick={() => setAddMode("manual")}>Add manually</button>
-            <button className={addMode === "screenshot" ? "mode-tab active" : "mode-tab"} aria-pressed={addMode === "screenshot"}
-              onClick={() => { setOpenedImport(true); setAddMode("screenshot"); }}>Import schedule</button>
           </div>
           <div hidden={addMode !== "manual"}>
             <ScheduleEditor key={activeId} scheduleId={activeId} onSaved={refresh} />
           </div>
-          {openedImport && <div hidden={addMode !== "screenshot"}>
+          <div hidden={addMode !== "screenshot"}>
             <Suspense fallback={<p role="status">Loading import…</p>}>
               <ScreenshotImport key={activeId} visible={addMode === "screenshot"} scheduleId={activeId} onImported={refresh} />
             </Suspense>
-          </div>}
+          </div>
         </section>
       </div>
     </div>

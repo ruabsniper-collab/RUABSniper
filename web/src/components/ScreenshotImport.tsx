@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { addScheduleBlocks, getScheduleById } from "../lib/schedule";
-import { runScheduleOcr, parseScheduleImage, parseScheduleText } from "../lib/scheduleOcr";
+import { runScheduleOcr, parseScheduleImage } from "../lib/scheduleOcr";
 import { DAY_LABELS, formatMilitaryTime, parseTimeToMilitary, timeInputValue } from "../lib/time";
 import { CAMPUS_PICKER_OPTIONS } from "../lib/campus";
 import { loadImageCanvas, sampleRegionColor } from "../lib/colorSample";
@@ -21,7 +21,6 @@ export function ScreenshotImport({ scheduleId, visible, onImported }: { schedule
   const [imageUrl, setImageUrl] = useState<string | null>(null);
   const [status, setStatus] = useState<"idle" | "scanning" | "done" | "error">("idle");
   const [error, setError] = useState<string | null>(null);
-  const [rawText, setRawText] = useState("");
   const [drafts, setDrafts] = useState<DraftRow[]>([]);
   const [skippedMsg, setSkippedMsg] = useState<string | null>(null);
   const [foundCount, setFoundCount] = useState(0);
@@ -53,7 +52,6 @@ export function ScreenshotImport({ scheduleId, visible, onImported }: { schedule
     setError(null);
     setSkippedMsg(null);
     setDrafts([]);
-    setRawText("");
     setFoundCount(0);
 
     try {
@@ -75,7 +73,6 @@ export function ScreenshotImport({ scheduleId, visible, onImported }: { schedule
         }
       }
       if (scan.signal.aborted) return;
-      setRawText(result.text);
 
       // Color-based campus detection is a bonus signal, not a required one
       // -- if decoding the image for pixel access fails for any reason, the
@@ -116,7 +113,6 @@ export function ScreenshotImport({ scheduleId, visible, onImported }: { schedule
       setDrafts(result.remaining);
       setSkippedMsg(`Added ${result.blocks.length} meeting${result.blocks.length === 1 ? "" : "s"}.${result.duplicates ? ` Already saved · ${result.duplicates}.` : ""}${result.invalid ? ` Check the highlighted fields below.` : ""}`);
       if (!result.remaining.length) {
-        setRawText(""); setImageUrl(null); lastFileRef.current = null; setStatus("idle");
       }
       setError(null);
       if (result.blocks.length > 0) onImported();
@@ -130,7 +126,7 @@ export function ScreenshotImport({ scheduleId, visible, onImported }: { schedule
   return (
     <div className="schedule-import">
       <p className="hint">
-        Crop to the calendar grid, including days and times. Remove your name and student ID before sending the image to OCR.space.
+        Include the days and times. Crop out your name and student ID before uploading to OCR.space.
       </p>
 
       {/* No `capture` attribute on purpose — that forces mobile browsers
@@ -166,7 +162,7 @@ export function ScreenshotImport({ scheduleId, visible, onImported }: { schedule
       {status === "done" && foundCount === 0 && drafts.length === 0 && !error && (
         <div>
           <p className="warning-box">
-            Couldn’t find a meeting. Check the text below or switch to manual entry.
+            Couldn’t find a meeting. Try a clearer screenshot or add the class manually.
           </p>
         </div>
       )}
@@ -268,17 +264,6 @@ export function ScreenshotImport({ scheduleId, visible, onImported }: { schedule
           {includedCount ? `Add ${includedCount} meeting${includedCount === 1 ? "" : "s"}` : "Check and select meetings"}
         </button>
       )}
-      {status !== "scanning" && <details className="agenda-paste"><summary>{imageUrl ? "Review recognized text" : "Paste a schedule instead"}</summary>
-        <p className="hint">Use one class per line. Pasted text stays on this device.</p>
-        <textarea className="input" aria-label="Schedule text" placeholder="Biology Mon/Wed 9:00 AM–10:20 AM" rows={5} value={rawText} onChange={e => setRawText(e.target.value)} />
-        <button className="btn btn-secondary" disabled={!rawText.trim()} onClick={e => {
-          const rows = parseScheduleText(rawText).map(toImportRow);
-          if (!rows.length) { setError("No times found. Try a line like Biology Mon/Wed 9:00 AM–10:20 AM."); return; }
-          const details = e.currentTarget.closest("details");
-          if (details) details.open = false;
-          setError(null); setDrafts(rows); setFoundCount(rows.length); setSkippedMsg(null); setStatus("done");
-        }}>{drafts.length ? "Replace review rows with text" : "Review meetings"}</button>
-      </details>}
     </div>
   );
 }

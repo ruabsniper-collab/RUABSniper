@@ -70,9 +70,6 @@
 .agenda-review summary::after { content: ""; position: absolute; top: 25px; right: 14px; width: 6px; height: 6px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
 .agenda-review details[open] summary::after { transform: rotate(225deg); }
 .agenda-review-body { margin: 2px 12px 6px -32px; gap: 10px; }
-.agenda-paste summary { padding: 12px 0; cursor: pointer; font-size: 14px; font-weight: 600; color: var(--accent); }
-.agenda-paste textarea { margin: 8px 0; resize: vertical; }
-.agenda-paste .btn { width: 100%; }
 @media (min-width: 780px) {
   .agenda-layout { grid-template-columns: minmax(0, 1fr) minmax(370px, 0.95fr); gap: 22px; }
 }

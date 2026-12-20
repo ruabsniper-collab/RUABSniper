@@ -16,6 +16,11 @@
 .plan-form > label:not(.plan-check) { display:grid; gap:7px; font-size:14px; font-weight:600 }
 .plan-form select.input { width:100%; min-width:0; font-size:16px; min-height:46px }
 .plan-form .plan-check { margin:0 }
+.plan-priority { border:0; margin:0; padding:0; min-width:0 }
+.plan-priority legend { padding:0; margin-bottom:7px; font-size:14px; font-weight:600 }
+.plan-priority .plan-switch { margin:0; gap:2px }
+.plan-priority button { padding:5px 3px; font-size:13px; line-height:1.25; cursor:pointer }
+.plan-priority button[aria-pressed=true] { background:var(--accent); color:var(--bg) }
 .plan-courses { border-radius:16px; border:1px solid var(--border); overflow:hidden }
 .plan-courses label {
   display:flex; gap:12px; align-items:center; padding:13px; font-size:14px;
