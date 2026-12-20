@@ -10,3 +10,20 @@ export function buildWebRegUrl(index: string, term?: Term | null): string | null
   url.searchParams.set("indexList", index);
   return url.href;
 }
+
+// Only installed mobile apps need to leave their standalone browser window.
+// Keep the original HTTPS URL intact, including zero-padded semester and index.
+export function webRegHandoff(url: string, standalone: boolean, ua: string, touchPoints: number): string | null {
+  if (!standalone || !url.startsWith("https://sims.rutgers.edu/webreg/editSchedule.htm?") || /[#;]/.test(url)) return null;
+  if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && touchPoints > 1)) {
+    // Best effort. iOS does not expose a general default-browser API to PWAs.
+    return "x-safari-" + url;
+  }
+  if (/Android/.test(ua)) {
+    // Avoid pinning to Chrome. Let Android resolve the HTTPS handler.
+    return "intent:" + url.slice("https:".length) +
+      "#Intent;scheme=https;action=android.intent.action.VIEW;S.browser_fallback_url=" +
+      encodeURIComponent(url) + ";end";
+  }
+  return null;
+}

@@ -2,7 +2,25 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createRequire } from "node:module";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { buildWebRegUrl } from "../../web/src/lib/webReg.js";
+import { buildWebRegUrl, webRegHandoff } from "../../web/src/lib/webReg.js";
+
+test("installed mobile WebReg handoffs and the Android fallback preserve the full Rutgers URL", () => {
+  for (const code of [0, 1, 7, 9]) {
+    const url = buildWebRegUrl("00286", { year: 2027, code })!;
+    for (const device of ["iPhone", "iPad", "Macintosh"]) {
+      assert.equal(webRegHandoff(url, true, device, 5), "x-safari-" + url);
+    }
+    const android = webRegHandoff(url, true, "Android", 5)!;
+    const [target, intent] = android.split("#Intent;");
+    assert.equal(target.replace(/^intent:/, "https:"), url);
+    assert.match(intent, /^scheme=https;action=android.intent.action.VIEW;/);
+    assert.equal(decodeURIComponent(intent.split("S.browser_fallback_url=")[1].split(";")[0]), url);
+    assert.doesNotMatch(intent, /package=/);
+    for (const device of ["iPhone", "Android"]) assert.equal(webRegHandoff(url, false, device, 5), null);
+    assert.equal(webRegHandoff(url, true, "Macintosh", 0), null);
+    assert.equal(webRegHandoff(url+"#Intent;end", true, "Android", 5), null);
+  }
+});
 
 test("WebReg links prefill the exact index and semester using Rutgers' published format", () => {
   assert.equal(buildWebRegUrl("13916", { year: 2027, code: 1 }),
