@@ -125,11 +125,56 @@ export function instructorSearch(query: string, allowTypo = false) {
   };
 }
 
+type SearchRow = { courses: Course; instructors?: string[] };
+const localPrefixes = new WeakMap<SearchRow[], Map<string,SearchRow[]>>();
+
+// Build in small idle slices. Publish only complete indexes, preserving catalog
+// order. Keep the original rows for numeric, unusual and fuzzy queries.
+export function indexLocalCourses(rows: SearchRow[], current: () => boolean) {
+  const buckets = new Map<string,SearchRow[]>();
+  const prefixes = new WeakMap<Course,Set<string>>();
+  let at = 0;
+  function slice() {
+    if (!current()) return;
+    const until = performance.now()+4;
+    while (at < rows.length && performance.now() < until) {
+      const row = rows[at++], c = row.courses;
+      let keys = prefixes.get(c);
+      if (!keys) {
+        const text = [c.title,c.subject_description,...c.core_codes,c.course_string].join(" ");
+        keys = new Set([...text.toLowerCase().split(/[^a-z0-9]+/),...words(text)].map(w=>w.slice(0,2)));
+        prefixes.set(c, keys);
+      }
+      const all = new Set(keys);
+      for (const name of row.instructors ?? []) {
+        for (const word of normalize(name).split(" ")) all.add(word.slice(0,2));
+      }
+      for (const key of all) {
+        if (!/^[a-z]{2}$/.test(key)) continue;
+        if (!buckets.has(key)) buckets.set(key,[]);
+        buckets.get(key)!.push(row);
+      }
+    }
+    if (at === rows.length) localPrefixes.set(rows,buckets);
+    else enqueue();
+  }
+  function enqueue() {
+    if (typeof requestIdleCallback === "function") requestIdleCallback(slice,{timeout:500});
+    else setTimeout(slice,20);
+  }
+  enqueue();
+}
+
 /** Prefer real word/prefix matches; broaden spelling only when those are empty. */
 export function filterCourseSearch<T extends {courses:Course; instructors?: string[]}>(rows:T[],query:string,scope:SearchScope="all"):T[]{
   const strict=createCourseSearch(query,scope,false);
   const professor = instructorSearch(query);
-  const exact=rows.filter(row=>strict(row.courses) || (scope === "all" && row.instructors?.some(professor)));
+  const prefix = query.trim().toLowerCase().slice(0,2);
+  // Aliases like mgmt → management can change the leading characters.
+  const index = /^[a-z]{2}/i.test(query.trim()) && !/\d/.test(query) &&
+    words(query)[0]?.startsWith(prefix) ? localPrefixes.get(rows) : null;
+  const candidates = index ? (index.get(prefix) ?? []) as T[] : rows;
+  const exact=candidates.filter(row=>strict(row.courses) || (scope === "all" && row.instructors?.some(professor)));
   if(exact.length || !canBroadenCourseSearch(query,scope))return exact;
   const tolerant=createCourseSearch(query,scope);
   const courses = rows.filter(row=>tolerant(row.courses));

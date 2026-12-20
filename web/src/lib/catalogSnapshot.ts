@@ -1,5 +1,6 @@
 import { unpackCatalog, type CatalogSnapshot } from "../../server/catalogSnapshot";
 import { seedProfessorRatings } from "./professorRatings";
+import { indexLocalCourses } from "./courseSearch";
 import type { Term } from "./term";
 import { sectionWithCourse } from "./sectionListings";
 import { FALLBACK_MS, readStoredCatalog, storeCatalog } from "./catalogStorage";
@@ -103,6 +104,7 @@ export function warmCatalogSnapshot(term: Term, force = false): Promise<void> {
       if(cache.size>=2 && !cache.has(key)) cache.delete(cache.keys().next().value!);
       cache.set(key,{data,sections,expires,byIndex:new Map(sections.map(s => [s.index_number, s]))});
       seedProfessorRatings(data.ratings,expires);
+      indexLocalCourses(sections, () => cache.get(key)?.sections === sections);
       for (const notify of listeners) notify(key);
     };
     request = (async()=>{

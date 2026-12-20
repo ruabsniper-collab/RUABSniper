@@ -136,7 +136,9 @@ async function attachRatings(sections: SectionWithCourse[], signal?: AbortSignal
     for (const match of professorRatings) {
       if (match?.num_ratings && (!professorRating || (match.avg_rating ?? 0) > (professorRating.avg_rating ?? 0))) professorRating = match;
     }
-    return { ...section, professorRating, professorRatings, ratingsUnavailable: !ratings };
+    const rated = { ...section, professorRating, professorRatings, ratingsUnavailable: !ratings };
+    if (ratings) ratedSections.set(section, rated);
+    return rated;
   });
 }
 
@@ -340,7 +342,6 @@ export async function browseSections(term: Term, signal: AbortSignal, sortByRati
         ordered = sortSectionsByRating(rated);
         if (!rated.some(s => s.ratingsUnavailable)) {
           rankedCatalogs.set(snapshot, ordered);
-          snapshot.forEach((raw, i) => ratedSections.set(raw, rated[i]));
         }
       }
     }

@@ -124,6 +124,13 @@ export function loadMySchedule(): ScheduleBlock[] {
   return getActiveSchedule().blocks;
 }
 
+// Plans are saved separately so search and existing conflict filters don't change.
+export function savePlan(blocks: ScheduleBlock[]) {
+  const sets = listSchedules();
+  writeSets([...sets, {id:randomUUID(), name:"Plan " + (sets.length + 1),
+    blocks:blocks.map(block=>({...block,id:randomUUID()}))}]);
+}
+
 export function createSchedule(name?: string): ScheduleSet {
   const sets = listSchedules();
   const created: ScheduleSet = { id: randomUUID(), name: name?.trim() || nextDefaultName(sets), blocks: [] };
