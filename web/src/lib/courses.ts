@@ -473,8 +473,8 @@ export type WatchedSection = { watch: Watch; section: SectionWithCourse | null }
  * null for a watch whose index no longer exists in the cached catalog
  * (rare, but a dropped/renumbered section shouldn't crash the whole page).
  */
-export async function getWatchedSections(): Promise<WatchedSection[]> {
-  const watches = await listWatches();
+export async function getWatchedSections(mode: "live" | "planning" = "live"): Promise<WatchedSection[]> {
+  const watches = await listWatches(mode === "planning");
   if (watches.length === 0) return [];
 
   // Watches can in principle span more than one term, so group and query
@@ -489,8 +489,8 @@ export async function getWatchedSections(): Promise<WatchedSection[]> {
 
   const sections = (await Promise.all([...byTerm.values()].map(async group => {
     const term = { year: group[0].term_year, code: group[0].term_code };
-    // The catalog supplies metadata only. Always start a fresh seat check.
-    const live = getAvailability(term).catch(() => null);
+    // Planning includes both open and closed sections and never displays live seats.
+    const live = mode === "live" ? getAvailability(term).catch(() => null) : null;
     // If the app is already restoring the catalog, use the time while
     // live seats load to avoid a second watch-metadata download.
     if (!cachedSectionSnapshot(term)) await joinCatalogLoad(term, new AbortController().signal);

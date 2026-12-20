@@ -8,9 +8,17 @@ import { bulkRows } from "./snipeGroups";
 // Search, course detail and Snipes often mount together. Share only reads
 // already in flight, invalidating immediately on a successful mutation.
 let reading: Promise<Watch[]> | undefined;
-export function listWatches(): Promise<Watch[]> {
+let recent: {rows:Watch[]; at:number} | undefined;
+export function listWatches(forPlanning = false): Promise<Watch[]> {
   if (!reading) {
-    const request = readWatches().finally(() => { if (reading === request) reading = undefined; });
+    // Only planning can reuse membership. Seat status always needs fresh data.
+    if (forPlanning && recent && performance.now() - recent.at < 30_000) {
+      return Promise.resolve(recent.rows);
+    }
+    const request: Promise<Watch[]> = readWatches().then(rows => {
+      if (reading === request) recent = {rows, at:performance.now()};
+      return rows;
+    }).finally(() => { if (reading === request) reading = undefined; });
     reading = request;
   }
   return reading;
@@ -21,6 +29,7 @@ export function onWatchChange(listener: () => void) {
 }
 function changed() {
   reading = undefined;
+  recent = undefined;
   if (typeof window !== "undefined") window.dispatchEvent(new Event("ruab-watch-change"));
 }
 

@@ -5,15 +5,15 @@
 .week-preview [data-campus="DOUGLAS/COOK"] { --campus-fill: #ccffcc; }
 .week-preview [data-campus="ONLINE"] { --campus-fill: #ff8585; }
 .week-preview [data-campus="DOWNTOWN NB"] { --campus-fill: #ffd6e8; }
-.week-campus-key { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 12px; }
+.week-campus-key { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 14px 0 10px; font-size: 12px; line-height:1.4; }
 .week-campus-key:empty { display: none; }
 .week-campus-key span { display: inline-flex; align-items: center; gap: 5px; }
 .week-campus-key span::before { content: ""; width: 11px; height: 11px; border-radius: 3px; background: var(--campus-fill); box-shadow: inset 0 0 0 1px #0002; }
 [data-theme="dark"] .week-preview { color-scheme: dark; }
 [data-theme="light"] .week-preview { color-scheme: light; }
-.week-legend { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+.week-legend { display: flex; flex-wrap:wrap; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; }
 .week-legend strong { min-width: 0; overflow-wrap: anywhere; }
-.week-legend select.input { font-size: 16px; width: auto; max-width: 55%; min-height: 42px; padding: 7px 9px; }
+.week-legend select.input { font-size: 16px; width: 100%; min-width:0; min-height: 46px; padding: 8px 12px; text-overflow:ellipsis; }
 .week-legend span { display: flex; align-items: center; gap: 6px; color: var(--proposed); font-weight: 600; }
 .week-legend span::before { content: ""; width: 9px; height: 9px; border-radius: 3px; border: 2px solid currentColor; }
 .week-warning, .week-clear { padding: 9px 12px; font-size: 13px; line-height: 1.36; border-radius: 11px; color: var(--yellow); background: var(--yellow-bg); margin: 10px 0; overflow-wrap: anywhere; }
