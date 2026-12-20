@@ -13,6 +13,19 @@ function section(index:string,day:string,rating=3,start="1000",end="1120") {
   } as SectionWithCourse;
 }
 
+test("hybrid Genetics keeps its timed meetings and rejects Friday overlap with Orgo",()=>{
+  const online = {day:"",start:"",end:"",campus:"ONLINE",building:"",room:""};
+  const genetics = (day:string) => ({...section("15204","W"),meeting_times:[
+    online,...section("15204","W",3,"1550","1710").meeting_times,
+    ...section("15204",day,3,"1035","1130").meeting_times]});
+  const orgo=section("13913","F",3,"1020","1140");
+  const religion=section("16650","H",3,"1400","1520");
+  const {plans}=optimize([[orgo],[religion],[genetics("F"), genetics("H")]],[],"days",0);
+  assert.equal(plans.length,1);
+  assert.deepEqual(plans[0].blocks.map(b=>b.day),["F","H","W","H"]);
+  assert.equal(fits({...orgo,meeting_times:[...orgo.meeting_times,{...online,campus:"BUSCH"}]},[],0),false);
+});
+
 test("smart snipes check the entire meeting list, travel and rating",()=>{
   const s=section("1","M");
   const fixed=blocksFor(section("2","T"));

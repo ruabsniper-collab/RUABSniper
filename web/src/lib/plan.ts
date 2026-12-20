@@ -3,8 +3,17 @@ import { checkConflict, type ScheduleBlock } from "./schedule";
 import { militaryToMinutes, DAY_LABELS } from "./time";
 import { matchesProfessorFilters } from "./courseSearch";
 
+export function asynchronous(m: Section["meeting_times"][number]) {
+  return m.campus?.trim().toUpperCase() === "ONLINE" && !m.day && !m.start && !m.end;
+}
+
+function meetings(s: Section) {
+  return s.meeting_times.filter(m => !asynchronous(m));
+}
+
 export function timed(s: Section) {
-  return s.meeting_times.length > 0 && s.meeting_times.every(m => {
+  const fixed = meetings(s);
+  return fixed.length > 0 && fixed.every(m => {
     const start = militaryToMinutes(m.start), end = militaryToMinutes(m.end);
     const clock = /^(?:[01]?\d|2[0-3])[0-5]\d$/;
     return m.day && Object.hasOwn(DAY_LABELS, m.day) && clock.test(m.start ?? "") && clock.test(m.end ?? "") &&
@@ -25,11 +34,11 @@ export function retainedBlocks(fixed: ScheduleBlock[], replacements: Section[]) 
 export function fits(s: Section, schedule: ScheduleBlock[], buffer: number, minRating = 0) {
   return timed(s) && (!minRating || matchesProfessorFilters(s, { minRating })) &&
     !checkConflict(s.meeting_times, schedule, undefined, buffer) &&
-    s.meeting_times.every((m,i) => i === 0 || !checkConflict([m],blocksFor(s).slice(0,i),undefined,buffer));
+    meetings(s).every((m,i) => i === 0 || !checkConflict([m],blocksFor(s).slice(0,i),undefined,buffer));
 }
 
 export function blocksFor(s: Section): ScheduleBlock[] {
-  return s.meeting_times.map((m,i) => ({
+  return meetings(s).map((m,i) => ({
     id: s.index_number + "-" + i, label: s.courses.title + " · " + s.section_number,
     courseKey: courseKey(s),
     day: m.day!, start: m.start!, end: m.end!, campus: m.campus ?? undefined
@@ -75,7 +84,7 @@ export function optimize(groups: Section[][], fixed: ScheduleBlock[], goal: Goal
     plans = [];
     for (const plan of next) {
       const signature = JSON.stringify(plan.sections.map(row =>
-        row.meeting_times.map(m=>[m.day,m.start,m.end,m.campus]).sort()));
+        meetings(row).map(m=>[m.day,m.start,m.end,m.campus]).sort()));
       if (seen.has(signature)) continue;
       if (plans.length === 48) { if (pending.length) limited = true; break; }
       seen.add(signature);
