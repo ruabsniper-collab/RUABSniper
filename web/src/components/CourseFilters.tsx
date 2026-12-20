@@ -67,7 +67,7 @@ export function CourseFilters({ value: v, onChange, onDone, options, optionsLoad
         <option value="rating">Top professors</option><option value="gpa">Highest GPA</option><option value="default">Course order</option>
       </select></label>
       <button className="refinement-fold" aria-controls="search-refinements" aria-expanded={!collapsed} onClick={() => setCollapsed(!collapsed)}>
-        <SettingsIcon />Filters{count > 0 && <b>{count}</b>}
+        <SettingsIcon />{collapsed ? "Filters" : "Close"}{collapsed && count > 0 && <b>{count}</b>}
       </button>
     </div>
 
@@ -95,9 +95,9 @@ export function CourseFilters({ value: v, onChange, onDone, options, optionsLoad
     <div className="discovery-refinements">
     <section className="catalog-pickers" aria-label="Browse by subject and core">
       <div className="professor-quick-controls">
-        <label><span>Rating count</span><select className="input" aria-label="Number of ratings" value={v.minRatingCount} onChange={e => onChange({ minRatingCount: Number(e.target.value) })}>
+        <label><span>RMP ratings</span><select className="input" aria-label="Number of ratings" value={v.minRatingCount} onChange={e => onChange({ minRatingCount: Number(e.target.value) })}>
           <option value={0}>Any count</option><option value={1}>1+ rating</option>{[5, 10, 20, 50, 100].map(n => <option key={n} value={n}>{n}+ ratings</option>)}</select></label>
-        <label><span>Minimum course GPA</span><select className="input" aria-label="Minimum course GPA" value={v.minGpa ?? ""}
+        <label><span>Minimum GPA</span><select className="input" aria-label="Minimum course GPA" value={v.minGpa ?? ""}
           onChange={e => onChange({ minGpa: e.target.value === "" ? null : Number(e.target.value) })}>
           <option value="">Any GPA</option>{[2, 2.5, 3, 3.5].map(gpa => <option key={gpa} value={gpa}>{gpa.toFixed(1)}+</option>)}
         </select></label>
@@ -110,7 +110,7 @@ export function CourseFilters({ value: v, onChange, onDone, options, optionsLoad
           {!collapsed && options.subjects.map(subject => <option key={subject.code} value={subject.code}>{subject.name} · {subject.code}</option>)}
         </select>
       </label>
-      <details className="core-disclosure" open>
+      <details className="core-disclosure">
         <summary><span>Core requirements</span><small>{v.coreCodes.length ? v.coreCodes.join(", ") : "Any core"}</small><span className="disclosure-chevron" aria-hidden="true">⌄</span></summary>
         <fieldset className="core-picker"><legend className="visually-hidden">Choose core requirements</legend>
         {optionsLoading ? <div className="core-loading" role="status">Loading core codes…</div> :

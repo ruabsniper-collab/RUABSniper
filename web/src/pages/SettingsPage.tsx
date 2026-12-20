@@ -98,6 +98,13 @@ function AlertsPanel({ active }: { active: boolean }) {
     {testSent && status === "subscribed" && <p className="settings-test-sent" role="status">
       Test sent. Look for “RUAB Sniper test notification” on this device to confirm delivery.
     </p>}
+    {!window.matchMedia("(display-mode: standalone)").matches && !(navigator as Navigator & { standalone?: boolean }).standalone &&
+      <details className="settings-help">
+        <summary>Add RUAB to your Home Screen</summary>
+        <p className="hint"><strong>iPhone or iPad</strong> · In Safari, tap Share → Add to Home Screen → Add.</p>
+        <p className="hint"><strong>Android</strong> · In Chrome, open the ⋮ menu and choose Add to Home screen or Install app.</p>
+        <p className="hint">Open RUAB from the new icon. Check your snipes and send a test notification from Settings.</p>
+      </details>}
     <details className="settings-help">
       <summary>Missing or silent alerts?</summary>
       <p className="hint"><strong>iPhone</strong> · Open RUAB from the Home Screen. In Settings → Notifications → RUAB Sniper, check Lock Screen, Banners and Sounds.</p>

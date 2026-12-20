@@ -28,10 +28,20 @@ export function SmartSnipe({rows,busy,disabled,save,close}:{
   const schedule = sets?.find(s=>s.id===id);
   const fixed = schedule?.blocks ?? [];
   const other = retainedBlocks(fixed,rows);
-  const matches = rows.filter(s=>schedule ? fits(s,swap?other:fixed,buffer,rating) :
-    !rating || matchesProfessorFilters(s,{minRating:rating}));
-  const unknown = rows.filter(s=>!schedulable(s)).length;
-  const tags = <div className="plan-tags">{matches.map(s=><span key={s.index_number}>Sec {s.section_number}{fullyAsync(s) && " · Async"}</span>)}</div>;
+  const matches: Section[] = [];
+  const skipped: { section: Section; reason: string }[] = [];
+  for (const section of rows) {
+    let reason = "";
+    if (rating && !matchesProfessorFilters(section, { minRating: rating })) {
+      reason = matchesProfessorFilters(section, { requireRmpMatch: true }) ? "Below minimum rating" : "No RMP match";
+    } else if (schedule && !schedulable(section)) reason = "Missing meeting times";
+    else if (schedule && !fits(section, swap ? other : fixed, buffer)) reason = "Time or travel conflict";
+    if (reason) skipped.push({ section, reason });
+    else matches.push(section);
+  }
+  const tags = (sections: Section[]) => <div className="plan-tags">{sections.map(s=>
+    <span key={s.index_number}>Sec {s.section_number}{fullyAsync(s) && " · Async"}</span>
+  )}</div>;
   return <Sheet title="Smart snipe" subtitle={rows[0]?.courses.title} busy={busy} onClose={close}
     actions={<button className="btn" disabled={busy || disabled || !matches.length} onClick={()=>save(matches)}>
       {busy ? "Saving…" : matches.length ? "Snipe "+matches.length+(matches.length===1?" section":" sections") : "No matching sections"}
@@ -52,12 +62,21 @@ export function SmartSnipe({rows,busy,disabled,save,close}:{
         onChange={e=>setSwap(e.target.checked)}/>Ignore my current section of this course</label>}
     </fieldset>
     <div className="plan-summary" role="status">
-      <strong>{matches.length} of {rows.length} sections match</strong>
-      <small>Includes open and closed sections. Existing snipes stay unchanged.</small>
-      {schedule && unknown>0 && <small>Excluded {unknown} without complete meeting times.</small>}
+      <strong>{matches.length ? "Sections to add" : "No sections match"}</strong>
+      <small>{matches.length ? "Includes open and closed sections. Your existing snipes stay unchanged." :
+        rating ? "Try a lower minimum rating." : "Check your schedule and travel time."}</small>
+      {!matches.length && <button type="button" className="filter-reset" disabled={busy}
+        onClick={()=>{setRating(0); choose(""); setSwap(false); setBuffer(MIN_TRAVEL)}}>Clear preferences</button>}
     </div>
-    {matches.length > 8 ? <details className="plan-matches">
-      <summary>View matching sections</summary>{tags}
-    </details> : tags}
+    {matches.length > 0 && tags(matches.slice(0, 8))}
+    {matches.length > 8 && <details className="plan-matches">
+      <summary>More matches ({matches.length - 8})</summary>{tags(matches.slice(8))}
+    </details>}
+    {!!skipped.length && <details className="plan-matches skipped-sections">
+      <summary>Why {skipped.length} {skipped.length === 1 ? "section was" : "sections were"} skipped</summary>
+      {skipped.map(({section,reason}) => <div key={section.index_number}>
+        <strong>Sec {section.section_number}</strong><span>{reason}</span>
+      </div>)}
+    </details>}
   </Sheet>;
 }
