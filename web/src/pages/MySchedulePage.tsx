@@ -14,12 +14,14 @@ import { PageHeader } from "../components/PageHeader";
 import { ScheduleEditor } from "../components/ScheduleEditor";
 import "./schedule.css";
 
+const PlanSheet = lazy(()=>import("../components/PlanSheet"));
 const ScreenshotImport = lazy(() => import("../components/ScreenshotImport").then(m => ({ default: m.ScreenshotImport })));
 const DAY_NAMES: Record<string, string> = {
   M: "Monday", T: "Tuesday", W: "Wednesday", H: "Thursday", F: "Friday", S: "Saturday", U: "Sunday",
 };
 
 export function MySchedulePage() {
+  const [planning,setPlanning] = useState(false);
   const preview = useContext(PreviewContext);
   const { pathname } = useLocation();
   const [schedules, setSchedules] = useState<ScheduleSet[]>([]);
@@ -134,8 +136,15 @@ export function MySchedulePage() {
         </>}
       </div>
       <div className={count ? "agenda-layout" : "agenda-start"}>
+        <div className="plan-tools">
+          {count > 0 && <button className="plan-link" onClick={()=>preview({})}>Week view</button>}
+          <button className="plan-link" onClick={()=>setPlanning(true)}>Plan my week</button>
+        </div>
+        {planning && pathname === "/schedule" && <Suspense fallback={<p role="status">Loading planner…</p>}>
+          <PlanSheet schedules={schedules} close={()=>{setPlanning(false);refresh();}} />
+        </Suspense>}
         {count > 0 && <div className="schedule-blocks">
-          <button className="btn btn-secondary" onClick={() => preview({})}>Week view</button>
+
           {Array.from(agenda, ([day, meetings]) => <section key={day} className="agenda-day">
             <h2>{DAY_NAMES[day]}</h2>
             {meetings.map(item => {

@@ -12,15 +12,26 @@ export function timed(s: Section) {
   });
 }
 
+export function courseKey(s: Section) {
+  return s.courses.subject_code + ":" + s.courses.course_number;
+}
+
+// Only an explicit replacement removes the saved meetings for that course.
+export function retainedBlocks(fixed: ScheduleBlock[], replacements: Section[]) {
+  const keys = new Set(replacements.map(courseKey));
+  return fixed.filter(b => !b.courseKey || !keys.has(b.courseKey));
+}
+
 export function fits(s: Section, schedule: ScheduleBlock[], buffer: number, minRating = 0) {
   return timed(s) && (!minRating || matchesProfessorFilters(s, { minRating })) &&
-    !checkConflict(s.meeting_times, schedule, undefined, buffer);
+    !checkConflict(s.meeting_times, schedule, undefined, buffer) &&
+    s.meeting_times.every((m,i) => i === 0 || !checkConflict([m],blocksFor(s).slice(0,i),undefined,buffer));
 }
 
 export function blocksFor(s: Section): ScheduleBlock[] {
   return s.meeting_times.map((m,i) => ({
     id: s.index_number + "-" + i, label: s.courses.title + " · " + s.section_number,
-    courseKey: s.courses.subject_code + ":" + s.courses.course_number,
+    courseKey: courseKey(s),
     day: m.day!, start: m.start!, end: m.end!, campus: m.campus ?? undefined
   }));
 }
@@ -37,7 +48,8 @@ export function optimize(groups: Section[][], fixed: ScheduleBlock[], goal: Goal
   const choices = groups.map(g => g.filter(s => fits(s, fixed, buffer))).sort((a,b) => a.length-b.length);
   const term = choices[0]?.[0];
   if (!term) return { plans: [], limited };
-  for (const options of choices) {
+  for (const [step, options] of choices.entries()) {
+    const pending = choices.slice(step + 1);
     const next: Plan[] = [];
     for (const s of options) {
       if (s.term_year !== term.term_year || s.term_code !== term.term_code) continue;
@@ -45,6 +57,9 @@ export function optimize(groups: Section[][], fixed: ScheduleBlock[], goal: Goal
       for (const p of plans) {
         if (checkConflict(s.meeting_times,p.blocks,undefined,buffer)) continue;
         const blocks = p.blocks.concat(meetings);
+        // Eliminate dead ends before trimming the frontier.
+        if (pending.some(group => !group.some(other =>
+          !checkConflict(other.meeting_times,blocks,undefined,buffer)))) continue;
         const sections = p.sections.concat(s);
         const days = new Set(blocks.map(b => b.day)).size;
         const earliest = Math.min(...blocks.map(b => militaryToMinutes(b.start) ?? 1440));
@@ -54,8 +69,18 @@ export function optimize(groups: Section[][], fixed: ScheduleBlock[], goal: Goal
       }
     }
     next.sort((a,b) => b.score-a.score);
-    if (next.length > 48 && options !== choices.at(-1)) limited = true;
-    plans = next.slice(0,48);
+    // Parallel lab sections often have identical hours. Keep the highest
+    // scoring representative of each timetable, rather than 48 clones.
+    const seen = new Set<string>();
+    plans = [];
+    for (const plan of next) {
+      const signature = JSON.stringify(plan.sections.map(row =>
+        row.meeting_times.map(m=>[m.day,m.start,m.end,m.campus]).sort()));
+      if (seen.has(signature)) continue;
+      if (plans.length === 48) { if (pending.length) limited = true; break; }
+      seen.add(signature);
+      plans.push(plan);
+    }
     if (!plans.length) break;
   }
   return { plans: plans.slice(0,3), limited };

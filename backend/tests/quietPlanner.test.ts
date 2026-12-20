@@ -65,3 +65,25 @@ test("Rutgers travel exceptions work in both directions, with stricter overrides
   assert.equal(travelConflict("College Ave","Douglass/Cook",39),true);
   assert.equal(travelConflict("College Ave","Douglass/Cook",40),false);
 });
+
+test("a chosen replacement frees only its own slots, leaving the saved week intact",async()=>{
+  const {retainedBlocks}=await import("../../web/src/lib/plan.js");
+  const monday=section("1","M");
+  const fixed=[...blocksFor(monday),{...blocksFor(section("2","W"))[0],courseKey:"119:116"}];
+  assert.equal(fits(monday,fixed,0),false);
+  const keep=retainedBlocks(fixed,[monday]);
+  assert.equal(keep.length,1);
+  assert.equal(fixed.length,2);
+  assert.equal(optimize([[monday]],keep,"days",0).plans[0].blocks.length,2);
+  assert.equal(optimize([[section("3","W")]],keep,"days",0).plans.length,0);
+});
+
+test("parallel sections cannot crowd a compatible week out of the first 48",()=>{
+  const same=Array.from({length:60},(_,i)=>section(String(i),"M",5));
+  const tue=section("61","T",3);
+  const next=Array.from({length:62},(_,i)=>section(String(i+62),"M",4));
+  const {plans}=optimize([[...same,tue],next],[],"rating",0);
+  assert.equal(plans.length,1);
+  assert.equal(plans[0].sections[0],tue);
+  assert.equal(fits({...tue,meeting_times:tue.meeting_times.concat(tue.meeting_times)},[],0),false);
+});
