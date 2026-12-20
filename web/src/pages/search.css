@@ -165,3 +165,24 @@
 .course-search .search-results-header { align-items:center; gap:8px }
 .course-search .search-results-header h2 { letter-spacing:-.02em }
 .course-search .search-result-count { padding:5px 10px; font-variant-numeric:tabular-nums }
+.exact-course {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  min-height: 48px;
+  padding: 10px 14px;
+  margin-bottom: 12px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
+  background: color-mix(in srgb, var(--accent) 8%, var(--card-bg));
+  text-decoration: none;
+  font-size: .875rem;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.exact-course > span { margin-left: auto; color: var(--accent); font-weight: 650; }
+.exact-course:is(:hover, :focus-visible) { border-color: var(--accent); }
+
+.exact-course small { color: var(--muted); font-size: .8125rem; font-weight: 500; margin-left: 4px; }

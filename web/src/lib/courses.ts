@@ -6,7 +6,7 @@ import { checkConflict, type ScheduleBlock } from "./schedule";
 import { militaryToMinutes } from "./time";
 import { listWatches } from "./watches";
 import { applyAvailability, filterByAvailability, getAvailability, verifyAvailability, type AvailabilityFilter } from "./availability";
-import { courseSearchFilter, matchesCatalogFilters, filterCourseSearch, canBroadenCourseSearch, matchesProfessorFilters, sortSectionsByRating, type SearchScope } from "./courseSearch";
+import { byCatalogOrder, courseSearchFilter, matchesCatalogFilters, filterCourseSearch, canBroadenCourseSearch, matchesProfessorFilters, sortSectionsByRating, type SearchScope } from "./courseSearch";
 import { filterAndSortByGpa, loadGradeSummaries } from "./gradeSummaries";
 import { loadProfessorRatings } from "./professorRatings";
 import { cachedIndex, cachedBrowseOrder, cachedSectionSnapshot, cachedCourseSnapshot, warmCatalogSnapshot, joinCatalogLoad } from "./catalogSnapshot";
@@ -329,7 +329,8 @@ const rankedCatalogs = new WeakMap<SectionWithCourse[], SectionWithCourse[]>();
 export async function browseSections(term: Term, signal: AbortSignal, sortByRating = false, availability: AvailabilityFilter = "all", onPreview?: (sections: SectionWithCourse[]) => void, onUsedSnapshot?: () => void): Promise<SectionWithCourse[]> {
   const availabilityRequest = getAvailability(term, signal).catch(() => null);
   if (!cachedSectionSnapshot(term)) await joinCatalogLoad(term, signal);
-  const snapshot = cachedBrowseOrder(term);
+  // Break rating ties in catalog order without sorting the entire semester twice.
+  const snapshot = sortByRating ? cachedSectionSnapshot(term) : cachedBrowseOrder(term);
   if (snapshot) {
     onUsedSnapshot?.();
     let ordered = snapshot;
@@ -339,7 +340,7 @@ export async function browseSections(term: Term, signal: AbortSignal, sortByRati
       else {
         const rated = await attachRatings(snapshot, signal);
         signal.throwIfAborted();
-        ordered = sortSectionsByRating(rated);
+        ordered = sortSectionsByRating(rated, byCatalogOrder);
         if (!rated.some(s => s.ratingsUnavailable)) {
           rankedCatalogs.set(snapshot, ordered);
         }
