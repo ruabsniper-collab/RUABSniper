@@ -17,6 +17,9 @@ import { PageHeader } from "../components/PageHeader";
 import { filterSnipes, indexSnipes, verifiedSnipes, watchTerm, type SnipeSort, type SnipeStatus } from "../lib/snipeList";
 import { usePushStatus } from "../lib/usePushStatus";
 import "./snipes.css";
+import { lazy, Suspense } from "react";
+import type { SectionWithCourse } from "../types/db";
+const PlanSheet = lazy(() => import("../components/PlanSheet"));
 
 function watchLabel({ watch, section }: WatchedSection): string {
   return section
@@ -76,6 +79,8 @@ export function WatchesPage() {
   const [removing, setRemoving] = useState<WatchedSection[] | null>(null);
   const [saving, setSaving] = useState(false);
   const [watched, setWatched] = useState<WatchedSection[]>([]);
+  const [planning,setPlanning] = useState<SectionWithCourse[] | null>(null);
+  useEffect(()=>{ if (!active) setPlanning(null); },[active]);
   const [query, setQuery] = useState("");
   const [semester, setSemester] = useState("");
   const [sort, setSort] = useState<SnipeSort>("recent");
@@ -239,6 +244,11 @@ export function WatchesPage() {
           <span>{pushCheckFailed ? "Couldn’t check seat alerts" : pushStatus === "repair" ? "Reconnect seat alerts" : "Seat alerts are off on this device"}</span>
           <strong>Settings →</strong>
         </Link>}
+        {rows.some(r=>r.section) && <button className="plan-link plan-launch" onClick={() =>
+          setPlanning(rows.flatMap(r=>r.section ? [r.section] : []))}>Plan my week <span>From shown snipes →</span></button>}
+        {planning && <Suspense fallback={<p role="status">Loading planner…</p>}>
+          <PlanSheet rows={planning} close={()=>setPlanning(null)} />
+        </Suspense>}
         <div className="snipe-layout">
           <strong>{grouped ? groups.length + (groups.length === 1 ? " course" : " courses") : rows.length + (rows.length === 1 ? " section" : " sections")}</strong>
           <div role="group" aria-label="Group snipes">

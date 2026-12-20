@@ -19,7 +19,7 @@ function clock(minute: number) {
   return (h % 12 || 12) + ":" + String(minute % 60).padStart(2, "0") + (h % 24 < 12 ? " AM" : " PM");
 }
 
-export default function WeekPreview({ section, buffer }: { section?: SectionWithCourse; buffer?: number }) {
+export default function WeekPreview({ section, buffer, draft }: { section?: SectionWithCourse; buffer?: number; draft?: import("../lib/schedule").ScheduleBlock[] }) {
   const [saved] = useState(() => {
     try {
       const sets = listSchedules();
@@ -29,7 +29,7 @@ export default function WeekPreview({ section, buffer }: { section?: SectionWith
   const [id, setId] = useState(saved?.id);
   const [selected, setSelected] = useState("");
   if (!saved) return <p role="alert">Couldn’t read your saved schedule. Check browser storage and try again.</p>;
-  const schedule = saved.sets.find(s => s.id === id)!;
+  const schedule = draft ? {name:"Suggested week", blocks:draft} : saved.sets.find(s => s.id === id)!;
   const plan = weekPlan(schedule.blocks, section, buffer);
   const { first, last, weekdays, days, alerts } = plan;
   const active = weekdays.includes(selected) ? selected :
@@ -39,7 +39,7 @@ export default function WeekPreview({ section, buffer }: { section?: SectionWith
   const hours = last - first;
   return <div className="week-preview">
     <div className="week-legend">
-      {saved.sets.length > 1 ? <select className="input" value={id} onChange={e => setId(e.target.value)} aria-label="Preview against schedule">
+      {!draft && saved.sets.length > 1 ? <select className="input" value={id} onChange={e => setId(e.target.value)} aria-label="Preview against schedule">
         {saved.sets.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
       </select> : <strong>{schedule.name}</strong>}
       {section && <span>Proposed section</span>}

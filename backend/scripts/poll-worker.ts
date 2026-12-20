@@ -77,6 +77,15 @@ async function main() {
   const ping = heartbeatUrl(process.env.WORKER_HEARTBEAT_URL);
   if (process.env.WORKER_HEARTBEAT_URL && !ping) console.warn("[health] invalid monitor URL, monitoring disabled");
   const stopMonitor = ping ? startMonitor(health, ping) : undefined;
+  // Independent of seat history and notification delivery. Never block the feed.
+  const standby = process.env.POLL_STANDBY === "true" ? setInterval(async () => {
+    if (!health.ready(Date.now())) return;
+    try {
+      const {data,error} = await supabaseAdmin.rpc("poll_primary_ready", {renew:true})
+        .abortSignal(AbortSignal.timeout(5000));
+      if (error || data !== true) throw new Error();
+    } catch { console.warn("[health] backup may be polling: heartbeat failed"); }
+  }, 60_000) : undefined;
   if (ping) console.log("[health] external monitoring enabled");
   const history = process.env.SEAT_HISTORY_ENABLED === "true" ? new SeatObservations(async batch => {
     const { error } = await supabaseAdmin.from("seat_openings").upsert(batch)
@@ -172,6 +181,7 @@ async function main() {
   }
 
   stopMonitor?.();
+  if (standby) clearInterval(standby);
   clearInterval(historyTimer);
   clearInterval(pruneTimer);
   await feeds.close();

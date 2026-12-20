@@ -78,3 +78,25 @@
 .group-actions a { color:var(--accent); text-decoration:none; }
 .btn.snipe-all { width: 100%; min-height: 46px; margin-bottom: 12px; gap: 8px; white-space: normal; }
 .btn.snipe-all[data-done="true"] { color: var(--green); background: var(--green-bg); opacity: 1; }
+.bulk-actions { display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap }
+.bulk-actions .btn.snipe-all { flex:1 1 140px; margin:0; min-width:0 }
+.plan-link,.plan-tags button,.plan-tags span {
+  border:1px solid var(--border); background:var(--card-bg); color:var(--text);
+  font:inherit; font-size:14px; font-weight:600; border-radius:14px; padding:10px 14px;
+}
+.plan-link,.plan-tags button { min-height:44px; cursor:pointer }
+.plan-launch { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; margin:12px 0 }
+.plan-launch span,.plan-tags button[aria-pressed=true] { color:var(--accent) }
+.plan-launch span { font-size:12px }
+.plan-tags button[aria-pressed=true] { background:var(--accent-bg); border-color:currentColor }
+.plan-controls { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(142px,100%),1fr)); gap:12px }
+.plan-controls label { display:grid; gap:6px; font-size:13px; min-width:0; font-weight:600 }
+.plan-controls select.input { min-width:0; width:100%; padding-inline:8px; font-size:16px }
+.plan-tags { display:flex; gap:6px; flex-wrap:wrap }
+.plan-tags span { padding:6px 10px; font-size:13px }
+.plan-note,.plan-row small { color:var(--muted); line-height:1.5; font-size:13px }
+.plan-row { display:grid; gap:5px; padding-top:14px; margin-top:14px; border-top:1px solid var(--border); font-size:14px; overflow-wrap:anywhere }
+.plan-choices,.plan-check { margin-bottom:14px; font-size:14px; overflow-wrap:anywhere }
+.plan-choices summary { padding:12px 0; cursor:pointer; font-weight:600 }
+.plan-choices label,.plan-check { display:flex; gap:10px; align-items:center; min-height:42px }
+.plan-choices input,.plan-check input { width:18px; height:18px; flex:none; accent-color:var(--accent) }

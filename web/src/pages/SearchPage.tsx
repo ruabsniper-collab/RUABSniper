@@ -293,7 +293,7 @@ export function SearchPage() {
     priorQuery.current = query;
     // Only debounce keystrokes. A filter tap, term change or newly available
     // local catalog can run right away, even when there is text in the box.
-    scheduled.current = setTimeout(runSearch, typing ? cachedCatalogSnapshot(term) ? 45 : 170 : 0);
+    scheduled.current = setTimeout(runSearch, typing ? cachedCatalogSnapshot(term) ? 12 : 170 : 0);
     return () => {
       if (scheduled.current !== null) clearTimeout(scheduled.current);
       scheduled.current = null;

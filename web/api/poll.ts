@@ -42,7 +42,8 @@ const pushTransport = new PushTransport();
 // with several known advisories, none of which actually run in production
 // since this is a type-only import anyway (Vercel's platform provides the
 // real runtime regardless of what we depend on here).
-type VercelRequest = { query: Record<string, string | string[] | undefined> };
+import { shouldStandDown } from "../server/standby.js";
+type VercelRequest = { query: Record<string, string | string[] | undefined>; headers?: { authorization?: string } };
 type VercelResponse = { status: (code: number) => { json: (body: unknown) => void } };
 
 const REQUEST_TIMEOUT_MS = 20_000;
@@ -87,7 +88,7 @@ type WatchRow = {
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const labelLookup = createCycleLookup<string>();
   const secret = process.env.POLL_SECRET;
-  if (!secret || req.query.secret !== secret) {
+  if (!secret || (req.query.secret !== secret && req.headers?.authorization !== "Bearer " + secret)) {
     res.status(401).json({ error: "Unauthorized" });
     return;
   }
@@ -99,6 +100,11 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return;
   }
   const supabaseAdmin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
+  if (process.env.POLL_STANDBY === "true" && await shouldStandDown(() =>
+    supabaseAdmin.rpc("poll_primary_ready", {renew:false}).abortSignal(AbortSignal.timeout(3000)))) {
+    res.status(200).json({ standby:true, checked:0 });
+    return;
+  }
 
   const vapidPublicKey = process.env.VAPID_PUBLIC_KEY;
   const vapidPrivateKey = process.env.VAPID_PRIVATE_KEY;

@@ -142,6 +142,12 @@ export function RegisterPage() {
         </a> : <button className="btn" style={{ minHeight: 52, fontSize: 16 }} disabled>
           {loading ? "Loading registration link…" : "Registration link unavailable"}
         </button>}
+        {webRegUrl && <button className="plan-link" onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(webRegUrl);
+            showToast("WebReg link copied. Paste it in your browser.", "success");
+          } catch { showToast("Press and hold Open in WebReg to copy its link."); }
+        }}>Copy WebReg link</button>}
         <button className="btn btn-secondary" onClick={copyIndex} disabled={!/^\d{1,6}$/.test(indexNumber)}>
           {copied ? "Copied!" : "Copy index only"}
         </button>
