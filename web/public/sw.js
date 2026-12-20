@@ -72,6 +72,17 @@ self.addEventListener("push", (event) => {
   }));
   event.waitUntil(traceTest("sw-push", target));
 });
+// Request the HTTPS destination directly during the notification gesture.
+// Never pass an arbitrary notification-provided destination to openWindow.
+function androidWebReg(target) {
+  if (!/Android/i.test(self.navigator?.userAgent || "") || target.pathname !== "/register") return null;
+  const params = target.searchParams;
+  if (!params.get("label") || params.has("notificationTest")) return null;
+  const index = params.get("index"), year = params.get("year"), code = params.get("code");
+  if (!/^\d{4,6}$/.test(index) || !/^[1-9]\d{3}$/.test(year) || !/^[0179]$/.test(code)) return null;
+  return "https://sims.rutgers.edu/webreg/editSchedule.htm?login=cas&semesterSelection=" +
+    code + year + "&indexList=" + index;
+}
 function navigateInApp(client, intent) {
   const channel = new MessageChannel();
   return new Promise((resolve) => {
@@ -98,6 +109,17 @@ self.addEventListener("notificationclick", (event) => {
   latestClickId = intent.id;
   event.waitUntil((async () => {
     try {
+      const webReg = androidWebReg(target);
+      if (webReg) {
+        try {
+          // A successful cross-origin navigation resolves to null.
+          await self.clients.openWindow(webReg);
+          return;
+        } catch {
+          if (latestClickId !== intent.id) return;
+          // Continue with RUAB's exact-section route and manual button.
+        }
+      }
       // Some installed-app launches resume at the manifest's home URL.
       // Save the section so bootstrap/foreground handling can recover it.
       const [, windows] = await Promise.all([

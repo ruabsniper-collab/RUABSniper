@@ -11,15 +11,17 @@ test("iPhone seat taps launch Safari once on startup or resume and leave other v
   const script = html.match(/<script id="iphone-seat-handoff">([\s\S]*?)<\/script>/)![1];
   const path = "/register?index=00286&label=Chemistry&year=2027&code=0";
   const dest = "x-safari-" + buildWebRegUrl("00286", {year:2027,code:0});
-  function simulate(start: string, type = "navigate", standalone = true, userAgent = "iPhone") {
+  function simulate(start: string, type = "navigate", standalone = true, userAgent = "iPhone", hidden = false) {
     const sent: string[] = [];
     const origin = "https://ruabsniper.xyz";
     let tap!: (event: {detail:{url:string;id:string}})=>void;
-    runInNewContext(script, { URL, navigator:{standalone,userAgent},
+    let flush!: ()=>void;
+    const document = {hidden, addEventListener:(_:string, fn:typeof flush)=>{flush=fn}};
+    runInNewContext(script, { URL, document, navigator:{standalone,userAgent},
       location:{origin,href:origin+start,assign:(url:string)=>sent.push(url)},
       performance:{now:()=>50,getEntriesByType:()=>[{type}]},
-      window:{addEventListener:(_:string, fn:typeof tap)=>{tap=fn}} });
-    return {sent, resume:(id:string)=>tap({detail:{url:path,id}})};
+      window:{addEventListener:(event:string, fn:typeof tap)=>{if(event==="ruab-seat-tap") tap=fn}} });
+    return {sent, resume:(id:string,url=path)=>tap({detail:{url,id}}), show:()=>{document.hidden=false;flush()}};
   }
   const cold = simulate(path);
   assert.deepEqual(cold.sent,[dest]);
@@ -30,6 +32,18 @@ test("iPhone seat taps launch Safari once on startup or resume and leave other v
   warm.resume("second");
   warm.resume("second");
   assert.deepEqual(warm.sent,[dest]);
+  const background = simulate("/watches","navigate",true,"iPhone",true);
+  background.resume("older",path.replace("00286","13913"));
+  background.resume("current");
+  assert.deepEqual(background.sent,[]);
+  background.show();
+  background.show();
+  background.resume("current");
+  assert.deepEqual(background.sent,[dest]);
+  const locked = simulate(path,"navigate",true,"iPhone",true);
+  assert.deepEqual(locked.sent,[]);
+  locked.show();
+  assert.deepEqual(locked.sent,[dest]);
   for (const type of ["reload","back_forward"]) assert.deepEqual(simulate(path,type).sent,[]);
   for (const bad of [path+"&notificationTest=1",path.replace("00286","abc"),path.replace("code=0","code=5"),
     path.replace("label=","other="),"/settings"]) assert.deepEqual(simulate(bad).sent,[]);
