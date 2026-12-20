@@ -16,6 +16,10 @@ function section(index:string,day:string,rating=3,start="1000",end="1120") {
 test("smart snipes check the entire meeting list, travel and rating",()=>{
   const s=section("1","M");
   const fixed=blocksFor(section("2","T"));
+  const transfer = {...fixed[0],day:"M",campus:"COLLEGE AVENUE",start:"1200",end:"1320"};
+  assert.ok(fits(s,[transfer],40));
+  assert.ok(!fits(s,[transfer],45));
+  assert.ok(!fits(s,[{...transfer,start:"1159"}],0));
   assert.ok(fits(s,fixed,0,3));
   assert.ok(!fits(s,fixed,0,4));
   assert.ok(!fits({...s,meeting_times:[]},[],0));
@@ -48,4 +52,16 @@ test("backup runs unless a successful heartbeat check confirms health",async()=>
   for (const data of [false,null,undefined,"true"]) assert.equal(await shouldStandDown(async()=>({data,error:null})),false);
   assert.equal(await shouldStandDown(async()=>({data:true,error:"failure"})),false);
   assert.equal(await shouldStandDown(async()=>{throw Error("timeout")}),false);
+});
+
+test("Rutgers travel exceptions work in both directions, with stricter overrides",async()=>{
+  const {travelConflict} = await import("../../web/src/lib/campus.js");
+  for(const [a,b] of [["Busch","Livingston"],["College Ave","Downtown New Brunswick"]]){
+    assert.equal(travelConflict(a,b,29),true);
+    assert.equal(travelConflict(a,b,30),false);
+    assert.equal(travelConflict(b,a,30),false);
+    assert.equal(travelConflict(a,b,30,40),true);
+  }
+  assert.equal(travelConflict("College Ave","Douglass/Cook",39),true);
+  assert.equal(travelConflict("College Ave","Douglass/Cook",40),false);
 });

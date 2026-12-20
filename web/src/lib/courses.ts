@@ -51,7 +51,7 @@ export type SearchFilters = {
   credits?: number; // exact match against Course.credits -- CREDITS_OPTIONS above
   hideScheduleConflicts?: boolean;
   mySchedule?: ScheduleBlock[];
-  travelBufferMinutes?: number; // also flag a same-day, different-campus gap smaller than this as a conflict (0/undefined = off)
+  travelBufferMinutes?: number; // also flag a same-day, different-campus gap smaller than this as a conflict
   days?: string[]; // M/T/W/H/F/S/U -- every one of a section's real meeting days must be in this set
   earliestStart?: string; // "HHMM" 24h -- no meeting may start before this
   latestEnd?: string; // "HHMM" 24h -- no meeting may end after this
@@ -303,7 +303,7 @@ async function matchSections(filters: SearchFilters, signal: AbortSignal, snapsh
   if (filters.hideScheduleConflicts && filters.mySchedule?.length) {
     sections = sections.filter((s) => {
       const sectionCourseKey = `${s.courses.subject_code}:${s.courses.course_number}`;
-      return !checkConflict(s.meeting_times, filters.mySchedule!, sectionCourseKey, filters.travelBufferMinutes ?? 0);
+      return !checkConflict(s.meeting_times, filters.mySchedule!, sectionCourseKey, filters.travelBufferMinutes);
     });
   }
 

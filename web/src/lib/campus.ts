@@ -53,3 +53,18 @@ export const LOCATION_OPTIONS: { value: string; label: string }[] = [
   { value: "CAMDEN COUNTY COLLEGE", label: "Camden County College" },
   { value: "STUDY ABROAD", label: "Study Abroad" },
 ];
+
+// Zero selects the campus-specific Rutgers rule, never zero travel time.
+export const MIN_TRAVEL = 0;
+export const TRAVEL_OPTIONS = [MIN_TRAVEL, 40, 45, 60];
+
+export function travelConflict(a: string | null | undefined, b: string | null | undefined, gap: number, minimum = MIN_TRAVEL) {
+  if (gap >= Math.max(40, minimum)) return false;
+  const from = normalizeCampusName(a) ?? a?.trim().toUpperCase();
+  const to = normalizeCampusName(b) ?? b?.trim().toUpperCase();
+  if (!from || !to || from === to || from === CAMPUS_VALUES.ONLINE || to === CAMPUS_VALUES.ONLINE) return false;
+  const { BUSCH, LIVINGSTON, COLLEGE_AVENUE, DOWNTOWN } = CAMPUS_VALUES;
+  const pair = (x:string,y:string) => (from===x && to===y) || (from===y && to===x);
+  const required = pair(BUSCH,LIVINGSTON) || pair(COLLEGE_AVENUE,DOWNTOWN) ? 30 : 40;
+  return gap < Math.max(required,minimum);
+}

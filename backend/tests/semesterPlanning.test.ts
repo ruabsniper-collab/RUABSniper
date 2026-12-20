@@ -53,9 +53,10 @@ test("weekly preview separates overlaps but reuses the full width for adjacent m
 });
 
 test("weekly travel warnings respect campus, buffer and online classes", () => {
-  const early = {...block,start:"0830",end:"0950",campus:"Livingston"};
+  const early = {...block,start:"0830",end:"0950",campus:"College Avenue"};
   assert.match(weekPlan([early],section(0)).alerts[0],/30 min between campuses/);
-  assert.deepEqual(weekPlan([early],section(0),29).alerts,[]);
+  assert.deepEqual(weekPlan([{...early,end:"0940"}],section(0)).alerts,[]);
+  assert.equal(weekPlan([{...early,end:"0941"}],section(0)).alerts.length,1);
   for (const campus of ["Busch","ONLINE",undefined]) {
     assert.deepEqual(weekPlan([{...early,campus}],section(0)).alerts,[]);
   }
