@@ -25,6 +25,20 @@
         if (!navigator.standalone || !/iPhone/.test(navigator.userAgent)) return;
         const seen = new Set();
         let initial = "";
+        // A tap can reach a suspended window before iOS brings it forward.
+        // Only the newest tap can launch, and never on an unrelated later visit.
+        let pending;
+        function flush() {
+          if (!pending || document.hidden) return;
+          const { destination, expires } = pending;
+          pending = undefined;
+          if (Date.now() > expires) return;
+          try { location.assign(destination); }
+          catch { /* Keep the regular WebReg button available. */ }
+        }
+        document.addEventListener("visibilitychange", flush);
+        window.addEventListener("pageshow", flush);
+        window.addEventListener("focus", flush);
         function launch(path, id) {
           const url = new URL(path, location.origin);
           const params = url.searchParams;
@@ -38,10 +52,12 @@
             seen.add(id);
             if (initial === key && performance.now() < 5000) { initial = ""; return; }
           } else initial = key;
-          try {
-            location.assign("x-safari-https://sims.rutgers.edu/webreg/editSchedule.htm?login=cas&semesterSelection=" +
-              code + year + "&indexList=" + index);
-          } catch { /* Continue loading the prefilled RUAB registration screen. */ }
+          pending = {
+            destination: "x-safari-https://sims.rutgers.edu/webreg/editSchedule.htm?login=cas&semesterSelection=" +
+              code + year + "&indexList=" + index,
+            expires: Date.now() + 15000
+          };
+          flush();
         }
         window.addEventListener("ruab-seat-tap", e => launch(e.detail.url, e.detail.id));
         const navigation = performance.getEntriesByType("navigation")[0];

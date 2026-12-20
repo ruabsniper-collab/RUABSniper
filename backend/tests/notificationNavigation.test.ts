@@ -35,7 +35,7 @@ function storage() {
   return { cache, entries, async open() { return cache; } };
 }
 
-function harness(cacheStorage = storage()) {
+function harness(cacheStorage = storage(), userAgent = "", rejectExternal = false) {
   const sw = new Events();
   const browser = Object.assign(new Events(), {
     location: new URL(origin + "/"), caches: cacheStorage,
@@ -50,7 +50,12 @@ function harness(cacheStorage = storage()) {
   let windows: any[] = [];
   const self = Object.assign(sw, {
     location: { origin }, skipWaiting() {},
-    clients: { async claim() {}, async matchAll() { return windows; }, async openWindow(url: string) { opened.push(url); return null; } },
+    navigator: {userAgent},
+    clients: { async claim() {}, async matchAll() { return windows; }, async openWindow(url: string) {
+      if (rejectExternal && new URL(url).origin !== origin) throw new Error("External window denied");
+      opened.push(url);
+      return null;
+    } },
     registration: { async showNotification(title: string, options: any) { effects.push("show"); shown.push({ title, options }); } },
   });
   runInNewContext(source, { self, caches: cacheStorage, URL, URLSearchParams, Response, crypto: { randomUUID }, MessageChannel, setTimeout, clearTimeout, console,
@@ -81,6 +86,21 @@ function harness(cacheStorage = storage()) {
   return { cacheStorage, browser, document, serviceWorker, worker, dispatch, routes, opened, shown, traces, effects, click, connectApp,
     setWindows(value: any[]) { windows = value; } };
 }
+
+test("Android tap opens prefilled WebReg once and falls back to RUAB if rejected", async () => {
+  const h = harness(storage(), "Android");
+  await h.click(target.replace("13913","00286"));
+  assert.deepEqual(h.opened, ["https://sims.rutgers.edu/webreg/editSchedule.htm?login=cas&semesterSelection=12027&indexList=00286"]);
+  assert.equal(h.cacheStorage.entries.size, 0);
+  const denied = harness(storage(), "Android", true);
+  await denied.click();
+  assert.deepEqual(denied.opened, [origin + target]);
+  for (const url of ["/settings", target+"&notificationTest=1", target.replace("code=1","code=5")]) {
+    const other = harness(storage(), "Android");
+    await other.click(url);
+    assert.deepEqual(other.opened, [origin + url]);
+  }
+});
 
 test("cold installed-app launch restores exact index and term even if openWindow resumes at home", async () => {
   const h = harness();
