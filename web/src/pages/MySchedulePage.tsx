@@ -10,6 +10,7 @@ import { formatMilitaryTime } from "../lib/time";
 import { CAMPUS_PICKER_OPTIONS } from "../lib/campus";
 import { haptic } from "../lib/haptics";
 import { showToast } from "../lib/toast";
+import { CalendarIcon } from "../components/icons";
 import { PageHeader } from "../components/PageHeader";
 import { ScheduleEditor } from "../components/ScheduleEditor";
 import "../components/planning.css";
@@ -141,7 +142,7 @@ export function MySchedulePage() {
       <div className={count ? "agenda-layout" : "agenda-start"}>
         <div className="plan-tools">
           {count > 0 && <button className="plan-link" onClick={()=>preview({})}>Week view</button>}
-          <button className="plan-link" onClick={()=>setPlanning(true)}>Plan my week</button>
+          <button className="plan-link" onClick={()=>setPlanning(true)}><CalendarIcon/>Plan my week</button>
         </div>
         {planning && pathname === "/schedule" && <Suspense fallback={<p role="status">Loading planner…</p>}>
           <PlanSheet schedules={schedules} close={()=>{setPlanning(false);refresh();}} />

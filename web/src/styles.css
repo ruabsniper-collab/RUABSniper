@@ -45,14 +45,14 @@
     --accent-contrast: #1a0006;
     --accent-bg: #3d1420;
     --border: #303039;
-    --muted: #a0a1af;
+    --muted: #b2b3c1;
     --text: #f0eff5;
     --bg: #111116;
     --card-bg: #1b1b23;
     --glass-fill: rgba(27, 27, 35, 0.88);
     --glass-rim: rgba(255, 255, 255, 0.12);
-    --glow-scarlet: rgba(228, 43, 92, 0.19);
-    --glow-violet: rgba(112, 102, 220, 0.18);
+    --glow-scarlet: rgba(228, 43, 92, 0.12);
+    --glow-violet: rgba(112, 102, 220, 0.11);
     --green-bg: #12261c;
     --green: #3fb950;
     --red-bg: #3d1420;
@@ -69,14 +69,14 @@
   --accent-contrast: #1a0006;
   --accent-bg: #3d1420;
   --border: #303039;
-  --muted: #a0a1af;
+  --muted: #b2b3c1;
   --text: #f0eff5;
   --bg: #111116;
   --card-bg: #1b1b23;
   --glass-fill: rgba(27, 27, 35, 0.88);
   --glass-rim: rgba(255, 255, 255, 0.12);
-  --glow-scarlet: rgba(228, 43, 92, 0.19);
-  --glow-violet: rgba(112, 102, 220, 0.18);
+  --glow-scarlet: rgba(228, 43, 92, 0.12);
+  --glow-violet: rgba(112, 102, 220, 0.11);
   --green-bg: #12261c;
   --green: #3fb950;
   --red-bg: #3d1420;
@@ -183,7 +183,7 @@ body {
 .app-main {
   flex: 1;
   overflow-y: auto;
-  padding: max(28px, env(safe-area-inset-top)) 16px 0;
+  padding: max(18px, env(safe-area-inset-top)) 16px 0;
   padding-bottom: calc(96px + env(safe-area-inset-bottom));
   padding-left: max(16px, env(safe-area-inset-left));
   padding-right: max(16px, env(safe-area-inset-right));
@@ -204,8 +204,8 @@ body {
   display: flex;
   background: var(--card-bg);
   border: 1px solid var(--border);
-  border-radius: 28px;
-  padding: 6px;
+  border-radius: 24px;
+  padding: 5px;
   box-shadow: inset 0 1px 0 var(--glass-rim), 0 8px 28px rgba(20, 16, 31, 0.16);
 }
 
@@ -223,14 +223,14 @@ body {
 .bottom-nav a {
   flex: 1;
   min-width: 0;
-  border-radius: 22px;
+  border-radius: 18px;
   display: flex;
   flex-direction: column;
   align-items: center;
   gap: 4px;
   text-align: center;
-  padding: 9px 4px 8px;
-  font-size: 11px;
+  padding: 7px 1px;
+  font-size: clamp(11px,3vw,12px);
   font-weight: 600;
   color: var(--muted);
   text-decoration: none;
@@ -348,7 +348,7 @@ h3 {
 .page-eyebrow { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; font-size: 10px; color: var(--accent); font-weight: 750; letter-spacing: 0.1em; text-transform: uppercase; }
 .brand-mark { display: grid; place-items: center; flex-shrink: 0; width: 36px; height: 36px; border-radius: 10px; color: var(--accent-contrast); background: var(--accent); box-shadow: 0 5px 12px -6px var(--accent); }
 .brand-mark svg { width: 21px; height: 21px; }
-.page-header h1 { display: flex; align-items: center; gap: 12px; margin: 0; font-size: clamp(28px, 5vw, 40px); line-height: 1.12; letter-spacing: -0.055em; overflow-wrap: anywhere; text-wrap: balance; }
+.page-header h1 { display: flex; align-items: center; gap: 12px; margin: 0; font-size: clamp(28px, 5vw, 40px); line-height: 1.12; letter-spacing: -0.038em; overflow-wrap: anywhere; text-wrap: balance; }
 .page-header h1 > span:last-child { min-width: 0; }
 .page-description { margin: 10px 0 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
 .page-header-action { min-width: 0; max-width: 100%; }
@@ -1301,6 +1301,7 @@ button:focus-visible {
 .search-progress {
   height: 2px;
   margin-bottom: -2px;
+  transform: translateY(-6px);
   overflow: hidden;
   background: var(--accent-bg);
   border-radius: 4px;
@@ -1421,4 +1422,24 @@ button:focus-visible {
     background: var(--card-bg);
     transform: scale(1);
   }
+}
+
+/* Keep compact labels readable in both themes. */
+.page-header h1 { letter-spacing:-.035em }
+.input::placeholder,.search-input::placeholder { color:var(--muted); opacity:1 }
+.section-row .section-title { letter-spacing:-.012em; text-wrap:pretty }
+.section-row, .card, .grade-history { border-radius:18px }
+.grade-history-badge,.grade-summary span,.grade-count { font-size:12px }
+.grade-percent { color:var(--text); font-weight:600 }
+.grade-track { height:8px; background:color-mix(in srgb,var(--border) 65%,transparent) }
+.grade-history-heading { border-bottom:1px solid var(--border); padding-bottom:14px }
+.grade-summary > div { border-radius:12px; padding:12px 4px }
+.grade-distribution-row { font-size:13px }
+.bottom-nav a { justify-content:center; line-height:1.25 }
+.bottom-nav a.active { background:var(--accent-bg) }
+@media(max-width:480px) {
+  .course-overview .page-header { padding-bottom:8px }
+  .app-main .page-header h1 { line-height:1.18 }
+  .section-row .section-title { font-size:16px }
+  .grade-pickers { gap:10px; margin:14px 0 }
 }
