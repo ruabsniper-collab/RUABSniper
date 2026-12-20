@@ -8,7 +8,7 @@ import { DAY_LABELS, formatMilitaryTime } from "../lib/time";
 import { termKey, termLabel } from "../lib/term";
 import { showToast } from "../lib/toast";
 import { Sheet } from "./Sheet";
-import { TravelGap } from "./BulkSnipes";
+import { TravelGap } from "./TravelGap";
 import WeekPreview from "./WeekPreview";
 
 export default function PlanSheet({rows,close}:{rows:SectionWithCourse[];close:()=>void}) {

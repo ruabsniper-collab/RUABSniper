@@ -162,7 +162,7 @@ export function CourseFilters({ value: v, onChange, onDone, options, optionsLoad
         {v.hideConflicts && <div className="filter-control-grid">
           {schedules.length > 1 && <label><span>Check against</span><select className="input" aria-label="Schedule to check" value={activeScheduleId} onChange={e => onScheduleChange(e.target.value)}>{schedules.map(schedule => <option key={schedule.id} value={schedule.id}>{schedule.name}</option>)}</select></label>}
           <label><span>Cross-campus travel</span><select className="input" aria-label="Cross-campus travel" value={v.travelBuffer} onChange={e => onChange({ travelBuffer: Number(e.target.value) })}>
-            {TRAVEL_OPTIONS.map(n => <option key={n} value={n}>{n} minutes</option>)}</select></label>
+            {TRAVEL_OPTIONS.map(n => <option key={n} value={n}>{n === MIN_TRAVEL ? "Rutgers minimum" : n + " minutes"}</option>)}</select></label>
         </div>}
       </fieldset>
     </section>}
