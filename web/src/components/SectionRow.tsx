@@ -6,7 +6,7 @@ import type { SectionWithCourse } from "../types/db";
 import { RatingBadge } from "./RatingBadge";
 import { CalendarIcon, ClockIcon, PersonIcon } from "./icons";
 import { creditsLabel, meetingLines } from "../lib/meetingDisplay";
-import { haptic } from "../lib/haptics";
+import { WebRegLink } from "./WebRegLink";
 import { buildWebRegUrl } from "../lib/webReg";
 import { GradeBadge } from "./GradeBadge";
 
@@ -124,12 +124,7 @@ export function SectionRow({
               {saving ? "Saving…" : watchLabel}
             </button>
           )}
-          {open && webRegUrl && (
-            <a className="btn section-register" href={webRegUrl} target="_blank" rel="noopener noreferrer"
-              onClick={e => { e.stopPropagation(); haptic("tap"); }}>
-              Open in WebReg →
-            </a>
-          )}
+          {open && webRegUrl && <WebRegLink key={webRegUrl} url={webRegUrl} card/>}
         </div>
       )}
     </div>

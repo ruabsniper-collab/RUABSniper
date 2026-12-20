@@ -5,6 +5,7 @@ import { haptic } from "../lib/haptics";
 import { showToast } from "../lib/toast";
 import { getAvailability } from "../lib/availability";
 import { buildWebRegUrl } from "../lib/webReg";
+import { WebRegLink } from "../components/WebRegLink";
 import { meetingLines } from "../lib/meetingDisplay";
 import { creditsLabel } from "../lib/meetingDisplay";
 import { RatingBadge } from "../components/RatingBadge";
@@ -137,9 +138,7 @@ export function RegisterPage() {
         </span>
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 16 }}>
-        {webRegUrl ? <a className="btn" style={{ minHeight: 52, fontSize: 16 }} href={webRegUrl} target="_blank" rel="noopener noreferrer" onClick={() => haptic("tap")}>
-          Open in WebReg →
-        </a> : <button className="btn" style={{ minHeight: 52, fontSize: 16 }} disabled>
+        {webRegUrl ? <WebRegLink key={webRegUrl} url={webRegUrl}/> : <button className="btn" style={{ minHeight: 52, fontSize: 16 }} disabled>
           {loading ? "Loading registration link…" : "Registration link unavailable"}
         </button>}
         {webRegUrl && <button className="plan-link" onClick={async () => {
