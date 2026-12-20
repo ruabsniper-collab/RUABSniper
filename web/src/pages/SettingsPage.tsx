@@ -76,7 +76,7 @@ function AlertsPanel({ active }: { active: boolean }) {
   const busy = pending !== null;
   return <section className="card settings-alerts" aria-labelledby="settings-push">
     <div className="settings-title">
-      <h2 id="settings-push">Seat-open notifications</h2>
+      <h2 id="settings-push"><svg className="setting-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9a7 7 0 0 1 14 0v5l2 3H3l2-3V9M10 20q2 3 4 0"/></svg>Seat-open notifications</h2>
       <span role="status" data-status={status} className="settings-push-state">
         {status ? copies[status][0] : failed ? "Unknown" : "Checking…"}
       </span>
@@ -137,7 +137,7 @@ export function SettingsPage() {
     <div className="settings-grid">
       <AlertsPanel active={pathname === "/settings"} />
       <section className="card">
-        <h2>Appearance</h2>
+        <h2><svg className="setting-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 3v18M16 6v12M19 9v6"/></svg>Appearance</h2>
         <div className="segmented" role="group" aria-label="Color theme">
           {themeOptions.map(opt => (
             <button key={opt.value} className={theme === opt.value ? "active" : ""}
@@ -148,7 +148,7 @@ export function SettingsPage() {
         <p className="hint">System follows your device’s light or dark mode.</p>
       </section>
       <section className="card">
-        <h2>Share RUAB Sniper</h2>
+        <h2><svg className="setting-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V2m-4 4 4-4 4 4M6 10H4v11h16V10h-2"/></svg>Share RUAB Sniper</h2>
         <p className="hint">The link includes only the app address.</p>
         <button className="btn btn-secondary" onClick={shareApp}>Share app</button>
         {showLink && <label className="hint">Select and copy this link
@@ -156,14 +156,14 @@ export function SettingsPage() {
         </label>}
       </section>
       <section className="card">
-        <h2>App updates</h2>
+        <h2><svg className="setting-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 9a8 8 0 1 0 0 6M20 4v5h-5"/></svg>App updates</h2>
         <p className="hint">Version {APP_VERSION}</p>
         <button className="btn btn-secondary" onClick={() => window.location.replace(`/settings?refresh=${Date.now()}`)}>
           Refresh app
         </button>
       </section>
       <section className="card">
-        <h2>Your data</h2>
+        <h2><svg className="setting-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6a8 3 0 1 0 16 0 8 3 0 1 0-16 0v12a8 3 0 1 0 16 0V6M4 12a8 3 0 1 0 16 0"/></svg>Your data</h2>
         <p className="hint">A random browser ID links your snipes and alerts. Your schedule stays on this device. RUAB doesn’t need your Rutgers login.</p>
         <p className="hint">Clearing site data or switching browsers can disconnect you from your saved snipes.</p>
       </section>

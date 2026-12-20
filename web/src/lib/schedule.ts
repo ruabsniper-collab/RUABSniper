@@ -15,6 +15,7 @@ import { militaryToMinutes } from "./time";
 import { randomUUID } from "./uuid";
 
 export type ScheduleBlock = {
+  asynchronous?: true; // Saved online course, with empty day/start/end.
   id: string;
   label: string; // e.g. "CS 111" — freeform, just for display in the list
   day: string; // M/T/W/H/F/S/U
@@ -46,11 +47,11 @@ const ACTIVE_KEY = "ruabsniper:activeScheduleId";
 // classes carry straight over into a "Schedule 1" instead of vanishing.
 const LEGACY_KEY = "ruabsniper:mySchedule";
 
-function nextDefaultName(existing: ScheduleSet[]): string {
+function nextDefaultName(existing: ScheduleSet[], prefix = "Schedule"): string {
   const taken = new Set(existing.map((s) => s.name));
   let n = 1;
-  while (taken.has(`Schedule ${n}`)) n++;
-  return `Schedule ${n}`;
+  while (taken.has(`${prefix} ${n}`)) n++;
+  return `${prefix} ${n}`;
 }
 
 function validBlocks(value: unknown): value is ScheduleBlock[] {
@@ -125,10 +126,12 @@ export function loadMySchedule(): ScheduleBlock[] {
 }
 
 // Plans are saved separately so search and existing conflict filters don't change.
-export function savePlan(blocks: ScheduleBlock[]) {
+export function savePlan(blocks: ScheduleBlock[], name?: string) {
   const sets = listSchedules();
-  writeSets([...sets, {id:randomUUID(), name:"Plan " + (sets.length + 1),
+  const savedName = name?.trim() || nextDefaultName(sets, "Plan");
+  writeSets([...sets, {id:randomUUID(), name:savedName,
     blocks:blocks.map(block=>({...block,id:randomUUID()}))}]);
+  return savedName;
 }
 
 export function createSchedule(name?: string): ScheduleSet {
@@ -182,7 +185,7 @@ export function sameMeeting(a: Meeting, b: Meeting): boolean {
 }
 
 export function scheduleBlocksByDay(blocks: ScheduleBlock[]) {
-  const sorted = [...blocks].sort((a, b) => "MTWHFSU".indexOf(a.day) - "MTWHFSU".indexOf(b.day) ||
+  const sorted = blocks.filter(b=>!b.asynchronous).sort((a, b) => "MTWHFSU".indexOf(a.day) - "MTWHFSU".indexOf(b.day) ||
     Number(a.start) - Number(b.start) || Number(a.end) - Number(b.end) || a.label.localeCompare(b.label));
   const grouped = new Map<string, ScheduleBlock[]>();
   for (const block of sorted) {

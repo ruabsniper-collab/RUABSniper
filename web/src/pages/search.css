@@ -156,3 +156,12 @@
 /* Search moves focus here for screen readers. Keep the cue on the heading. */
 .search-results[tabindex="-1"]:focus { outline: none; }
 .search-results:focus-visible h2 { color: var(--accent); }
+
+.seat-prompt { display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap }
+.seat-prompt .btn { min-height:44px; width:auto; padding-inline:12px }
+.seat-prompt .btn:first-child { flex:1 1 auto; color:var(--accent); background:var(--accent-bg) }
+.seat-prompt .error-text { flex-basis:100%; margin:0 }
+.course-search .search-quick-panel { border-radius:18px }
+.course-search .search-results-header { align-items:center; gap:8px }
+.course-search .search-results-header h2 { letter-spacing:-.02em }
+.course-search .search-result-count { padding:5px 10px; font-variant-numeric:tabular-nums }

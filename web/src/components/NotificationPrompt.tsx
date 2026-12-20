@@ -32,15 +32,12 @@ export function NotificationPrompt() {
   }
 
   return (
-    <div className="card" style={{ display: "grid", gap: 10, marginBottom: 12 }}>
-      <strong style={{ fontSize: 14 }}>{reconnect ? "Reconnect this device to resume seat alerts" : "Get alerts when a sniped section opens"}</strong>
-      {error && <p className="error-text" role="alert">{error}</p>}
-      <div className="row-flex" style={{ flexWrap: "wrap" }}>
+    <div className="seat-prompt">
         <button className="btn" onClick={handleEnable} disabled={busy}>
-          {busy ? "Connecting…" : reconnect ? "Reconnect notifications" : "Enable notifications"}
+          {busy ? "Connecting…" : reconnect ? "Reconnect seat alerts" : "Enable seat alerts"}
         </button>
-        <button className="btn-secondary btn" onClick={handleDismiss} disabled={busy}>Not now</button>
-      </div>
+        <button className="btn btn-secondary" onClick={handleDismiss} disabled={busy}>Not now</button>
+      {error && <p className="error-text" role="alert">{error}</p>}
     </div>
   );
 }

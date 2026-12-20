@@ -10,16 +10,20 @@ import { formatMilitaryTime } from "../lib/time";
 import { CAMPUS_PICKER_OPTIONS } from "../lib/campus";
 import { haptic } from "../lib/haptics";
 import { showToast } from "../lib/toast";
+import { CalendarIcon } from "../components/icons";
 import { PageHeader } from "../components/PageHeader";
 import { ScheduleEditor } from "../components/ScheduleEditor";
+import "../components/planning.css";
 import "./schedule.css";
 
+const PlanSheet = lazy(()=>import("../components/PlanSheet"));
 const ScreenshotImport = lazy(() => import("../components/ScreenshotImport").then(m => ({ default: m.ScreenshotImport })));
 const DAY_NAMES: Record<string, string> = {
   M: "Monday", T: "Tuesday", W: "Wednesday", H: "Thursday", F: "Friday", S: "Saturday", U: "Sunday",
 };
 
 export function MySchedulePage() {
+  const [planning,setPlanning] = useState(false);
   const preview = useContext(PreviewContext);
   const { pathname } = useLocation();
   const [schedules, setSchedules] = useState<ScheduleSet[]>([]);
@@ -28,8 +32,7 @@ export function MySchedulePage() {
   const [renaming, setRenaming] = useState(false);
   const [renameValue, setRenameValue] = useState("");
   const [editing, setEditing] = useState<string | null>(null);
-  const [addMode, setAddMode] = useState<"manual" | "screenshot">("manual");
-  const [openedImport, setOpenedImport] = useState(false);
+  const [addMode, setAddMode] = useState<"manual" | "screenshot">("screenshot");
   const addRef = useRef<HTMLElement>(null);
 
   const refresh = useCallback(() => {
@@ -44,6 +47,7 @@ export function MySchedulePage() {
   // Search can select another schedule while this tab stays mounted.
   useEffect(() => {
     if (pathname !== "/schedule") return;
+    setAddMode("screenshot");
     refresh();
     function onStorage(e: StorageEvent) {
       if (!e.key || e.key === "ruabsniper:scheduleSets" || e.key === "ruabsniper:activeScheduleId") refresh();
@@ -98,7 +102,9 @@ export function MySchedulePage() {
   }
 
   const agenda = scheduleBlocksByDay(active.blocks);
+  const online = active.blocks.filter(b=>b.asynchronous);
   const count = active.blocks.length;
+  const timedCount = count - online.length;
   return (
     <div className="schedule-page">
       <PageHeader title="My schedule" description="Use this schedule to filter out conflicts in Search."
@@ -127,15 +133,22 @@ export function MySchedulePage() {
           <button className="btn btn-small" type="submit" disabled={!renameValue.trim()}>Save</button>
           <button className="agenda-link" type="button" onClick={() => setRenaming(false)}>Cancel</button>
         </form> : <>
-          <strong>{count} {count === 1 ? "meeting" : "meetings"}{count > 0 && ` · ${agenda.size} ${agenda.size === 1 ? "day" : "days"}`}</strong>
+          <strong>{timedCount} {timedCount === 1 ? "meeting" : "meetings"}{timedCount > 0 && ` · ${agenda.size} ${agenda.size === 1 ? "day" : "days"}`}{online.length > 0 && ` · ${online.length} async`}</strong>
           <button className="agenda-link" onClick={() => { setRenameValue(active.name); setRenaming(true); }}>Rename</button>
           <button className="agenda-link agenda-remove" aria-label={`Delete schedule ${active.name}`}
             onClick={() => change(() => handleDeleteSchedule(active))}>Delete schedule</button>
         </>}
       </div>
       <div className={count ? "agenda-layout" : "agenda-start"}>
+        <div className="plan-tools">
+          {count > 0 && <button className="plan-link" onClick={()=>preview({})}>Week view</button>}
+          <button className="plan-link" onClick={()=>setPlanning(true)}><CalendarIcon/>Plan my week</button>
+        </div>
+        {planning && pathname === "/schedule" && <Suspense fallback={<p role="status">Loading planner…</p>}>
+          <PlanSheet schedules={schedules} close={()=>{setPlanning(false);refresh();}} />
+        </Suspense>}
         {count > 0 && <div className="schedule-blocks">
-          <button className="btn btn-secondary" onClick={() => preview({})}>Week view</button>
+
           {Array.from(agenda, ([day, meetings]) => <section key={day} className="agenda-day">
             <h2>{DAY_NAMES[day]}</h2>
             {meetings.map(item => {
@@ -166,23 +179,33 @@ export function MySchedulePage() {
               </div>;
             })}
           </section>)}
+          {online.length>0 && <section className="agenda-day">
+            <h2>Online · No fixed time</h2>
+            {online.map(item=><div className="agenda-entry" key={item.id}>
+              <div className="agenda-meeting">
+                <span className="agenda-info"><strong>{item.label}</strong></span>
+                <button className="agenda-link agenda-remove" aria-label={"Remove "+item.label}
+                  onClick={()=>change(()=>removeBlock(item))}>Remove</button>
+              </div>
+            </div>)}
+          </section>}
         </div>}
         <section ref={addRef} tabIndex={-1} className="schedule-add" aria-label="Add classes to schedule">
           <div className="content-heading"><h2>{count ? "Add a class" : "Add your first class"}</h2></div>
           <div className="mode-tabs" role="group" aria-label="Add classes">
+            <button className={addMode === "screenshot" ? "mode-tab active" : "mode-tab"} aria-pressed={addMode === "screenshot"}
+              onClick={() => setAddMode("screenshot")}>Import schedule</button>
             <button className={addMode === "manual" ? "mode-tab active" : "mode-tab"} aria-pressed={addMode === "manual"}
               onClick={() => setAddMode("manual")}>Add manually</button>
-            <button className={addMode === "screenshot" ? "mode-tab active" : "mode-tab"} aria-pressed={addMode === "screenshot"}
-              onClick={() => { setOpenedImport(true); setAddMode("screenshot"); }}>Import schedule</button>
           </div>
           <div hidden={addMode !== "manual"}>
             <ScheduleEditor key={activeId} scheduleId={activeId} onSaved={refresh} />
           </div>
-          {openedImport && <div hidden={addMode !== "screenshot"}>
+          <div hidden={addMode !== "screenshot"}>
             <Suspense fallback={<p role="status">Loading import…</p>}>
               <ScreenshotImport key={activeId} visible={addMode === "screenshot"} scheduleId={activeId} onImported={refresh} />
             </Suspense>
-          </div>}
+          </div>
         </section>
       </div>
     </div>

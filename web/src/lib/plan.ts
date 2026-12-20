@@ -3,8 +3,22 @@ import { checkConflict, type ScheduleBlock } from "./schedule";
 import { militaryToMinutes, DAY_LABELS } from "./time";
 import { matchesProfessorFilters } from "./courseSearch";
 
-export function timed(s: Section) {
-  return s.meeting_times.length > 0 && s.meeting_times.every(m => {
+export function asynchronous(m: Section["meeting_times"][number]) {
+  return m.campus?.trim().toUpperCase() === "ONLINE" && !m.day && !m.start && !m.end;
+}
+
+function meetings(s: Section) {
+  return s.meeting_times.filter(m => !asynchronous(m));
+}
+
+export function fullyAsync(s: Section) {
+  return s.meeting_times.length > 0 && s.meeting_times.every(asynchronous);
+}
+
+export function schedulable(s: Section) {
+  if (fullyAsync(s)) return true;
+  const fixed = meetings(s);
+  return fixed.length > 0 && fixed.every(m => {
     const start = militaryToMinutes(m.start), end = militaryToMinutes(m.end);
     const clock = /^(?:[01]?\d|2[0-3])[0-5]\d$/;
     return m.day && Object.hasOwn(DAY_LABELS, m.day) && clock.test(m.start ?? "") && clock.test(m.end ?? "") &&
@@ -12,15 +26,30 @@ export function timed(s: Section) {
   });
 }
 
+export function courseKey(s: Section) {
+  return s.courses.subject_code + ":" + s.courses.course_number;
+}
+
+// Only an explicit replacement removes the saved meetings for that course.
+export function retainedBlocks(fixed: ScheduleBlock[], replacements: Section[]) {
+  const keys = new Set(replacements.map(courseKey));
+  return fixed.filter(b => !b.courseKey || !keys.has(b.courseKey));
+}
+
 export function fits(s: Section, schedule: ScheduleBlock[], buffer: number, minRating = 0) {
-  return timed(s) && (!minRating || matchesProfessorFilters(s, { minRating })) &&
-    !checkConflict(s.meeting_times, schedule, undefined, buffer);
+  return schedulable(s) && (!minRating || matchesProfessorFilters(s, { minRating })) &&
+    !checkConflict(s.meeting_times, schedule, undefined, buffer) &&
+    meetings(s).every((m,i) => i === 0 || !checkConflict([m],blocksFor(s).slice(0,i),undefined,buffer));
 }
 
 export function blocksFor(s: Section): ScheduleBlock[] {
-  return s.meeting_times.map((m,i) => ({
+  if (fullyAsync(s)) return [{
+    id:s.index_number+"-async", label:s.courses.title+" · "+s.section_number,
+    courseKey:courseKey(s), asynchronous:true, campus:"ONLINE", day:"", start:"", end:""
+  }];
+  return meetings(s).map((m,i) => ({
     id: s.index_number + "-" + i, label: s.courses.title + " · " + s.section_number,
-    courseKey: s.courses.subject_code + ":" + s.courses.course_number,
+    courseKey: courseKey(s),
     day: m.day!, start: m.start!, end: m.end!, campus: m.campus ?? undefined
   }));
 }
@@ -37,7 +66,8 @@ export function optimize(groups: Section[][], fixed: ScheduleBlock[], goal: Goal
   const choices = groups.map(g => g.filter(s => fits(s, fixed, buffer))).sort((a,b) => a.length-b.length);
   const term = choices[0]?.[0];
   if (!term) return { plans: [], limited };
-  for (const options of choices) {
+  for (const [step, options] of choices.entries()) {
+    const pending = choices.slice(step + 1);
     const next: Plan[] = [];
     for (const s of options) {
       if (s.term_year !== term.term_year || s.term_code !== term.term_code) continue;
@@ -45,17 +75,31 @@ export function optimize(groups: Section[][], fixed: ScheduleBlock[], goal: Goal
       for (const p of plans) {
         if (checkConflict(s.meeting_times,p.blocks,undefined,buffer)) continue;
         const blocks = p.blocks.concat(meetings);
+        // Eliminate dead ends before trimming the frontier.
+        if (pending.some(group => !group.some(other =>
+          !checkConflict(other.meeting_times,blocks,undefined,buffer)))) continue;
         const sections = p.sections.concat(s);
-        const days = new Set(blocks.map(b => b.day)).size;
-        const earliest = Math.min(...blocks.map(b => militaryToMinutes(b.start) ?? 1440));
+        const scheduled = blocks.filter(b=>!b.asynchronous);
+        const days = new Set(scheduled.map(b => b.day)).size;
+        const earliest = Math.min(1440,...scheduled.map(b => militaryToMinutes(b.start) ?? 1440));
         const rating = sections.reduce((sum,row) => sum + (row.professorRating?.avg_rating ?? 0),0);
         const score = goal === "days" ? -days*100 + rating : goal === "late" ? earliest*100 + rating : rating*100 - days;
         next.push({ blocks, sections, score });
       }
     }
     next.sort((a,b) => b.score-a.score);
-    if (next.length > 48 && options !== choices.at(-1)) limited = true;
-    plans = next.slice(0,48);
+    // Parallel lab sections often have identical hours. Keep the highest
+    // scoring representative of each timetable, rather than 48 clones.
+    const seen = new Set<string>();
+    plans = [];
+    for (const plan of next) {
+      const signature = JSON.stringify(plan.sections.map(row =>
+        meetings(row).map(m=>[m.day,m.start,m.end,m.campus]).sort()));
+      if (seen.has(signature)) continue;
+      if (plans.length === 48) { if (pending.length) limited = true; break; }
+      seen.add(signature);
+      plans.push(plan);
+    }
     if (!plans.length) break;
   }
   return { plans: plans.slice(0,3), limited };

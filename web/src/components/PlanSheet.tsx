@@ -1,86 +1,138 @@
-import { MIN_TRAVEL } from "../lib/campus";
-import { useMemo, useState } from "react";
-import type { SectionWithCourse } from "../types/db";
+import { useEffect, useState } from "react";
+import type { SectionWithCourse as Section } from "../types/db";
+import { getWatchedSections } from "../lib/courses";
 import { groupByCourse } from "../lib/snipeGroups";
-import { optimize, type Goal } from "../lib/plan";
-import { getActiveSchedule, savePlan } from "../lib/schedule";
-import { DAY_LABELS, formatMilitaryTime } from "../lib/time";
+import { asynchronous, courseKey, optimize, retainedBlocks, schedulable, fullyAsync, type Goal } from "../lib/plan";
+import { savePlan, type ScheduleSet } from "../lib/schedule";
+import { DAY_LABELS } from "../lib/time";
+import { MIN_TRAVEL } from "../lib/campus";
 import { termKey, termLabel } from "../lib/term";
 import { showToast } from "../lib/toast";
 import { Sheet } from "./Sheet";
+import { ScheduleChoice } from "./SmartSnipe";
 import { TravelGap } from "./TravelGap";
 import WeekPreview from "./WeekPreview";
+import "./planning.css";
 
-export default function PlanSheet({rows,close}:{rows:SectionWithCourse[];close:()=>void}) {
-  // Freeze choices while the seat refresh runs. Plans don't promise open seats.
-  const [schedule] = useState(()=>{try{return getActiveSchedule();}catch{return null;}});
-  if (!schedule) return <Sheet title="Plan my week" onClose={close}>Couldn’t read your saved schedule. Check browser storage.</Sheet>;
-  return <Planner rows={rows} close={close} schedule={schedule}/>;
+type Props = {schedules:ScheduleSet[];close:()=>void};
+export default function PlanSheet(props:Props) {
+  const [rows,setRows] = useState<Section[]>([]);
+  const [status,setStatus] = useState("Loading snipes…");
+  const [missing,setMissing] = useState(0);
+  useEffect(()=>{
+    let active = true;
+    getWatchedSections().then(data=>{
+      if (!active) return;
+      const available = data.flatMap(r=>r.section ? [r.section] : []);
+      setRows(available);
+      setMissing(data.length-available.length);
+      setStatus(data.length ? "No course details available. Try again later." : "Snipe sections from Search to compare them here.");
+    }).catch(()=>{if(active) setStatus("Couldn’t load snipes. Close and reopen to retry.")});
+    return ()=>{active=false};
+  },[]);
+  if (!rows.length) return <Sheet title="Plan my week" onClose={props.close}><p role="status">{status}</p></Sheet>;
+  return <Planner {...props} rows={rows} missing={missing}/>;
 }
 
-function Planner({rows,close,schedule}:{rows:SectionWithCourse[];close:()=>void;schedule:ReturnType<typeof getActiveSchedule>}) {
-  const [goal,setGoal] = useState<Goal>("days");
+function Planner({rows,missing,schedules,close}:Props & {rows:Section[];missing:number}) {
+  const terms = new Map(rows.map(s=>{
+    const t={year:s.term_year,code:s.term_code};
+    return [termKey(t),termLabel(t)];
+  }));
+  const [term,setTerm] = useState([...terms.keys()][0]);
+  const [id,choose] = useState("");
+  const [selected,setSelected] = useState<string[]>([]);
+  const [goal,setGoal] = useState<Goal>("rating");
   const [buffer,setBuffer] = useState(MIN_TRAVEL);
   const [dayOff,setDayOff] = useState("");
-  const [include,setInclude] = useState(!!schedule.blocks.length);
+  const [result,setResult] = useState<ReturnType<typeof optimize>>();
   const [pick,setPick] = useState(0);
-  const [omit,setOmit] = useState<string[]>([]);
-  const semesters = useMemo(() => {
-    const map = new Map<string,SectionWithCourse[]>();
-    for (const s of rows) {
-      const key = termKey({year:s.term_year,code:s.term_code});
-      if (!map.has(key)) map.set(key,[]);
-      map.get(key)!.push(s);
-    }
-    return map;
-  },[rows]);
-  const [term,setTerm] = useState([...semesters.keys()][0]);
-  const groups = useMemo(()=>groupByCourse(semesters.get(term)!,s=>s),[term,semesters]);
-  const selected = useMemo(()=>groups.filter(g=>!omit.includes(g.key)),[groups,omit]);
-  const {plans,limited} = useMemo(()=>optimize(selected.map(g=>dayOff
-    ? g.rows.filter(s=>!s.meeting_times.some(m=>m.day===dayOff)) : g.rows),include?schedule.blocks:[],goal,buffer),
-    [selected,include,schedule,goal,buffer,dayOff]);
-  const plan = plans[pick] ?? plans[0];
+  const [name,setName] = useState("");
+  const groups = groupByCourse(rows.filter(s=>termKey({year:s.term_year,code:s.term_code})===term),s=>s);
+  const available = (s:Section)=> schedulable(s) && (!dayOff || !s.meeting_times.some(m=>m.day===dayOff));
+  const chosen = groups.filter(g=>selected.includes(g.key));
+  const fixed = schedules.find(s=>s.id===id)?.blocks ?? [];
+  const keep = retainedBlocks(fixed,chosen.map(g=>g.first!));
+  const plan = result?.plans[pick];
+  const differences = plan?.sections.filter((s,i)=>result?.plans.some(other=>
+    other.sections[i].index_number!==s.index_number));
   function save(){
+    if (!plan) return;
     try {
-      savePlan(plan.blocks);
-      showToast("Saved a new schedule in My Schedule","success");
+      const saved = savePlan(plan.blocks, name);
+      showToast("Saved “"+saved+"” in My Schedule","success");
       close();
-    } catch { showToast("Couldn’t save on this device."); }
+    }
+    catch { showToast("Couldn’t save the schedule on this device."); }
   }
-  return <Sheet title="Plan my week" subtitle="One section per course from your snipes. Includes closed sections."
-    onClose={close} actions={plan && <button className="btn" onClick={save}>Save as new schedule</button>}>
-    <div onChange={()=>setPick(0)}>
-      {semesters.size>1 && <select className="input" aria-label="Semester" value={term} onChange={e=>{setTerm(e.target.value);setOmit([])}}>
-        {[...semesters].map(([key,[s]])=><option key={key} value={key}>{termLabel({year:s.term_year,code:s.term_code})}</option>)}
-      </select>}
-      <details className="plan-choices" open={selected.length>8 || undefined}>
-        <summary>{selected.length} {selected.length===1?"course":"courses"} selected</summary>
-        {groups.map(g=><label key={g.key}><input type="checkbox" checked={!omit.includes(g.key)}
-          onChange={e=>setOmit(e.target.checked?omit.filter(k=>k!==g.key):[...omit,g.key])}/>{g.first!.courses.title}</label>)}
-      </details>
-      {!!schedule.blocks.length && <label className="plan-check"><input type="checkbox" checked={include}
-        onChange={e=>setInclude(e.target.checked)}/>Keep classes in “{schedule.name}”</label>}
-      <div className="plan-controls">
-        <label>Prioritize<select className="input" value={goal} onChange={e=>setGoal(e.target.value as Goal)}>
-          <option value="days">Fewer days</option><option value="rating">Higher RMP</option><option value="late">Later starts</option>
-        </select></label>
-        <TravelGap value={buffer} change={setBuffer}/>
-        <label>No new classes on<select className="input" value={dayOff} onChange={e=>setDayOff(e.target.value)}>
-          <option value="">No preference</option>
-          {Object.entries(DAY_LABELS).map(([day,label])=><option key={day} value={day}>{label}</option>)}
-        </select></label>
-      </div>
+
+  if (plan && result) return <Sheet key="results" title="Review schedule" subtitle={terms.get(term)} onClose={close}
+    actions={<><button className="btn btn-secondary" onClick={()=>setResult(undefined)}>Edit</button>
+      <button className="btn" onClick={save}>Save as new</button></>}>
+    {result.plans.length>1 && <div className="plan-switch plan-options" role="group" aria-label="Schedule options">{result.plans.map((option,i)=>{
+      const days = new Set(option.blocks.filter(b=>!b.asynchronous).map(b=>b.day)).size;
+      const ratings = option.sections.flatMap(s=>s.professorRating?.avg_rating ? [s.professorRating.avg_rating] : []);
+      const average = ratings.length ? (ratings.reduce((a,b)=>a+b,0)/ratings.length).toFixed(1) : null;
+      return <button key={i} aria-pressed={pick===i} onClick={()=>setPick(i)}>
+        Option {i+1}
+        <small>{days ? days+(days===1?" day":" days") : "Async"}{average && " · ★ "+average}</small>
+      </button>;
+    })}</div>}
+    {!!differences?.length && <div className="plan-diff" aria-live="polite">
+      <span>Varies by option</span>
+      {differences.map(s=><div key={s.index_number}>{s.courses.title} · Sec {s.section_number}</div>)}
+    </div>}
+    <label className="plan-name">Schedule name <span>(optional)</span>
+      <input className="input" placeholder="e.g. Spring mornings" value={name}
+        onChange={e=>setName(e.target.value)} enterKeyHint="done"/>
+    </label>
+    <WeekPreview key={pick} draft={plan.blocks} buffer={buffer}/>
+    <p className="plan-note">Seats can change. Saving a plan does not register you.</p>
+    {plan.sections.map(s=><div className="plan-row" key={s.index_number}>
+      <strong>{s.courses.title} · {s.section_number}</strong>
+        {!fullyAsync(s) && s.meeting_times.some(asynchronous) && <small>Also online · No fixed time</small>}
+      <small>#{s.index_number} · {[...new Set(s.instructors)].join(" / ") || "Staff"}{s.professorRating?.avg_rating ? " · ★ "+s.professorRating.avg_rating : ""}</small>
+    </div>)}
+  </Sheet>;
+
+  const blocked = chosen.filter(g=>!g.rows.some(available));
+  return <Sheet title="Plan my week" subtitle="Pick up to eight courses from your snipes." onClose={close}
+    actions={<button className="btn" disabled={!chosen.length || !!blocked.length} onClick={()=>{
+      setPick(0);
+      setResult(optimize(chosen.map(g=>g.rows.filter(available)),keep,goal,buffer));
+    }}>Find schedules{chosen.length ? " · "+chosen.length : ""}</button>}>
+    <div className="plan-form" onChange={()=>setResult(undefined)}>
+      {terms.size>1 ? <select className="input" value={term} aria-label="Semester"
+        onChange={e=>{setTerm(e.target.value);setSelected([])}}>
+        {[...terms].map(([k,v])=><option key={k} value={k}>{v}</option>)}
+      </select> : <strong>{terms.get(term)}</strong>}
+      {!!missing && <small>{missing} snipes unavailable in the catalog.</small>}
+      <div className="plan-courses">{groups.map(g=>{
+        const checked = selected.includes(g.key);
+        const count = g.rows.filter(available).length;
+        return <label key={g.key}>
+          <input type="checkbox" checked={checked} disabled={!checked && (!count || selected.length>=8)}
+            onChange={()=>setSelected(checked ? selected.filter(k=>k!==g.key) : [...selected,g.key])}/>
+          <span>{g.first!.courses.title}<small>{courseKey(g.first!)} · {count} of {g.rows.length} eligible</small></span>
+        </label>
+      })}</div>
+      <fieldset className="plan-priority">
+        <legend>Prioritize</legend>
+        <div className="plan-switch">
+          {([["rating","Highest RMP"],["days","Fewer days"],["late","Later starts"]] as const).map(([value,label])=>
+            <button type="button" key={value} aria-pressed={goal===value}
+              onClick={()=>{setGoal(value);setResult(undefined)}}>{label}</button>)}
+        </div>
+      </fieldset>
+      <ScheduleChoice sets={schedules} id={id} choose={choose}/>
+      {keep.length!==fixed.length && <small>Selected courses replace their existing meetings in the new plan only.</small>}
+      <label>No new classes on<select className="input" value={dayOff} onChange={e=>setDayOff(e.target.value)}>
+        <option value="">No preference</option>
+        {Object.entries(DAY_LABELS).map(([d,label])=><option key={d} value={d}>{label}</option>)}
+      </select></label>
+      <TravelGap value={buffer} change={setBuffer}/>
+      {!!blocked.length && <p role="status">No eligible sections for {blocked.map(g=>g.first!.courses.title).join(", ")}.</p>}
+      {result && <p role="status">{result.limited ? "No fit in the combinations checked." : "No compatible week found."} Try adding more section choices or removing a course.</p>}
     </div>
-      <p className="plan-note">Only posted meeting times are used. Travel checks need both campuses.</p>
-    {!plan ? <p role="status">{!selected.length || selected.length>8 ? "Select 1–8 courses." :
-      (limited ? "No fit found in the combinations checked." : "No matching schedule.") + " Try removing a course or relaxing a preference."}</p> :
-      <><div className="plan-tags">{plans.map((p,i)=><button key={i} aria-pressed={plan===p} onClick={()=>setPick(i)}>Option {i+1}</button>)}</div>
-      <WeekPreview draft={plan.blocks} buffer={buffer}/>
-      {plan.sections.map(s=><div className="plan-row" key={s.index_number}>
-        <strong>{s.courses.title} · {s.section_number}</strong>
-        <small>#{s.index_number} · {s.instructors.join(", ") || "Staff"}{s.professorRating?.avg_rating ? " · ★ "+s.professorRating.avg_rating : ""}</small>
-        {s.meeting_times.map((m,i)=><div key={i}>{DAY_LABELS[m.day!]} {formatMilitaryTime(m.start)} – {formatMilitaryTime(m.end)} {m.campus}</div>)}
-      </div>)}</>}
   </Sheet>;
 }

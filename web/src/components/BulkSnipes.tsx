@@ -7,10 +7,13 @@ import { maybePromptAfterAddingWatch } from "../lib/push";
 import { showToast } from "../lib/toast";
 import { haptic } from "../lib/haptics";
 
+import { SmartSnipe } from "./SmartSnipe";
+
 export function BulkSnipes({ sections, existing, term, firstWatch, refresh, disabled }: {
   sections: SectionWithCourse[]; existing: ReadonlyMap<string, string>; term: Term;
   firstWatch: boolean; refresh: () => Promise<void>; disabled: boolean;
 }) {
+  const [smart,setSmart] = useState<string|null>(null);
   const [saving, setSaving] = useState<string | null>(null);
   // A course page can include distinct listings with a shared course ID.
   const groups = groupByCourse(sections, row => row);
@@ -24,12 +27,12 @@ export function BulkSnipes({ sections, existing, term, firstWatch, refresh, disa
         haptic("confirm");
         void maybePromptAfterAddingWatch(firstWatch).catch(() => showToast("Check notification permissions in Settings."));
       }
-      showToast(added.length ? "Added " + added.length + (added.length === 1 ? " snipe" : " snipes") : "Already sniping all sections", "success");
+      setSmart(null);
+      showToast(added.length ? "Added " + added.length + (added.length === 1 ? " snipe" : " snipes") : "Already sniping these sections", "success");
     } catch {
-      showToast("Couldn’t save every section. Tap Snipe all to retry.");
+      showToast("Couldn’t save every section. Try again for the remaining sections.");
     } finally {
-      await refresh();
-      setSaving(null);
+      try { await refresh(); } finally { setSaving(null); }
     }
   }
 
@@ -37,10 +40,13 @@ export function BulkSnipes({ sections, existing, term, firstWatch, refresh, disa
     if (!first || rows.length < 2) return null;
     const remaining = newMatches(rows, existing, term);
     const done = !remaining.length;
-    return <button type="button" className="btn snipe-all" key={key} data-done={done}
+    return <div key={key} className="bulk-actions"><button type="button" className="btn snipe-all" key={key} data-done={done}
       disabled={disabled || saving !== null || done} onClick={() => save(key, remaining)}>
       {saving === key ? "Saving…" : done ? "✓ Sniping all sections" : "Snipe all"}
       {groups.length > 1 && " · " + first.courses.title}
-    </button>;
+    </button>
+    {!done && <button type="button" disabled={disabled || !!saving} className="plan-link" onClick={()=>setSmart(key)}>Smart snipe</button>}
+    {smart===key && !done && <SmartSnipe rows={remaining} busy={!!saving} disabled={disabled} close={()=>setSmart(null)} save={items=>save(key,items)} />}
+    </div>;
   })}</>;
 }

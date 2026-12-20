@@ -26,3 +26,12 @@
 .settings-help summary { font-size: 14px; font-weight: 600; cursor: pointer; padding-block: 14px; }
 .settings-help[open] { margin-bottom: 0; }
 .settings-page .settings-help .hint + .hint { margin-top: 8px; }
+
+.settings-page h2 { display:flex; align-items:center; gap:10px }
+.setting-symbol {
+  width:32px; height:32px; flex:none; padding:6px; border-radius:10px;
+  color:var(--accent); background:var(--accent-bg); fill:none;
+  stroke:currentColor; stroke-width:1.75; stroke-linejoin:round; stroke-linecap:round;
+}
+.settings-page .settings-grid .card { gap:14px; box-shadow:var(--shadow-card) }
+.settings-page .settings-grid .btn-secondary { background:var(--bg) }

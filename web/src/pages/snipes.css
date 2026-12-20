@@ -47,3 +47,16 @@
   .snipe-filters:has([data-status="unknown"]) button { flex-basis: 40%; }
   .snipe-toolbar .search-field { flex-basis: 100%; }
 }
+
+.snipes-page .snipe-group:has(.group-count[data-state="open"]) { border-left:3px solid var(--green) }
+.snipes-page .snipe-group:has(.group-count[data-state="closed"]) { border-left:3px solid var(--red) }
+.snipes-page .group-heading strong { letter-spacing:-.012em }
+.snipes-page .group-heading small { line-height:1.4 }
+.snipes-page .group-count { flex:none; font-variant-numeric:tabular-nums }
+@media(min-width:350px) {
+  .snipes-page .snipe-filters button {
+    display:flex; align-items:center; justify-content:space-between; gap:4px;
+    min-height:54px; padding:10px; flex-wrap:wrap;
+  }
+  .snipes-page .snipe-filters button strong { font-size:21px }
+}
