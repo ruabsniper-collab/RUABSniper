@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { SectionWithCourse as Section } from "../types/db";
 import { listSchedules, type ScheduleSet } from "../lib/schedule";
-import { fits, timed, retainedBlocks } from "../lib/plan";
+import { fits, schedulable, fullyAsync, retainedBlocks } from "../lib/plan";
 import { matchesProfessorFilters } from "../lib/courseSearch";
 import { MIN_TRAVEL } from "../lib/campus";
 import { Sheet } from "./Sheet";
@@ -12,7 +12,7 @@ export function ScheduleChoice({sets,id,choose}:{sets:ScheduleSet[];id:string;ch
   return <label className="plan-field">Check conflicts against
     <select className="input" value={id} onChange={e=>choose(e.target.value)}>
       <option value="">No schedule</option>
-      {sets.map(s=><option key={s.id} value={s.id}>{s.name} · {s.blocks.length} meetings</option>)}
+      {sets.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}
     </select>
   </label>;
 }
@@ -30,7 +30,7 @@ export function SmartSnipe({rows,busy,disabled,save,close}:{
   const other = retainedBlocks(fixed,rows);
   const matches = rows.filter(s=>schedule ? fits(s,swap?other:fixed,buffer,rating) :
     !rating || matchesProfessorFilters(s,{minRating:rating}));
-  const unknown = rows.filter(s=>!timed(s)).length;
+  const unknown = rows.filter(s=>!schedulable(s)).length;
   return <Sheet title="Smart snipe" subtitle={rows[0]?.courses.title} busy={busy} onClose={close}
     actions={<button className="btn" disabled={busy || disabled || !matches.length} onClick={()=>save(matches)}>
       {busy ? "Saving…" : matches.length ? "Snipe "+matches.length+(matches.length===1?" section":" sections") : "No matching sections"}
@@ -45,7 +45,7 @@ export function SmartSnipe({rows,busy,disabled,save,close}:{
       {sets ? <ScheduleChoice sets={sets} id={id} choose={v=>{choose(v);setSwap(false)}}/> :
         <p role="alert">Saved schedules unavailable. No conflict checks.</p>}
       {schedule && !fixed.length && <small>This schedule is empty.</small>}
-      {!!fixed.length && <TravelGap value={buffer} change={setBuffer}/>}
+      {fixed.some(b=>!b.asynchronous) && !rows.every(fullyAsync) && <TravelGap value={buffer} change={setBuffer}/>}
       {fixed.length!==other.length && <label className="plan-check"><input type="checkbox" checked={swap}
         onChange={e=>setSwap(e.target.checked)}/>Ignore my current section of this course</label>}
     </fieldset>
@@ -54,6 +54,6 @@ export function SmartSnipe({rows,busy,disabled,save,close}:{
       <small>Open and closed · Existing snipes stay unchanged</small>
       {schedule && unknown>0 && <small>Excluded {unknown} without complete meeting times.</small>}
     </div>
-    <div className="plan-tags">{matches.map(s=><span key={s.index_number}>Sec {s.section_number}</span>)}</div>
+    <div className="plan-tags">{matches.map(s=><span key={s.index_number}>Sec {s.section_number}{fullyAsync(s) && " · Async"}</span>)}</div>
   </Sheet>;
 }

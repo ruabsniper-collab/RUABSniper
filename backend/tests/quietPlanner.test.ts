@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { optimize, fits, blocksFor } from "../../web/src/lib/plan.js";
 import { filterCourseSearch, indexLocalCourses } from "../../web/src/lib/courseSearch.js";
 import { shouldStandDown } from "../../web/server/standby.js";
+import { weekPlan } from "../../web/src/lib/week.js";
+import { scheduleBlocksByDay } from "../../web/src/lib/schedule.js";
 import type { SectionWithCourse } from "../../web/src/types/db.js";
 
 function section(index:string,day:string,rating=3,start="1000",end="1120") {
@@ -24,6 +26,26 @@ test("hybrid Genetics keeps its timed meetings and rejects Friday overlap with O
   assert.equal(plans.length,1);
   assert.deepEqual(plans[0].blocks.map(b=>b.day),["F","H","W","H"]);
   assert.equal(fits({...orgo,meeting_times:[...orgo.meeting_times,{...online,campus:"BUSCH"}]},[],0),false);
+});
+
+test("async-only sections survive planning and saving without blocking time or bypassing RMP",()=>{
+  const online = {day:"",start:"",end:"",campus:"ONLINE",building:"",room:""};
+  const s = {...section("25140","T",4),meeting_times:[online,online]};
+  const fixed=blocksFor(section("1","T"));
+  assert.ok(fits(s,fixed,60,4));
+  assert.ok(!fits(s,fixed,60,4.5));
+  assert.ok(!fits({...s,meeting_times:[{...online,start:"1030"}]},fixed,60));
+  const plan=optimize([[s]],[],"late",40).plans[0];
+  assert.ok(Number.isFinite(plan.score));
+  const blocks=JSON.parse(JSON.stringify(plan.blocks));
+  assert.equal(scheduleBlocksByDay(blocks).size,0);
+  const preview=weekPlan(blocks);
+  assert.equal(preview.online.length,1);
+  assert.equal(preview.untimed,0);
+  assert.equal(preview.days.size,0);
+  const mixed=optimize([[s],[section("2","M")]],[],"days",60).plans[0];
+  assert.equal(weekPlan(mixed.blocks).days.size,1);
+  assert.equal(weekPlan(mixed.blocks).online.length,1);
 });
 
 test("smart snipes check the entire meeting list, travel and rating",()=>{

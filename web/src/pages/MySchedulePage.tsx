@@ -100,7 +100,9 @@ export function MySchedulePage() {
   }
 
   const agenda = scheduleBlocksByDay(active.blocks);
+  const online = active.blocks.filter(b=>b.asynchronous);
   const count = active.blocks.length;
+  const timedCount = count - online.length;
   return (
     <div className="schedule-page">
       <PageHeader title="My schedule" description="Use this schedule to filter out conflicts in Search."
@@ -129,7 +131,7 @@ export function MySchedulePage() {
           <button className="btn btn-small" type="submit" disabled={!renameValue.trim()}>Save</button>
           <button className="agenda-link" type="button" onClick={() => setRenaming(false)}>Cancel</button>
         </form> : <>
-          <strong>{count} {count === 1 ? "meeting" : "meetings"}{count > 0 && ` · ${agenda.size} ${agenda.size === 1 ? "day" : "days"}`}</strong>
+          <strong>{timedCount} {timedCount === 1 ? "meeting" : "meetings"}{timedCount > 0 && ` · ${agenda.size} ${agenda.size === 1 ? "day" : "days"}`}{online.length > 0 && ` · ${online.length} async`}</strong>
           <button className="agenda-link" onClick={() => { setRenameValue(active.name); setRenaming(true); }}>Rename</button>
           <button className="agenda-link agenda-remove" aria-label={`Delete schedule ${active.name}`}
             onClick={() => change(() => handleDeleteSchedule(active))}>Delete schedule</button>
@@ -175,6 +177,16 @@ export function MySchedulePage() {
               </div>;
             })}
           </section>)}
+          {online.length>0 && <section className="agenda-day">
+            <h2>Online · No fixed time</h2>
+            {online.map(item=><div className="agenda-entry" key={item.id}>
+              <div className="agenda-meeting">
+                <span className="agenda-info"><strong>{item.label}</strong></span>
+                <button className="agenda-link agenda-remove" aria-label={"Remove "+item.label}
+                  onClick={()=>change(()=>removeBlock(item))}>Remove</button>
+              </div>
+            </div>)}
+          </section>}
         </div>}
         <section ref={addRef} tabIndex={-1} className="schedule-add" aria-label="Add classes to schedule">
           <div className="content-heading"><h2>{count ? "Add a class" : "Add your first class"}</h2></div>

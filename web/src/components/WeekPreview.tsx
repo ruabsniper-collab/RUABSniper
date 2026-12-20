@@ -85,5 +85,9 @@ export default function WeekPreview({ section, buffer, draft }: { section?: Sect
         })}
       </div>
     </>}
+    {plan.online.length > 0 && <div className="week-agenda">
+      <h3>Online · No fixed time</h3>
+      {plan.online.map(b=><div key={b.id}><div className="week-entry" data-campus="ONLINE"><strong>{b.label}</strong></div></div>)}
+    </div>}
   </div>;
 }

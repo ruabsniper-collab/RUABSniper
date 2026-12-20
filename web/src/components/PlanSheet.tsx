@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import type { SectionWithCourse as Section } from "../types/db";
 import { getWatchedSections } from "../lib/courses";
 import { groupByCourse } from "../lib/snipeGroups";
-import { asynchronous, courseKey, optimize, retainedBlocks, timed, type Goal } from "../lib/plan";
+import { asynchronous, courseKey, optimize, retainedBlocks, schedulable, fullyAsync, type Goal } from "../lib/plan";
 import { savePlan, type ScheduleSet } from "../lib/schedule";
 import { DAY_LABELS } from "../lib/time";
 import { MIN_TRAVEL } from "../lib/campus";
@@ -48,7 +48,7 @@ function Planner({rows,missing,schedules,close}:Props & {rows:Section[];missing:
   const [result,setResult] = useState<ReturnType<typeof optimize>>();
   const [pick,setPick] = useState(0);
   const groups = groupByCourse(rows.filter(s=>termKey({year:s.term_year,code:s.term_code})===term),s=>s);
-  const available = (s:Section)=> timed(s) && (!dayOff || !s.meeting_times.some(m=>m.day===dayOff));
+  const available = (s:Section)=> schedulable(s) && (!dayOff || !s.meeting_times.some(m=>m.day===dayOff));
   const chosen = groups.filter(g=>selected.includes(g.key));
   const fixed = schedules.find(s=>s.id===id)?.blocks ?? [];
   const keep = retainedBlocks(fixed,chosen.map(g=>g.first!));
@@ -68,7 +68,7 @@ function Planner({rows,missing,schedules,close}:Props & {rows:Section[];missing:
     <p className="plan-note">Seats can change. Saving a plan does not register you.</p>
     {plan.sections.map(s=><div className="plan-row" key={s.index_number}>
       <strong>{s.courses.title} · {s.section_number}</strong>
-        {s.meeting_times.some(asynchronous) && <small>Also online · No fixed time</small>}
+        {!fullyAsync(s) && s.meeting_times.some(asynchronous) && <small>Also online · No fixed time</small>}
       <small>#{s.index_number} · {[...new Set(s.instructors)].join(" / ") || "Staff"}{s.professorRating?.avg_rating ? " · ★ "+s.professorRating.avg_rating : ""}</small>
     </div>)}
   </Sheet>;
@@ -94,7 +94,7 @@ function Planner({rows,missing,schedules,close}:Props & {rows:Section[];missing:
           <span>{g.first!.courses.title}<small>{courseKey(g.first!)} · {count} of {g.rows.length} eligible</small></span>
         </label>
       })}</div>
-      <small>Includes open and closed sections with posted times.</small>
+      <small>Includes open and closed sections, including asynchronous online classes.</small>
       <label>No new classes on<select className="input" value={dayOff} onChange={e=>setDayOff(e.target.value)}>
         <option value="">No preference</option>
         {Object.entries(DAY_LABELS).map(([d,label])=><option key={d} value={d}>{label}</option>)}

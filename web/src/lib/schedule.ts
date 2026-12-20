@@ -15,6 +15,7 @@ import { militaryToMinutes } from "./time";
 import { randomUUID } from "./uuid";
 
 export type ScheduleBlock = {
+  asynchronous?: true; // Saved online course, with empty day/start/end.
   id: string;
   label: string; // e.g. "CS 111" — freeform, just for display in the list
   day: string; // M/T/W/H/F/S/U
@@ -182,7 +183,7 @@ export function sameMeeting(a: Meeting, b: Meeting): boolean {
 }
 
 export function scheduleBlocksByDay(blocks: ScheduleBlock[]) {
-  const sorted = [...blocks].sort((a, b) => "MTWHFSU".indexOf(a.day) - "MTWHFSU".indexOf(b.day) ||
+  const sorted = blocks.filter(b=>!b.asynchronous).sort((a, b) => "MTWHFSU".indexOf(a.day) - "MTWHFSU".indexOf(b.day) ||
     Number(a.start) - Number(b.start) || Number(a.end) - Number(b.end) || a.label.localeCompare(b.label));
   const grouped = new Map<string, ScheduleBlock[]>();
   for (const block of sorted) {

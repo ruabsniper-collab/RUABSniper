@@ -48,8 +48,10 @@ export function weekPlan(blocks: ScheduleBlock[], section?: SectionWithCourse, b
     rows.push({ day, start, end, label, campus, proposed, lane: 0, width: 1, conflict: false });
     days.set(day, rows);
   }
+  const online: ScheduleBlock[] = [];
   for (const b of blocks) {
     if (courseKey && b.courseKey === courseKey) { replaced = true; continue; }
+    if (b.asynchronous) { online.push(b); continue; }
     insert(b.day, b.start, b.end, b.label, b.campus, false);
   }
   if (section && !section.meeting_times.length) untimed++;
@@ -81,5 +83,5 @@ export function weekPlan(blocks: ScheduleBlock[], section?: SectionWithCourse, b
   const rows = [...days.values()].flat();
   const first = Math.floor(Math.min(9 * 60, ...rows.map(r => r.start)) / 60);
   const last = Math.ceil(Math.max(17 * 60, ...rows.map(r => r.end)) / 60);
-  return { first, last, days, weekdays, replaced, untimed, asyncOnly, alerts: [...alerts] };
+  return { first, last, days, weekdays, replaced, untimed, asyncOnly, online, alerts: [...alerts] };
 }
