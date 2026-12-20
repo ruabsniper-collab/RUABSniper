@@ -1,5 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { CAMPUS_VALUES, normalizeCampusName } from "../../web/src/lib/campus.js";
+
+test("the agenda and week view recognize both orders of Cook and Douglass", () => {
+  for (const name of ["Cook/Douglass", "DOUGLAS/COOK", "Cook Doug", "C/D"]) {
+    assert.equal(normalizeCampusName(name), CAMPUS_VALUES.DOUGLASS_COOK);
+  }
+  assert.equal(normalizeCampusName("College Ave"), CAMPUS_VALUES.COLLEGE_AVENUE);
+  assert.equal(normalizeCampusName("Cookery"), null);
+});
 import {
   addScheduleBlocks, checkConflict, courseKeyFromLabel, createSchedule, deleteSchedule, editScheduleBlock, getActiveSchedule, getScheduleById,
   removeScheduleBlock, restoreDeletedSchedule, restoreScheduleBlock, sameMeeting, scheduleBlocksByDay,

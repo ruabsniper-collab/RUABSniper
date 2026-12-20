@@ -7,13 +7,14 @@ import {
   scheduleBlocksByDay, setActiveScheduleId, type ScheduleBlock, type ScheduleSet,
 } from "../lib/schedule";
 import { formatMilitaryTime } from "../lib/time";
-import { CAMPUS_PICKER_OPTIONS } from "../lib/campus";
+import { CAMPUS_PICKER_OPTIONS, normalizeCampusName } from "../lib/campus";
+import { Sheet } from "../components/Sheet";
 import { haptic } from "../lib/haptics";
 import { showToast } from "../lib/toast";
 import { CalendarIcon } from "../components/icons";
 import { PageHeader } from "../components/PageHeader";
 import { ScheduleEditor } from "../components/ScheduleEditor";
-import "../components/planning.css";
+import "../components/week.css";
 import "./schedule.css";
 
 const loadPlanner = ()=>import("../components/PlanSheet");
@@ -113,7 +114,7 @@ export function MySchedulePage() {
   const timedCount = count - online.length;
   return (
     <div className="schedule-page">
-      <PageHeader title="My schedule" description="Use this schedule to filter out conflicts in Search."
+      <PageHeader title="My schedule"
         action={count > 0 && <button className="btn" onClick={() => {
           addRef.current?.focus({ preventScroll: true });
           addRef.current?.scrollIntoView({ block: "start" });
@@ -146,11 +147,21 @@ export function MySchedulePage() {
         </>}
       </div>
       <div className={count ? "agenda-layout" : "agenda-start"}>
-        <div className="plan-tools">
-          {count > 0 && <button className="plan-link" onClick={()=>preview({})}>Week view</button>}
-          <button className="plan-link" onClick={()=>setPlanning(true)}><CalendarIcon/>Plan my week</button>
+        <div className="schedule-actions">
+          {count > 0 && <button type="button" aria-haspopup="dialog" onClick={() => preview({})}>
+            <CalendarIcon/>Week view
+          </button>}
+          <button type="button" aria-haspopup="dialog" onClick={() => setPlanning(true)}>
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M4 6h16M4 12h16M4 18h16"/>
+              <path strokeWidth="4" d="M9 5v2m6 4v2m-8 4v2"/>
+            </svg>
+            Plan my week
+          </button>
         </div>
-        {planning && pathname === "/schedule" && <Suspense fallback={<p role="status">Loading planner…</p>}>
+        {planning && pathname === "/schedule" && <Suspense fallback={<Sheet title="Plan my week" onClose={() => setPlanning(false)}>
+          <p role="status">Loading planner…</p>
+        </Sheet>}>
           <PlanSheet schedules={schedules} close={()=>{setPlanning(false);refresh();}} />
         </Suspense>}
         {count > 0 && <div className="schedule-blocks">
@@ -158,7 +169,8 @@ export function MySchedulePage() {
           {Array.from(agenda, ([day, meetings]) => <section key={day} className="agenda-day">
             <h2>{DAY_NAMES[day]}</h2>
             {meetings.map(item => {
-              const campus = CAMPUS_PICKER_OPTIONS.find(option => option.value === item.campus)?.label ?? item.campus;
+              const location = normalizeCampusName(item.campus);
+              const campus = CAMPUS_PICKER_OPTIONS.find(option => option.value === location)?.label ?? item.campus;
               const time = `${formatMilitaryTime(item.start)} – ${formatMilitaryTime(item.end)}`;
               const conflict = meetings.some(other => other !== item && item.start < other.end && other.start < item.end);
               return <div className="agenda-entry" key={item.id}>
@@ -168,7 +180,7 @@ export function MySchedulePage() {
                     onClick={() => setEditing(editing === item.id ? null : item.id)}>
                     <span className="agenda-info">
                       <strong>{item.label}</strong>
-                      <span className="agenda-meta"><span>{time}</span>{campus && <span>{campus}</span>}</span>
+                      <span className="agenda-meta"><span>{time}</span>{campus && <span data-campus={location}>{campus}</span>}</span>
                       {conflict && <span className="agenda-collision">Time conflict</span>}
                     </span>
                     <span className="agenda-edit-label">{editing === item.id ? "Close" : "Edit"}</span>

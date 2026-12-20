@@ -79,8 +79,8 @@ function Planner({rows,missing,schedules,close}:Props & {rows:Section[];missing:
       </button>;
     })}</div>}
     {!!differences?.length && <div className="plan-diff" aria-live="polite">
-      <span>Varies by option</span>
-      {differences.map(s=><div key={s.index_number}>{s.courses.title} · Sec {s.section_number}</div>)}
+      <span>Sections that vary by option</span>
+      {differences.map(s=><div key={s.index_number}><strong>{s.courses.title}</strong> <b>Sec {s.section_number}</b></div>)}
     </div>}
     <label className="plan-name">Schedule name <span>(optional)</span>
       <input className="input" placeholder="e.g. Spring mornings" value={name}
@@ -100,7 +100,7 @@ function Planner({rows,missing,schedules,close}:Props & {rows:Section[];missing:
     actions={<button className="btn" disabled={!chosen.length || !!blocked.length} onClick={()=>{
       setPick(0);
       setResult(optimize(chosen.map(g=>g.rows.filter(available)),keep,goal,buffer));
-    }}>Find schedules{chosen.length ? " · "+chosen.length : ""}</button>}>
+    }}>Find schedules{chosen.length ? ` · ${chosen.length} ${chosen.length === 1 ? "course" : "courses"}` : ""}</button>}>
     <div className="plan-form" onChange={()=>setResult(undefined)}>
       {terms.size>1 ? <select className="input" value={term} aria-label="Semester"
         onChange={e=>{setTerm(e.target.value);setSelected([])}}>
@@ -113,7 +113,9 @@ function Planner({rows,missing,schedules,close}:Props & {rows:Section[];missing:
         return <label key={g.key}>
           <input type="checkbox" checked={checked} disabled={!checked && (!count || selected.length>=8)}
             onChange={()=>setSelected(checked ? selected.filter(k=>k!==g.key) : [...selected,g.key])}/>
-          <span>{g.first!.courses.title}<small>{courseKey(g.first!)} · {count} of {g.rows.length} eligible</small></span>
+          <span>{g.first!.courses.title}<small>{courseKey(g.first!)} · {count === g.rows.length
+            ? `${count} ${count === 1 ? "section" : "sections"}`
+            : `${count} of ${g.rows.length} eligible`}</small></span>
         </label>
       })}</div>
       <fieldset className="plan-priority">

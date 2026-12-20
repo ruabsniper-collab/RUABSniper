@@ -68,18 +68,21 @@ export default function WeekPreview({ section, buffer, draft }: { section?: Sect
               title={row.label + " · " + clock(row.start) + " – " + clock(row.end)} data-overlap={row.conflict} aria-hidden="true" style={{
                 top:(row.start/60-first)/hours*100+"%",height:(row.end-row.start)/60/hours*100+"%",
                 left:row.lane/row.width*100+"%",width:100/row.width+"%"
-              }}>{shortLabel(row.label, row.width)}</span>)}
+              }}>{shortLabel(row.label, row.width)}
+                <span className="week-start">{clock(row.start).replace(/ (A|P)M$/, (_, period: string) => period.toLowerCase())}</span>
+              </span>)}
           </span>
         </button>)}
       </div>
       <div className="week-agenda" aria-live="polite">
         <h3>{DAY_LABELS[active]} · {events.length === 1 ? "1 meeting" : events.length ? events.length + " meetings" : "No meetings"}</h3>
         {events.map((row,i) => {
-          const place = CAMPUS_PICKER_OPTIONS.find(c => c.value === row.campus)?.label ?? row.campus;
+          const campus = normalizeCampusName(row.campus);
+          const place = CAMPUS_PICKER_OPTIONS.find(c => c.value === campus)?.label ?? row.campus;
           const gap = i ? row.start - Math.max(...events.slice(0,i).map(e => e.end)) : 0;
           return <div key={i}>
             {gap > 0 && <small>{gap} min gap</small>}
-            <div className="week-entry" data-new={row.proposed} data-campus={normalizeCampusName(row.campus)}><strong>{row.label}</strong>
+            <div className="week-entry" data-new={row.proposed} data-campus={campus}><strong>{row.label}</strong>
               <span>{clock(row.start)} – {clock(row.end)}{place && " · " + place}</span>
             </div>
           </div>;

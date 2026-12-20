@@ -1,10 +1,10 @@
 .week-preview { --proposed: light-dark(#5638b0, #c3aeff); --campus-fill: #e4e4e7; }
-.week-preview [data-campus="BUSCH"] { --campus-fill: #bfefff; }
-.week-preview [data-campus="COLLEGE AVENUE"] { --campus-fill: #ffffbf; }
-.week-preview [data-campus="LIVINGSTON"] { --campus-fill: #ffcc99; }
-.week-preview [data-campus="DOUGLAS/COOK"] { --campus-fill: #ccffcc; }
-.week-preview [data-campus="ONLINE"] { --campus-fill: #ff8585; }
-.week-preview [data-campus="DOWNTOWN NB"] { --campus-fill: #ffd6e8; }
+:is(.week-preview, .agenda-meta) [data-campus="BUSCH"] { --campus-fill: #bfefff; }
+:is(.week-preview, .agenda-meta) [data-campus="COLLEGE AVENUE"] { --campus-fill: #ffffbf; }
+:is(.week-preview, .agenda-meta) [data-campus="LIVINGSTON"] { --campus-fill: #ffcc99; }
+:is(.week-preview, .agenda-meta) [data-campus="DOUGLAS/COOK"] { --campus-fill: #ccffcc; }
+:is(.week-preview, .agenda-meta) [data-campus="ONLINE"] { --campus-fill: #ff8585; }
+:is(.week-preview, .agenda-meta) [data-campus="DOWNTOWN NB"] { --campus-fill: #ffd6e8; }
 .week-campus-key { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 14px 0 10px; font-size: 12px; line-height:1.4; }
 .week-campus-key:empty { display: none; }
 .week-campus-key span { display: inline-flex; align-items: center; gap: 5px; }
@@ -28,6 +28,11 @@
 .week-day[aria-pressed="true"] .day-track { background-color: color-mix(in srgb,var(--accent) 4%,transparent); }
 .day-track { display: block; position: relative; border-left: 1px solid var(--border); background-image: linear-gradient(var(--border) 1px,transparent 1px); }
 .week-block { display: block; position: absolute; overflow: hidden; font: 650 10.5px/1.2 var(--font-display); text-align: center; white-space: nowrap; text-overflow: ellipsis; padding: 2px 1px; border: 1px solid var(--card-bg); border-radius: 6px; background: var(--campus-fill); color: #202338; }
+.week-block { container-type: size; align-content: center; }
+.week-start { display: none; }
+@container (min-width: 40px) and (min-height: 28px) {
+  .week-start { display: block; font: 550 10px/1.2 var(--font-display); font-variant-numeric: tabular-nums; }
+}
 .week-block[data-new="true"] { box-shadow: inset 0 0 0 2px #5638b0; }
 .week-block[data-overlap="true"] { border-top: 3px solid var(--red); }
 .week-agenda { padding: 12px 0 0; border-top: 1px solid var(--border); }
