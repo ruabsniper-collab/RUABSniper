@@ -82,7 +82,8 @@ test("exact-section controls render before course/seat data or unrelated tabs lo
     assert.match(html, /Open in WebReg/);
     assert.match(html, /href="https:\/\/sims.rutgers.edu\/webreg\/editSchedule.htm\?login=cas&amp;semesterSelection=12027&amp;indexList=13913"/);
     assert.ok(html.indexOf("Open in WebReg") < html.indexOf("skeleton-row"));
-    assert.match(html, /Copy index only/, "Manual copying remains available as a fallback");
+    assert.equal(html.match(/href="https:\/\/sims\.rutgers\.edu\//g)?.length, 1);
+    assert.doesNotMatch(html, /Copy index|Copy WebReg link|Try standard WebReg link/);
     assert.doesNotMatch(render("/register?index=13913"), /href="https:\/\/sims.rutgers.edu/,
       "Older links wait for their actual semester rather than guessing one");
     assert.match(render("/register?index=00286&year=2027&code=0"), /semesterSelection=02027&amp;indexList=00286/);
