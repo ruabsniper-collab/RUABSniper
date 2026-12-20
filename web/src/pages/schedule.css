@@ -79,13 +79,47 @@
   .schedule-page .schedule-management { gap: 0 16px; padding-bottom: 0; }
 }
 
-.schedule-page .plan-tools { grid-column:1 / -1 }
-.schedule-page .agenda-layout .plan-tools { margin-bottom:0 }
-.schedule-page .plan-tools .plan-link {
-  display:flex; gap:7px; justify-content:center; align-items:center; padding:8px;
+
+.schedule-actions {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
+  gap: 10px;
 }
-.schedule-page .plan-tools .plan-link:last-child { color:var(--accent); background:var(--accent-bg) }
-.schedule-page .plan-link svg { width:18px; height:18px; flex:none }
+.agenda-start .schedule-actions { margin-bottom: 14px; }
+.schedule-actions button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 6px;
+  min-height: 50px;
+  background: var(--card-bg);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-card);
+  border-radius: 15px;
+  color: var(--text);
+  font: 650 .9rem/1.25 var(--font-display);
+  cursor: pointer;
+}
+.schedule-actions svg { flex: none; width: 19px; height: 19px; color: var(--accent); }
+.schedule-actions button:active { background: var(--accent-bg); }
+@media (hover: hover) {
+  .schedule-actions button:hover { border-color: var(--accent); }
+}
+.agenda-meta [data-campus] { display: inline-flex; align-items: center; gap: 5px; }
+.agenda-meta [data-campus]::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border-radius: 3px;
+  background: var(--campus-fill, var(--muted));
+  box-shadow: inset 0 0 0 1px #0002;
+}
+.schedule-page .agenda-meta { gap: 3px 12px; margin-top: 6px; }
+.schedule-page .agenda-day h2 { background: color-mix(in srgb, var(--muted) 6%, var(--card-bg)); }
+.schedule-page .schedule-management { border-bottom: 0; padding-bottom: 0; margin-bottom: 10px; }
+.schedule-page .page-header { align-items: center; padding-bottom: 4px; }
 .schedule-page .agenda-info { overflow-wrap:anywhere }
 .schedule-page .agenda-meta { font-variant-numeric:tabular-nums }
 .schedule-page .schedule-tabs button { border-radius:12px; font-size:14px }

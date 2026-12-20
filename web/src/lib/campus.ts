@@ -22,6 +22,7 @@ const ALIASES: [RegExp, string][] = [
   [/busch/i, CAMPUS_VALUES.BUSCH],
   [/livingston/i, CAMPUS_VALUES.LIVINGSTON],
   [/dougla?ss?\s*[/&]?\s*cook/i, CAMPUS_VALUES.DOUGLASS_COOK],
+  [/\b(?:cook\s*[/&-]?\s*doug(?:lass?)?|c\s*\/\s*d)\b/i, CAMPUS_VALUES.DOUGLASS_COOK],
   [/downtown/i, CAMPUS_VALUES.DOWNTOWN],
   [/off[\s-]*campus/i, CAMPUS_VALUES.OFF_CAMPUS],
   [/online/i, CAMPUS_VALUES.ONLINE],
