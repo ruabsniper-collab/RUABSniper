@@ -18,6 +18,36 @@
     <link rel="apple-touch-icon" href="/icon.png" />
     <link rel="manifest" href="/manifest.json" />
     <title>RUAB Sniper</title>
+    <script id="iphone-seat-handoff">
+      // Run before app downloads, while the notification launch is still fresh.
+      // Keep /register in RUAB so the normal button remains usable if iOS declines.
+      (() => {
+        if (!navigator.standalone || !/iPhone/.test(navigator.userAgent)) return;
+        const seen = new Set();
+        let initial = "";
+        function launch(path, id) {
+          const url = new URL(path, location.origin);
+          const params = url.searchParams;
+          if (url.origin !== location.origin || url.pathname !== "/register" ||
+              !params.get("label") || params.has("notificationTest")) return;
+          const index = params.get("index"), year = params.get("year"), code = params.get("code");
+          if (!/^\d{4,6}$/.test(index) || !/^[1-9]\d{3}$/.test(year) || !/^[0179]$/.test(code)) return;
+          const key = year + code + ":" + index;
+          if (id) {
+            if (seen.has(id)) return;
+            seen.add(id);
+            if (initial === key && performance.now() < 5000) { initial = ""; return; }
+          } else initial = key;
+          try {
+            location.assign("x-safari-https://sims.rutgers.edu/webreg/editSchedule.htm?login=cas&semesterSelection=" +
+              code + year + "&indexList=" + index);
+          } catch { /* Continue loading the prefilled RUAB registration screen. */ }
+        }
+        window.addEventListener("ruab-seat-tap", e => launch(e.detail.url, e.detail.id));
+        const navigation = performance.getEntriesByType("navigation")[0];
+        if (!navigation || navigation.type === "navigate") launch(location.href);
+      })();
+    </script>
     <script>
       // Applies the saved light/dark/system choice before first paint, so
       // there's no flash of the wrong theme while React boots. Keep this in

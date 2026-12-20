@@ -6,6 +6,12 @@ const NAV_TTL_MS = 120_000;
 
 type NavigationIntent = { id: string; url: string; clickedAt: number };
 
+function announceSeatTap(intent: NavigationIntent) {
+  if (typeof CustomEvent === "function" && window.dispatchEvent) {
+    window.dispatchEvent(new CustomEvent("ruab-seat-tap", { detail: intent }));
+  }
+}
+
 async function readPendingIntent(): Promise<unknown> {
   const cache = await caches.open(NAV_CACHE);
   return (await cache.match(new URL(NAV_PATH, window.location.origin).href))?.json();
@@ -34,7 +40,10 @@ export async function restoreNotificationOnLaunch(): Promise<void> {
       read,
       new Promise<null>((resolve) => { timer = setTimeout(() => resolve(null), 150); }),
     ]));
-    if (intent) window.history.replaceState(null, "", intent.url);
+    if (intent) {
+      window.history.replaceState(null, "", intent.url);
+      announceSeatTap(intent);
+    }
   } catch {
     // Storage restrictions must never prevent the app from rendering.
   } finally { clearTimeout(timer); }
@@ -65,6 +74,7 @@ export function installNotificationNavigation(navigate: (url: string) => void): 
     latestId = intent.id;
     latestClickedAt = intent.clickedAt;
     traceNotification("app-inbox", intent.url);
+    announceSeatTap(intent);
     if (window.location.pathname + window.location.search !== intent.url) navigate(intent.url);
     // Let the router render the section before acknowledging the tap.
     requestAnimationFrame(() => requestAnimationFrame(() => {
