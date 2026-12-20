@@ -10,7 +10,7 @@
 // actually uses; MySchedulePage is where you switch/rename/delete.
 
 import type { MeetingTime } from "../types/db";
-import { CAMPUS_VALUES } from "./campus";
+import { MIN_TRAVEL, travelConflict } from "./campus";
 import { militaryToMinutes } from "./time";
 import { randomUUID } from "./uuid";
 
@@ -249,7 +249,7 @@ export function checkConflict(
   meetingTimes: MeetingTime[],
   schedule: ScheduleBlock[],
   sectionCourseKey?: string,
-  travelBufferMinutes = 0,
+  travelBufferMinutes = MIN_TRAVEL,
 ): boolean {
   for (const mt of meetingTimes) {
     if (!mt.day) continue;
@@ -267,20 +267,8 @@ export function checkConflict(
       const overlaps = mtStart < bEnd && bStart < mtEnd;
       if (overlaps) return true;
 
-      if (travelBufferMinutes > 0 && block.campus && mt.campus) {
-        const blockCampus = block.campus.trim().toUpperCase();
-        const sectionCampus = mt.campus.trim().toUpperCase();
-        if (blockCampus === CAMPUS_VALUES.ONLINE || sectionCampus === CAMPUS_VALUES.ONLINE) continue;
-        if (blockCampus && sectionCampus && blockCampus !== sectionCampus) {
-          // Not overlapping means exactly one of these is the "later" side.
-          // Inclusive (<=), not strict -- a gap exactly equal to the chosen
-          // buffer is the boundary case the buffer exists to catch (e.g. a
-          // class ending at 7 and the next starting at 7:30 across campus,
-          // checked against a 30-min buffer, should flag, not narrowly pass).
-          const gap = mtStart >= bEnd ? mtStart - bEnd : bStart - mtEnd;
-          if (gap <= travelBufferMinutes) return true;
-        }
-      }
+      const gap = Math.max(mtStart - bEnd, bStart - mtEnd);
+      if (travelConflict(block.campus, mt.campus, gap, travelBufferMinutes)) return true;
     }
   }
   return false;

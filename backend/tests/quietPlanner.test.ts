@@ -16,6 +16,10 @@ function section(index:string,day:string,rating=3,start="1000",end="1120") {
 test("smart snipes check the entire meeting list, travel and rating",()=>{
   const s=section("1","M");
   const fixed=blocksFor(section("2","T"));
+  const transfer = {...fixed[0],day:"M",campus:"COLLEGE AVENUE",start:"1200",end:"1320"};
+  assert.ok(fits(s,[transfer],40));
+  assert.ok(!fits(s,[transfer],45));
+  assert.ok(!fits(s,[{...transfer,start:"1159"}],0));
   assert.ok(fits(s,fixed,0,3));
   assert.ok(!fits(s,fixed,0,4));
   assert.ok(!fits({...s,meeting_times:[]},[],0));

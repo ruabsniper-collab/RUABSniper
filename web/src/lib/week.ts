@@ -1,7 +1,7 @@
 import type { SectionWithCourse } from "../types/db";
 import type { ScheduleBlock } from "./schedule";
 import { DAY_LABELS, militaryToMinutes } from "./time";
-import { normalizeCampusName } from "./campus";
+import { MIN_TRAVEL, travelConflict } from "./campus";
 
 type Event = {
   label: string; day: string; start: number; end: number; campus?: string | null;
@@ -33,7 +33,7 @@ function packDay(rows: Event[]) {
   return rows;
 }
 
-export function weekPlan(blocks: ScheduleBlock[], section?: SectionWithCourse, buffer = 30) {
+export function weekPlan(blocks: ScheduleBlock[], section?: SectionWithCourse, buffer = MIN_TRAVEL) {
   const courseKey = section && section.courses.subject_code + ":" + section.courses.course_number;
   const days = new Map<string, Event[]>();
   let untimed = 0, replaced = false, asyncOnly = false;
@@ -62,12 +62,10 @@ export function weekPlan(blocks: ScheduleBlock[], section?: SectionWithCourse, b
     for (const added of rows.filter(r => r.proposed)) {
       for (const other of rows.filter(r => !r.proposed)) {
         const gap = Math.max(added.start - other.end, other.start - added.end);
-        const campusOf = (name?: string | null) => normalizeCampusName(name) ?? name?.trim().toUpperCase();
-        const from = campusOf(added.campus), to = campusOf(other.campus);
         if (gap < 0) {
           added.conflict = other.conflict = true;
           alerts.add(DAY_LABELS[day] + " · Overlaps " + other.label);
-        } else if (buffer > 0 && gap <= buffer && from && to && from !== to && from !== "ONLINE" && to !== "ONLINE") {
+        } else if (travelConflict(added.campus, other.campus, gap, buffer)) {
           const key = DAY_LABELS[day] + " · " + other.label;
           const gaps = transfers.get(key) ?? [];
           gaps.push(gap);

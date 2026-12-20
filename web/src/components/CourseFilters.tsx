@@ -1,3 +1,4 @@
+import { MIN_TRAVEL, TRAVEL_OPTIONS } from "../lib/campus";
 import { useState } from "react";
 import { CREDITS_OPTIONS, LOCATION_OPTIONS } from "../lib/courses";
 import { DAY_LABELS, formatMilitaryTime, parseTimeToMilitary } from "../lib/time";
@@ -19,7 +20,7 @@ export const DEFAULT_COURSE_FILTERS: CourseFilterValues = {
   minGpa: null, minGradeCount: 0, sortByGpa: false,
   subjectCode: "", coreCodes: [], minRating: null, minRatingCount: 0, creditsFilter: null,
   includeUnrated: false, requireRmpMatch: false, sortByRating: true, locations: [], filterDays: [],
-  earliestStartText: "", latestEndText: "", hideConflicts: false, travelBuffer: 30,
+  earliestStartText: "", latestEndText: "", hideConflicts: false, travelBuffer: MIN_TRAVEL,
 };
 export function activeFilterCount(v: CourseFilterValues): number {
   return Number(v.minGradeCount > 0) + Number(v.minGpa != null) + Number(v.availability !== "all") + Number(Boolean(v.subjectCode)) + v.coreCodes.length + Number(v.minRating != null) + Number(v.minRatingCount > 0) +
@@ -161,7 +162,7 @@ export function CourseFilters({ value: v, onChange, onDone, options, optionsLoad
         {v.hideConflicts && <div className="filter-control-grid">
           {schedules.length > 1 && <label><span>Check against</span><select className="input" aria-label="Schedule to check" value={activeScheduleId} onChange={e => onScheduleChange(e.target.value)}>{schedules.map(schedule => <option key={schedule.id} value={schedule.id}>{schedule.name}</option>)}</select></label>}
           <label><span>Cross-campus travel</span><select className="input" aria-label="Cross-campus travel" value={v.travelBuffer} onChange={e => onChange({ travelBuffer: Number(e.target.value) })}>
-            <option value={0}>No buffer</option>{[15, 30, 45, 60].map(n => <option key={n} value={n}>{n} minutes</option>)}</select></label>
+            {TRAVEL_OPTIONS.map(n => <option key={n} value={n}>{n} minutes</option>)}</select></label>
         </div>}
       </fieldset>
     </section>}

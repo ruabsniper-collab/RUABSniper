@@ -1,3 +1,4 @@
+import { MIN_TRAVEL, TRAVEL_OPTIONS } from "../lib/campus";
 import { useState } from "react";
 import type { SectionWithCourse } from "../types/db";
 import type { Term } from "../lib/term";
@@ -17,7 +18,7 @@ export function BulkSnipes({ sections, existing, term, firstWatch, refresh, disa
   const [saving, setSaving] = useState<string | null>(null);
   const [smart, setSmart] = useState<string | null>(null);
   const [rating, setRating] = useState(0);
-  const [buffer, setBuffer] = useState(0);
+  const [buffer, setBuffer] = useState(MIN_TRAVEL);
   const [schedule,setSchedule] = useState<ReturnType<typeof getActiveSchedule> | null>(null);
   // A course page can include distinct listings with a shared course ID.
   const groups = groupByCourse(sections, row => row);
@@ -76,7 +77,7 @@ export function BulkSnipes({ sections, existing, term, firstWatch, refresh, disa
 }
 
 export function TravelGap({value,change}:{value:number;change:(v:number)=>void}) {
-  return <label>Between campuses<select className="input" value={value} onChange={e=>change(Number(e.target.value))}>
-    <option value={0}>No buffer</option>{[15,30,45].map(v=><option key={v} value={v}>Over {v} min</option>)}
+  return <label>Min. travel time<select className="input" value={value} onChange={e=>change(Number(e.target.value))}>
+    {TRAVEL_OPTIONS.map(v=><option key={v} value={v}>{v} min</option>)}
   </select></label>;
 }

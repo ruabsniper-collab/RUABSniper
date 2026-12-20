@@ -1,3 +1,4 @@
+import { MIN_TRAVEL } from "../lib/campus";
 import { useMemo, useState } from "react";
 import type { SectionWithCourse } from "../types/db";
 import { groupByCourse } from "../lib/snipeGroups";
@@ -19,7 +20,7 @@ export default function PlanSheet({rows,close}:{rows:SectionWithCourse[];close:(
 
 function Planner({rows,close,schedule}:{rows:SectionWithCourse[];close:()=>void;schedule:ReturnType<typeof getActiveSchedule>}) {
   const [goal,setGoal] = useState<Goal>("days");
-  const [buffer,setBuffer] = useState(0);
+  const [buffer,setBuffer] = useState(MIN_TRAVEL);
   const [dayOff,setDayOff] = useState("");
   const [include,setInclude] = useState(!!schedule.blocks.length);
   const [pick,setPick] = useState(0);

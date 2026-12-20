@@ -53,3 +53,13 @@ export const LOCATION_OPTIONS: { value: string; label: string }[] = [
   { value: "CAMDEN COUNTY COLLEGE", label: "Camden County College" },
   { value: "STUDY ABROAD", label: "Study Abroad" },
 ];
+
+export const MIN_TRAVEL = 40;
+export const TRAVEL_OPTIONS = [MIN_TRAVEL, 45, 60];
+
+export function travelConflict(a: string | null | undefined, b: string | null | undefined, gap: number, minimum = MIN_TRAVEL) {
+  if (gap >= Math.max(MIN_TRAVEL, minimum)) return false;
+  const from = normalizeCampusName(a) ?? a?.trim().toUpperCase();
+  const to = normalizeCampusName(b) ?? b?.trim().toUpperCase();
+  return !!from && !!to && from !== to && from !== CAMPUS_VALUES.ONLINE && to !== CAMPUS_VALUES.ONLINE;
+}
