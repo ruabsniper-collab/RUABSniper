@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import type { SectionWithCourse as Section } from "../types/db";
 import { getWatchedSections } from "../lib/courses";
 import { groupByCourse } from "../lib/snipeGroups";
@@ -17,8 +18,9 @@ import "./planning.css";
 type Props = {schedules:ScheduleSet[];close:()=>void};
 export default function PlanSheet(props:Props) {
   const [rows,setRows] = useState<Section[]>([]);
-  const [status,setStatus] = useState("Loading snipes…");
+  const [status,setStatus] = useState<"loading" | "missing" | "empty" | "failed">("loading");
   const [missing,setMissing] = useState(0);
+  const [attempt,retry] = useState(0);
   useEffect(()=>{
     let active = true;
     getWatchedSections("planning").then(data=>{
@@ -26,11 +28,17 @@ export default function PlanSheet(props:Props) {
       const available = data.flatMap(r=>r.section ? [r.section] : []);
       setRows(available);
       setMissing(data.length-available.length);
-      setStatus(data.length ? "No course details available. Try again later." : "Snipe sections from Search to compare them here.");
-    }).catch(()=>{if(active) setStatus("Couldn’t load snipes. Close and reopen to retry.")});
+      if (!available.length) setStatus(data.length ? "missing" : "empty");
+    }).catch(()=>{if(active) setStatus("failed")});
     return ()=>{active=false};
-  },[]);
-  if (!rows.length) return <Sheet title="Plan my week" onClose={props.close}><p role="status">{status}</p></Sheet>;
+  },[attempt]);
+  if (!rows.length) return <Sheet title="Plan my week" onClose={props.close}>
+    <p role="status">{status === "empty" ? <>Tap <strong>Notify me</strong> on each section you’d consider in Search. Then come back here to build a schedule from your snipes.</>
+      : status === "missing" ? "Course details are unavailable."
+      : status === "failed" ? "Couldn’t load snipes." : "Loading snipes…"}</p>
+    {status === "empty" ? <Link className="btn" to="/" onClick={props.close}>Find courses</Link>
+      : status !== "loading" && <button className="btn" onClick={()=>{setStatus("loading");retry(n=>n+1)}}>Try again</button>}
+  </Sheet>;
   return <Planner {...props} rows={rows} missing={missing}/>;
 }
 
@@ -96,7 +104,7 @@ function Planner({rows,missing,schedules,close}:Props & {rows:Section[];missing:
   </Sheet>;
 
   const blocked = chosen.filter(g=>!g.rows.some(available));
-  return <Sheet title="Plan my week" subtitle="Pick up to eight courses from your snipes." onClose={close}
+  return <Sheet title="Plan my week" subtitle="Choose up to eight courses from your sniped sections." onClose={close}
     actions={<button className="btn" disabled={!chosen.length || !!blocked.length} onClick={()=>{
       setPick(0);
       setResult(optimize(chosen.map(g=>g.rows.filter(available)),keep,goal,buffer));
@@ -128,11 +136,16 @@ function Planner({rows,missing,schedules,close}:Props & {rows:Section[];missing:
       </fieldset>
       <ScheduleChoice sets={schedules} id={id} choose={choose}/>
       {keep.length!==fixed.length && <small>Selected courses replace their existing meetings in the new plan only.</small>}
-      <label>No new classes on<select className="input" value={dayOff} onChange={e=>setDayOff(e.target.value)}>
-        <option value="">No preference</option>
-        {Object.entries(DAY_LABELS).map(([d,label])=><option key={d} value={d}>{label}</option>)}
-      </select></label>
-      <TravelGap value={buffer} change={setBuffer}/>
+      <details className="plan-preferences">
+        <summary>Day off &amp; travel time
+          {(dayOff || buffer !== MIN_TRAVEL) && <small>{[DAY_LABELS[dayOff], buffer !== MIN_TRAVEL && buffer + " min"].filter(Boolean).join(" · ")}</small>}
+        </summary>
+        <label>No new classes on<select className="input" value={dayOff} onChange={e=>setDayOff(e.target.value)}>
+          <option value="">No preference</option>
+          {Object.entries(DAY_LABELS).map(([d,label])=><option key={d} value={d}>{label}</option>)}
+        </select></label>
+        <TravelGap value={buffer} change={setBuffer}/>
+      </details>
       {!!blocked.length && <p role="status">No eligible sections for {blocked.map(g=>g.first!.courses.title).join(", ")}.</p>}
       {result && <p role="status">{result.limited ? "No fit in the combinations checked." : "No compatible week found."} Try adding more section choices or removing a course.</p>}
     </div>

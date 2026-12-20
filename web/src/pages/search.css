@@ -161,6 +161,19 @@
 .seat-prompt .btn { min-height:44px; width:auto; padding-inline:12px }
 .seat-prompt .btn:first-child { flex:1 1 auto; color:var(--accent); background:var(--accent-bg) }
 .seat-prompt .error-text { flex-basis:100%; margin:0 }
+.alert-help {
+  display:flex; align-items:flex-start; gap:6px; margin-bottom:12px;
+  padding-left:14px; background:var(--card-bg); border:1px solid var(--border);
+  border-radius:16px; font-size:14px; line-height:1.5;
+}
+.alert-help details { flex:1; min-width:0 }
+.alert-help summary { padding:12px 0; font-weight:650; cursor:pointer }
+.alert-help ol { padding-left:20px; margin:0 0 14px }
+.alert-help li + li { margin-top:6px }
+.alert-help p { margin:0 0 14px }
+.alert-help > p { flex:1; margin:12px 0 }
+.alert-help a { color:var(--accent); font-weight:600 }
+.alert-help button { width:44px; min-height:44px; background:none; border:0; color:var(--muted); font-size:22px; cursor:pointer }
 .course-search .search-quick-panel { border-radius:18px }
 .course-search .search-results-header { align-items:center; gap:8px }
 .course-search .search-results-header h2 { letter-spacing:-.02em }

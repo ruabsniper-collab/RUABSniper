@@ -13,7 +13,11 @@
   display:grid; gap:16px; padding:0; border:0; margin:0; min-inline-size:0;
   grid-template-columns:minmax(0,1fr);
 }
-.plan-form > label:not(.plan-check) { display:grid; gap:7px; font-size:14px; font-weight:600 }
+.plan-form > label:not(.plan-check),.plan-preferences label { display:grid; gap:7px; font-size:14px; font-weight:600 }
+.plan-preferences { border-top:1px solid var(--border) }
+.plan-preferences summary { padding:14px 0; font-size:14px; font-weight:650; cursor:pointer }
+.plan-preferences summary small { display:inline; margin-left:8px; color:var(--accent) }
+.plan-preferences label + label { margin-top:14px }
 .plan-form select.input { width:100%; min-width:0; font-size:16px; min-height:46px }
 .plan-form .plan-check { margin:0 }
 .plan-form .plan-help { margin-top:-10px }
@@ -26,6 +30,11 @@
 .plan-options small { display:block; margin-top:4px; font-size:12px; font-weight:500 }
 .plan-summary + .plan-tags span,.plan-matches .plan-tags span { background:var(--bg); border-radius:10px }
 .plan-matches summary { cursor:pointer; font-size:14px; font-weight:600; padding:12px 0; color:var(--accent) }
+.skipped-sections { margin-top:12px; border-top:1px solid var(--border) }
+.skipped-sections > div { display:flex; align-items:baseline; justify-content:space-between; gap:10px; padding:8px 0; font-size:14px }
+.skipped-sections strong { flex:none }
+.skipped-sections span { text-align:right; color:var(--muted) }
+.plan-summary .filter-reset { min-height:44px; font-size:14px }
 .plan-diff { margin: -3px 0 15px; font-size:13px; line-height:1.5; overflow-wrap:anywhere }
 .plan-diff span { color:var(--muted) }
 .plan-diff > div { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-top:6px }
