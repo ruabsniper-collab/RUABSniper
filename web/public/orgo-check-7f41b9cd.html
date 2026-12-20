@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>RUAB · Safari test</title>
+<style>
+body{background:#14141b;color:#fafafa;font:16px system-ui;padding:10vh 6vw}
+a{display:inline-block;padding:14px 18px;background:#ff5574;color:#190008;border-radius:14px;font-weight:650;text-decoration:none}
+</style>
+<main>
+  <h1>Organic Chemistry</h1>
+  <p>Section 04 · 13913 · Spring 2027</p>
+  <p>Testing Safari…</p>
+  <a href="/register?index=13913&amp;year=2027&amp;code=1">Return to RUAB</a>
+</main>
+<script>
+  const back = document.querySelector("a").href;
+  setTimeout(() => location.replace(back), 1400);
+  if (navigator.standalone && /iPhone/.test(navigator.userAgent)) {
+    location.assign("x-safari-https://sims.rutgers.edu/webreg/editSchedule.htm?login=cas&semesterSelection=12027&indexList=13913");
+  }
+</script>
+</html>
