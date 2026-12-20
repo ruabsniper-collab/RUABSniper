@@ -1,8 +1,6 @@
 import { useEffect, useState } from "react";
 import { useVerifiedOpen } from "../lib/useVerifiedOpen";
 import { Link, useSearchParams } from "react-router-dom";
-import { haptic } from "../lib/haptics";
-import { showToast } from "../lib/toast";
 import { getAvailability } from "../lib/availability";
 import { buildWebRegUrl } from "../lib/webReg";
 import { WebRegLink } from "../components/WebRegLink";
@@ -15,7 +13,7 @@ import { termLabel } from "../lib/term";
 import { PageHeader } from "../components/PageHeader";
 
 // Notification taps keep the exact-section page; Rutgers' registration URL
-// prefills the index without waiting for clipboard permissions or section data.
+// prefills the index without waiting for section data.
 export function RegisterPage() {
   const [attempt, setAttempt] = useState(0);
   const [searchParams] = useSearchParams();
@@ -25,21 +23,9 @@ export function RegisterPage() {
   // resolve their section first so we can use its actual semester.
   const yearParam = searchParams.get("year");
   const codeParam = searchParams.get("code");
-  // Preserve copied=1 for older notification/app links. Copying remains an
-  // optional fallback rather than part of the normal registration action.
-  const [copied, setCopied] = useState(searchParams.get("copied") === "1");
   const [section, setSection] = useState<SectionWithCourse | null>(null);
   const open = useVerifiedOpen(section);
   const [loading, setLoading] = useState(true);
-
-  // Single place the "Copied!" -> "Copy index" reset happens, regardless of
-  // whether `copied` became true from arriving pre-copied above or from
-  // tapping the button below.
-  useEffect(() => {
-    if (!copied) return;
-    const handle = setTimeout(() => setCopied(false), 2000);
-    return () => clearTimeout(handle);
-  }, [copied]);
 
   // This page is reached from a push notification tap as often as from an
   // in-app button (see sw.js's notificationclick + backend/lib/pollOnce.ts)
@@ -56,7 +42,6 @@ export function RegisterPage() {
     }
     setSection(null);
     setLoading(true);
-    setCopied(searchParams.get("copied") === "1");
     const term: Term | undefined = yearParam && codeParam ? { year: Number(yearParam), code: Number(codeParam) } : undefined;
     const loadSection = () => import("../lib/courses").then(({ getSectionByIndex }) => getSectionByIndex(indexNumber, term))
       .then((s) => {
@@ -73,7 +58,7 @@ export function RegisterPage() {
     return () => {
       cancelled = true;
     };
-  }, [indexNumber, yearParam, codeParam, searchParams, attempt]);
+  }, [indexNumber, yearParam, codeParam, attempt]);
 
   const sectionYear = section?.term_year;
   const sectionCode = section?.term_code;
@@ -105,20 +90,6 @@ export function RegisterPage() {
     };
   }, [indexNumber, sectionYear, sectionCode]);
 
-  async function copyIndex() {
-    try {
-      await navigator.clipboard.writeText(indexNumber);
-      setCopied(true);
-      haptic("tap");
-    } catch {
-      // Clipboard access can fail (permissions, insecure context, an
-      // unfocused document) -- the index is right there on screen either
-      // way, so this isn't fatal, but a silent no-op on a tap is worse
-      // than saying so.
-      showToast("Couldn't copy — the index is above");
-    }
-  }
-
   const requestedTerm = yearParam && codeParam ? { year: Number(yearParam), code: Number(codeParam) } : null;
   const webRegUrl = buildWebRegUrl(indexNumber, requestedTerm) ??
     buildWebRegUrl(indexNumber, section ? { year: section.term_year, code: section.term_code } : null);
@@ -137,23 +108,11 @@ export function RegisterPage() {
           {open === null ? loading ? "CHECKING" : "UNVERIFIED" : open ? "OPEN" : "CLOSED"}
         </span>
       </div>
-      <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 16 }}>
+      <div style={{ display: "grid", marginTop: 16 }}>
         {webRegUrl ? <WebRegLink key={webRegUrl} url={webRegUrl}/> : <button className="btn" style={{ minHeight: 52, fontSize: 16 }} disabled>
           {loading ? "Loading registration link…" : "Registration link unavailable"}
         </button>}
-        {webRegUrl && <button className="plan-link" onClick={async () => {
-          try {
-            await navigator.clipboard.writeText(webRegUrl);
-            showToast("WebReg link copied. Paste it in your browser.", "success");
-          } catch { showToast("Press and hold Open in WebReg to copy its link."); }
-        }}>Copy WebReg link</button>}
-        <button className="btn btn-secondary" onClick={copyIndex} disabled={!/^\d{1,6}$/.test(indexNumber)}>
-          {copied ? "Copied!" : "Copy index only"}
-        </button>
       </div>
-      <p className="hint" style={{ marginTop: 12 }}>
-        {webRegUrl ? "The index is filled in automatically. Sign in to Rutgers if asked, then click Register." : "Copy the index above if the registration link is unavailable."}
-      </p>
       {open === false && <p className="hint">Rutgers currently reports this section closed. Availability can change again.</p>}
       </div>
 
