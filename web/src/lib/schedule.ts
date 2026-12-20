@@ -47,11 +47,11 @@ const ACTIVE_KEY = "ruabsniper:activeScheduleId";
 // classes carry straight over into a "Schedule 1" instead of vanishing.
 const LEGACY_KEY = "ruabsniper:mySchedule";
 
-function nextDefaultName(existing: ScheduleSet[]): string {
+function nextDefaultName(existing: ScheduleSet[], prefix = "Schedule"): string {
   const taken = new Set(existing.map((s) => s.name));
   let n = 1;
-  while (taken.has(`Schedule ${n}`)) n++;
-  return `Schedule ${n}`;
+  while (taken.has(`${prefix} ${n}`)) n++;
+  return `${prefix} ${n}`;
 }
 
 function validBlocks(value: unknown): value is ScheduleBlock[] {
@@ -126,10 +126,12 @@ export function loadMySchedule(): ScheduleBlock[] {
 }
 
 // Plans are saved separately so search and existing conflict filters don't change.
-export function savePlan(blocks: ScheduleBlock[]) {
+export function savePlan(blocks: ScheduleBlock[], name?: string) {
   const sets = listSchedules();
-  writeSets([...sets, {id:randomUUID(), name:"Plan " + (sets.length + 1),
+  const savedName = name?.trim() || nextDefaultName(sets, "Plan");
+  writeSets([...sets, {id:randomUUID(), name:savedName,
     blocks:blocks.map(block=>({...block,id:randomUUID()}))}]);
+  return savedName;
 }
 
 export function createSchedule(name?: string): ScheduleSet {

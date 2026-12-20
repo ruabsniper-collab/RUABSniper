@@ -47,23 +47,45 @@ function Planner({rows,missing,schedules,close}:Props & {rows:Section[];missing:
   const [dayOff,setDayOff] = useState("");
   const [result,setResult] = useState<ReturnType<typeof optimize>>();
   const [pick,setPick] = useState(0);
+  const [name,setName] = useState("");
   const groups = groupByCourse(rows.filter(s=>termKey({year:s.term_year,code:s.term_code})===term),s=>s);
   const available = (s:Section)=> schedulable(s) && (!dayOff || !s.meeting_times.some(m=>m.day===dayOff));
   const chosen = groups.filter(g=>selected.includes(g.key));
   const fixed = schedules.find(s=>s.id===id)?.blocks ?? [];
   const keep = retainedBlocks(fixed,chosen.map(g=>g.first!));
   const plan = result?.plans[pick];
+  const differences = plan?.sections.filter((s,i)=>result?.plans.some(other=>
+    other.sections[i].index_number!==s.index_number));
   function save(){
     if (!plan) return;
-    try { savePlan(plan.blocks); showToast("Saved separately in My Schedule","success"); close(); }
+    try {
+      const saved = savePlan(plan.blocks, name);
+      showToast("Saved “"+saved+"” in My Schedule","success");
+      close();
+    }
     catch { showToast("Couldn’t save the schedule on this device."); }
   }
 
-  if (plan && result) return <Sheet key="results" title="Your options" subtitle={terms.get(term)} onClose={close}
+  if (plan && result) return <Sheet key="results" title="Review schedule" subtitle={terms.get(term)} onClose={close}
     actions={<><button className="btn btn-secondary" onClick={()=>setResult(undefined)}>Edit</button>
       <button className="btn" onClick={save}>Save as new</button></>}>
-    {result.plans.length>1 && <div className="plan-switch">{result.plans.map((_,i)=>
-      <button key={i} aria-pressed={pick===i} onClick={()=>setPick(i)}>Option {i+1}</button>)}</div>}
+    {result.plans.length>1 && <div className="plan-switch plan-options" role="group" aria-label="Schedule options">{result.plans.map((option,i)=>{
+      const days = new Set(option.blocks.filter(b=>!b.asynchronous).map(b=>b.day)).size;
+      const ratings = option.sections.flatMap(s=>s.professorRating?.avg_rating ? [s.professorRating.avg_rating] : []);
+      const average = ratings.length ? (ratings.reduce((a,b)=>a+b,0)/ratings.length).toFixed(1) : null;
+      return <button key={i} aria-pressed={pick===i} onClick={()=>setPick(i)}>
+        Option {i+1}
+        <small>{days ? days+(days===1?" day":" days") : "Async"}{average && " · ★ "+average}</small>
+      </button>;
+    })}</div>}
+    {!!differences?.length && <div className="plan-diff" aria-live="polite">
+      <span>Varies by option</span>
+      {differences.map(s=><div key={s.index_number}>{s.courses.title} · Sec {s.section_number}</div>)}
+    </div>}
+    <label className="plan-name">Schedule name <span>(optional)</span>
+      <input className="input" placeholder="e.g. Spring mornings" value={name}
+        onChange={e=>setName(e.target.value)} enterKeyHint="done"/>
+    </label>
     <WeekPreview key={pick} draft={plan.blocks} buffer={buffer}/>
     <p className="plan-note">Seats can change. Saving a plan does not register you.</p>
     {plan.sections.map(s=><div className="plan-row" key={s.index_number}>
