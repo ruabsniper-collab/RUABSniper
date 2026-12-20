@@ -3,6 +3,22 @@ import assert from "node:assert/strict";
 import { sectionRating, refreshProfiles } from "../../web/src/lib/sectionProfiles.js";
 import { courseInstructors } from "../../web/src/lib/courseInstructors.js";
 import type { Section } from "../../web/src/types/db.js";
+import profiles from "../../web/src/data/section-profiles.json";
+
+test("each reviewed course profile resolves to its pinned refresh ID", () => {
+  for (const [code, key, , , id] of profiles) {
+    assert.ok(typeof code === "string" && typeof key === "string");
+    const saved = sectionRating(2027, 1, code, key);
+    assert.equal(saved?.rmp_legacy_id, id, code + " " + key);
+    assert.equal(refreshProfiles.get(saved!.instructor_name.toLowerCase()), id);
+  }
+});
+
+test("HRM Rodriguez does not leak into other courses or override a different given name", () => {
+  assert.equal(sectionRating(2027, 1, "37:533:355", "RODRIGUEZ")?.rmp_first_name, "Tatiana");
+  assert.equal(sectionRating(2027, 1, "37:533:355", "RODRIGUEZ, RALPH"), null);
+  assert.equal(sectionRating(2027, 1, "01:988:296", "RODRIGUEZ"), null);
+});
 
 test("recover Spring chemistry and math profiles only for the right listings", () => {
   for (const [name, code, full, id] of [
