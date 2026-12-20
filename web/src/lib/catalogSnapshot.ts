@@ -1,3 +1,4 @@
+import { byCatalogOrder } from "./courseSearch";
 import { unpackCatalog, type CatalogSnapshot } from "../../server/catalogSnapshot";
 import { seedProfessorRatings } from "./professorRatings";
 import { indexLocalCourses } from "./courseSearch";
@@ -71,9 +72,7 @@ export function cachedBrowseOrder(term: Term) {
   if (!sections) return null;
   let sorted = browseOrders.get(sections);
   if (!sorted) {
-    sorted = [...sections].sort((a,b) => a.courses.subject_code.localeCompare(b.courses.subject_code)
-      || a.courses.course_number.localeCompare(b.courses.course_number)
-      || a.section_number.localeCompare(b.section_number) || a.id.localeCompare(b.id));
+    sorted = [...sections].sort(byCatalogOrder);
     browseOrders.set(sections, sorted);
   }
   return sorted;

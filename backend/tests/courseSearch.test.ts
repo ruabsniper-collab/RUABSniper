@@ -5,10 +5,23 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { courseSearchFilter, filterCourseSearch, matchesCourseSearch, matchesProfessorFilters, sortSectionsByRating } from "../../web/src/lib/courseSearch.js";
 import type { Course, ProfessorRmpMatch, SectionWithCourse } from "../../web/src/types/db.js";
 import { filterByAvailability } from "../../web/src/lib/availability.js";
+import { byCatalogOrder, exactCourses } from "../../web/src/lib/courseSearch.js";
 
 const course = { subject_code: "119", subject_description: "Biological Sciences", course_number: "101", title: "GENERAL BIOLOGY", core_codes: ["NS", "WCd"] } as Course;
 const rating = (num_ratings: number | null, avg_rating = 4.5, confidence = 1) => ({ num_ratings, avg_rating, confidence, match_method: "exact", rmp_first_name: "Alex", rmp_last_name: "Prof", rmp_legacy_id: "123", profile_url: "https://www.ratemyprofessors.com/professor/123" }) as ProfessorRmpMatch;
 const section = (ratings: (ProfessorRmpMatch | null)[]) => ({ instructors: ratings.map((_, i) => `Teacher ${i}`), professorRatings: ratings }) as SectionWithCourse;
+
+test("exact title shortcuts distinguish schools, remove duplicate sections and preserve result order", () => {
+  const rows = ["15:256:531", "01:447:380", "01:447:380", "01:447:390"].map((code, i) => ({
+    id: String(i), course_id: code, section_number: String(i),
+    courses: { ...course, subject_code: code.slice(3,6), course_string: code, title: i === 3 ? "HUMAN GENETICS" : "GENETICS" },
+    professorRating: i === 2 ? rating(10) : null
+  } as SectionWithCourse));
+  assert.deepEqual(exactCourses(rows, " Genetics ").map(s => s.course_id), ["01:447:380", "15:256:531"]);
+  assert.deepEqual(exactCourses(rows, "gene"), []);
+  assert.deepEqual(sortSectionsByRating(rows, byCatalogOrder), sortSectionsByRating([...rows].sort(byCatalogOrder)));
+  assert.equal(rows[0].course_id, "15:256:531");
+});
 
 test("core search is case insensitive and exact; subject search accepts names and subject numbers", () => {
   for (const code of ["NS", "ns", "wcd", " WCd "]) assert.equal(matchesCourseSearch(course, code, "core"), true);

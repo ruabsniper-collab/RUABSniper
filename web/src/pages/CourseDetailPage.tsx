@@ -1,4 +1,5 @@
 import { BulkSnipes } from "../components/BulkSnipes";
+import { useSectionWindow } from "../lib/useSectionWindow";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useSeatRefresh } from "../lib/useSeatRefresh";
 import { Link, useLocation, useParams } from "react-router-dom";
@@ -27,6 +28,8 @@ export function CourseDetailPage() {
   const { hash, search } = useLocation();
   const listing = new URLSearchParams(search).get("listing");
   const [sections, setSections] = useState<SectionWithCourse[]>([]);
+  const { visibleCount, more, showMore, resetWindow } = useSectionWindow(sections.length);
+  useEffect(() => { resetWindow(); }, [courseId, resetWindow]);
   const [highest, setHighest] = useState(false);
   const [watches, setWatches] = useState<Watch[] | null>(null);
   const [watchError, setWatchError] = useState(false);
@@ -155,7 +158,7 @@ export function CourseDetailPage() {
       {first && watches && !watchError && <BulkSnipes sections={sections} existing={watchIdByIndex}
         term={{year:first.term_year,code:first.term_code}} firstWatch={!watches.length}
         disabled={error || loading || first.course_id !== courseId} refresh={refreshWatches} />}
-      <div className="section-list">{(highest ? [...sections].sort(byProfessor) : sections).map((item) => (
+      <div className="section-list">{(highest ? [...sections].sort(byProfessor) : sections).slice(0, visibleCount).map((item) => (
         <SectionRow
           key={item.id}
           section={item}
@@ -164,6 +167,9 @@ export function CourseDetailPage() {
           onToggleWatch={!watchError ? () => toggleWatch(item) : undefined}
         />
       ))}</div>
+      {sections.length > visibleCount && <button ref={more} className="btn btn-secondary search-more" onClick={showMore}>
+        Show {Math.min(40, sections.length - visibleCount)} more sections
+      </button>}
 
       {!loading && !error && sections.length === 0 && (
         <EmptyState icon="search">No sections found for this course.</EmptyState>

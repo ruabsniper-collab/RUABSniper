@@ -2,6 +2,24 @@ import type { Course, ProfessorRmpMatch, SectionWithCourse } from "../types/db";
 
 export type SearchScope = "all" | "subject" | "core";
 
+export function byCatalogOrder(a: SectionWithCourse, b: SectionWithCourse) {
+  return a.courses.subject_code.localeCompare(b.courses.subject_code)
+    || a.courses.course_number.localeCompare(b.courses.course_number)
+    || a.section_number.localeCompare(b.section_number) || a.id.localeCompare(b.id);
+}
+
+export function exactCourses(rows: SectionWithCourse[], query: string) {
+  const title = query.trim().toLowerCase();
+  if (!title || rows.length < 2) return [];
+  const matches = new Map<string, SectionWithCourse>();
+  for (const row of rows) {
+    if (row.courses.title.toLowerCase() !== title) continue;
+    matches.set(row.course_id, row);
+    if (matches.size > 3) return [];
+  }
+  return [...matches.values()].sort((a,b) => (a.courses.course_string ?? a.courses.subject_code).localeCompare(b.courses.course_string ?? b.courses.subject_code));
+}
+
 const aliases = new Map(Object.entries({ calc: "calculus", chem: "chemistry", orgo: "organic", phys: "physics",
   psych: "psychology", acct: "accounting", mgmt: "management", engg: "engineering", sci: "science", lab: "laboratory", bio: "biology",
   intro: "introduction", gen: "general", i: "1", ii: "2", iii: "3", iv: "4" }));
@@ -185,13 +203,14 @@ export function filterCourseSearch<T extends {courses:Course; instructors?: stri
   return rows.filter(row => row.instructors?.some(similarName));
 }
 
-export function sortSectionsByRating(sections: SectionWithCourse[]): SectionWithCourse[] {
+export function sortSectionsByRating(sections: SectionWithCourse[], tieBreak?: (a: SectionWithCourse, b: SectionWithCourse) => number): SectionWithCourse[] {
   const score = (section: SectionWithCourse) => {
     const rating = section.professorRating;
     return rating && rating.confidence >= 0.72 && rating.match_method !== "none" && (rating.num_ratings ?? 0) > 0 ? rating.avg_rating ?? -1 : -1;
   };
   return [...sections].sort((a, b) => score(b) - score(a)
-    || (score(a) >= 0 ? (b.professorRating?.num_ratings ?? 0) - (a.professorRating?.num_ratings ?? 0) : 0));
+    || (score(a) >= 0 ? (b.professorRating?.num_ratings ?? 0) - (a.professorRating?.num_ratings ?? 0) : 0)
+    || (tieBreak?.(a, b) ?? 0));
 }
 
 export function matchesCatalogFilters(course: Course, filters: { subjectCode?: string; coreCodes?: string[] }): boolean {

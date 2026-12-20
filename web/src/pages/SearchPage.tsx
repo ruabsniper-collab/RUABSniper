@@ -1,6 +1,8 @@
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSeatRefresh } from "../lib/useSeatRefresh";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { exactCourses } from "../lib/courseSearch";
+import { useSectionWindow } from "../lib/useSectionWindow";
 import { browseSections, searchCourses } from "../lib/courses";
 import { guessCurrentTerm, loadTermPreference, saveTermPreference, termKey, termLabel, termOptions, type Term } from "../lib/term";
 import { addWatch, listWatches, removeWatch } from "../lib/watches";
@@ -37,16 +39,23 @@ const TERM_OPTIONS = termOptions();
 const SECTION_BATCH_SIZE = 40;
 const SearchControls = memo(CourseFilters);
 
-// Typing and pull gestures must not repaint every card or its grade badge.
-const SearchRows = memo(function SearchRows({ results, visibleCount, watches, checking, travelBuffer, toggleWatch }: {
+type RowOptions = {
   results: SectionWithCourse[]; visibleCount: number; watches: Map<string, string> | null;
   travelBuffer: number; checking: boolean; toggleWatch?: (section: SectionWithCourse) => Promise<void>;
-}) {
+};
+
+// Extending the list should only mount the new cards and grade badges.
+const SearchCard = memo(function SearchCard({ item, watched, checking, travelBuffer, toggleWatch }:
+  Pick<RowOptions, "checking" | "travelBuffer" | "toggleWatch"> & { item: SectionWithCourse; watched?: boolean }) {
   const navigate = useNavigate();
+  return <SectionRow section={item} isWatched={watched}
+    travelBuffer={travelBuffer} checkingSeats={checking} onToggleWatch={toggleWatch ? () => toggleWatch(item) : undefined}
+    onClick={() => navigate(`/course/${item.course_id}?year=${item.term_year}&code=${item.term_code}`)} />;
+});
+
+const SearchRows = memo(function SearchRows({ results, visibleCount, watches, ...options }: RowOptions) {
   return <div className="section-list">{results.slice(0, visibleCount).map(item => (
-    <SectionRow key={item.id} section={item} isWatched={watches?.has(item.index_number)}
-      travelBuffer={travelBuffer} checkingSeats={checking} onToggleWatch={toggleWatch ? () => toggleWatch(item) : undefined}
-      onClick={() => navigate(`/course/${item.course_id}?year=${item.term_year}&code=${item.term_code}`)} />
+    <SearchCard key={item.id} item={item} watched={watches?.has(item.index_number)} {...options} />
   ))}</div>;
 });
 
@@ -134,7 +143,7 @@ export function SearchPage() {
   const [scheduleError, setScheduleError] = useState(false);
   const [scheduleName, setScheduleName] = useState("");
   const [results, setResults] = useState<SectionWithCourse[]>([]);
-  const [visibleCount, setVisibleCount] = useState(SECTION_BATCH_SIZE);
+  const { visibleCount, more, showMore, resetWindow } = useSectionWindow(results.length, activeTab);
   const [watchIdByIndex, setWatchIdByIndex] = useState<Map<string, string> | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -150,6 +159,8 @@ export function SearchPage() {
   const hasSearchConstraints = sortByGpa || query !== "" || filterCount > Number(availability !== "all");
   const conflicts = hideConflicts ? mySchedule : undefined;
   const lastQuery = useRef({ filters, query, term, conflicts });
+  const direct = useMemo(() => lastQuery.current.term === term && lastQuery.current.query === query
+    ? exactCourses(results, query) : [], [results, query, term]);
 
   const latestWatchRead = useRef(0);
   const watchTotal = useRef(0);
@@ -283,8 +294,8 @@ export function SearchPage() {
   }, [hasSearchConstraints, term, query, filters, conflicts]);
 
   useEffect(() => {
-    setVisibleCount(SECTION_BATCH_SIZE);
-  }, [query, term, filters]);
+    resetWindow();
+  }, [query, term, filters, resetWindow]);
 
   const priorQuery = useRef("");
   useEffect(() => {
@@ -400,14 +411,17 @@ export function SearchPage() {
             <h2>{hasSearchConstraints ? "Search results" : availability === "open" ? "Open sections" : availability === "closed" ? "Closed sections" : "Browse sections"}</h2>
             <span className="pill search-result-count" role="status" aria-atomic="true">
               {!hasSearchConstraints && "Preview · "}
-              {results.length > visibleCount ? `${visibleCount} of ` : ""}
               {results.length.toLocaleString("en-US")} {results.length === 1 ? "section" : "sections"}
             </span>
           </div>
         )}
+        {direct.map(course => <Link key={course.course_id} className="exact-course" to={`/course/${course.course_id}?year=${course.term_year}&code=${course.term_code}`}>
+          <strong>{course.courses.title} <small>{course.courses.course_string ?? course.courses.subject_code + ":" + course.courses.course_number}</small></strong>
+          <span>View course <span aria-hidden="true">→</span></span>
+        </Link>)}
         <SearchRows travelBuffer={travelBuffer} results={results} visibleCount={visibleCount} watches={watchIdByIndex} checking={loading && results[0]?.open === null} toggleWatch={snipesError ? undefined : toggleWatch} />
-        {!loading && results.length > visibleCount && (
-          <button className="btn btn-secondary search-more" onClick={() => setVisibleCount((count) => count + SECTION_BATCH_SIZE)}>
+        {results.length > visibleCount && (
+          <button ref={more} className="btn btn-secondary search-more" onClick={showMore}>
             Show {Math.min(SECTION_BATCH_SIZE, results.length - visibleCount)} more sections
           </button>
         )}
