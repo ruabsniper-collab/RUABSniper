@@ -21,7 +21,7 @@ export default function PlanSheet(props:Props) {
   const [missing,setMissing] = useState(0);
   useEffect(()=>{
     let active = true;
-    getWatchedSections().then(data=>{
+    getWatchedSections("planning").then(data=>{
       if (!active) return;
       const available = data.flatMap(r=>r.section ? [r.section] : []);
       setRows(available);

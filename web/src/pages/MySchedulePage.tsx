@@ -16,7 +16,8 @@ import { ScheduleEditor } from "../components/ScheduleEditor";
 import "../components/planning.css";
 import "./schedule.css";
 
-const PlanSheet = lazy(()=>import("../components/PlanSheet"));
+const loadPlanner = ()=>import("../components/PlanSheet");
+const PlanSheet = lazy(loadPlanner);
 const ScreenshotImport = lazy(() => import("../components/ScreenshotImport").then(m => ({ default: m.ScreenshotImport })));
 const DAY_NAMES: Record<string, string> = {
   M: "Monday", T: "Tuesday", W: "Wednesday", H: "Thursday", F: "Friday", S: "Saturday", U: "Sunday",
@@ -49,11 +50,16 @@ export function MySchedulePage() {
     if (pathname !== "/schedule") return;
     setAddMode("screenshot");
     refresh();
+    // Warm just the UI on this tab. Fetch snipes only when the planner opens.
+    const warm = window.setTimeout(()=>void loadPlanner().catch(()=>{}), 250);
     function onStorage(e: StorageEvent) {
       if (!e.key || e.key === "ruabsniper:scheduleSets" || e.key === "ruabsniper:activeScheduleId") refresh();
     }
     window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
+    return () => {
+      clearTimeout(warm);
+      window.removeEventListener("storage", onStorage);
+    };
   }, [pathname, refresh]);
 
   useEffect(() => { setEditing(null); setRenaming(false); }, [activeId]);
