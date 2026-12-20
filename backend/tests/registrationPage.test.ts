@@ -1,8 +1,41 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createRequire } from "node:module";
+import { readFileSync } from "node:fs";
+import { runInNewContext } from "node:vm";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { buildWebRegUrl, webRegHandoff } from "../../web/src/lib/webReg.js";
+
+test("iPhone seat taps launch Safari once on startup or resume and leave other visits alone", () => {
+  const html = readFileSync(new URL("../../web/index.html", import.meta.url), "utf8");
+  const script = html.match(/<script id="iphone-seat-handoff">([\s\S]*?)<\/script>/)![1];
+  const path = "/register?index=00286&label=Chemistry&year=2027&code=0";
+  const dest = "x-safari-" + buildWebRegUrl("00286", {year:2027,code:0});
+  function simulate(start: string, type = "navigate", standalone = true, userAgent = "iPhone") {
+    const sent: string[] = [];
+    const origin = "https://ruabsniper.xyz";
+    let tap!: (event: {detail:{url:string;id:string}})=>void;
+    runInNewContext(script, { URL, navigator:{standalone,userAgent},
+      location:{origin,href:origin+start,assign:(url:string)=>sent.push(url)},
+      performance:{now:()=>50,getEntriesByType:()=>[{type}]},
+      window:{addEventListener:(_:string, fn:typeof tap)=>{tap=fn}} });
+    return {sent, resume:(id:string)=>tap({detail:{url:path,id}})};
+  }
+  const cold = simulate(path);
+  assert.deepEqual(cold.sent,[dest]);
+  cold.resume("first");
+  cold.resume("first");
+  assert.deepEqual(cold.sent,[dest]);
+  const warm = simulate("/watches");
+  warm.resume("second");
+  warm.resume("second");
+  assert.deepEqual(warm.sent,[dest]);
+  for (const type of ["reload","back_forward"]) assert.deepEqual(simulate(path,type).sent,[]);
+  for (const bad of [path+"&notificationTest=1",path.replace("00286","abc"),path.replace("code=0","code=5"),
+    path.replace("label=","other="),"/settings"]) assert.deepEqual(simulate(bad).sent,[]);
+  assert.deepEqual(simulate(path,"navigate",false).sent,[]);
+  assert.deepEqual(simulate(path,"navigate",true,"Android").sent,[]);
+});
 
 test("installed mobile WebReg handoffs and the Android fallback preserve the full Rutgers URL", () => {
   for (const code of [0, 1, 7, 9]) {
