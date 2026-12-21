@@ -41,8 +41,8 @@
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     color-scheme: dark;
-    --accent: #ff4d6d;
-    --accent-contrast: #1a0006;
+    --accent: #cc0033;
+    --accent-contrast: #fff;
     --accent-bg: #3d1420;
     --border: #303039;
     --muted: #b2b3c1;
@@ -65,8 +65,8 @@
 
 :root:is([data-theme="dark"], [data-theme="oled"]) {
   color-scheme: dark;
-  --accent: #ff4d6d;
-  --accent-contrast: #1a0006;
+  --accent: #cc0033;
+  --accent-contrast: #fff;
   --accent-bg: #3d1420;
   --border: #303039;
   --muted: #b2b3c1;
@@ -100,10 +100,6 @@
 
 [data-theme="oled"] .brand-mark {
   box-shadow: 0 3px 18px rgb(255 77 109 / .29);
-}
-
-[data-theme="oled"] .bottom-nav a.active {
-  color: #ff7891;
 }
 
 * {
