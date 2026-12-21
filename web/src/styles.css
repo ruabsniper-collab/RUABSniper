@@ -211,7 +211,7 @@ body {
 
 /* Blur the floating dock only. The scrolling course cards use tinted fills. */
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  @media (prefers-reduced-transparency: no-preference) {
+  @media not all and (prefers-reduced-transparency: reduce) {
     .bottom-nav {
       background: var(--glass-fill);
       -webkit-backdrop-filter: blur(20px) saturate(1.45);
@@ -1467,13 +1467,13 @@ button:focus-visible {
     .bottom-nav a:active { transform: scale(.93) }
   }
   @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-    @media (prefers-reduced-transparency: no-preference) {
+    @media not all and (prefers-reduced-transparency: reduce) {
       .bottom-nav {
         background:
           radial-gradient(ellipse 100px 45px at var(--glass-light-x, 26%) var(--glass-light-y, 0%),
             color-mix(in srgb, white 19%, transparent), transparent),
           linear-gradient(173deg, var(--glass-rim), transparent 32% 78%, var(--glass-rim)),
-          color-mix(in srgb, var(--card-bg) 64%, transparent);
+          var(--dock-fill, color-mix(in srgb, var(--card-bg) 64%, transparent));
         -webkit-backdrop-filter: blur(10px) saturate(1.65);
         backdrop-filter: blur(10px) saturate(1.65);
         box-shadow: inset 0 1px 1px var(--glass-rim), inset 0 -1px 2px var(--glass-rim),
@@ -1488,6 +1488,19 @@ button:focus-visible {
           0 2px 6px #0002;
         -webkit-backdrop-filter: blur(3px) saturate(1.28) brightness(1.07);
         backdrop-filter: blur(3px) saturate(1.28) brightness(1.07);
+      }
+      @media (pointer: coarse) {
+        .bottom-nav {
+          --dock-fill: color-mix(in srgb, var(--card-bg) 46%, transparent);
+          --dock-edge: color-mix(in srgb, var(--text) 23%, transparent);
+          border-color: var(--dock-edge);
+          box-shadow: inset 0 1px 1px var(--dock-edge), inset 0 -1px 2px var(--glass-rim),
+            0 8px 28px rgba(20, 16, 31, .2);
+        }
+        .bottom-nav::before {
+          box-shadow: inset 0 1px 2px var(--dock-edge), inset 0 -1px 2px var(--glass-rim),
+            0 2px 6px #0002;
+        }
       }
     }
   }

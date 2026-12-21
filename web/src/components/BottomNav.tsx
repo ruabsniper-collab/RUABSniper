@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type PointerEvent } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 import { SearchIcon, TargetIcon, CalendarIcon, SettingsIcon } from "./icons";
 import { subscribeOpenSnipeCount } from "../lib/watchStatus";
@@ -29,14 +29,18 @@ export function BottomNav() {
   const [openSnipeCount, setOpenSnipeCount] = useState(0);
   useEffect(() => subscribeOpenSnipeCount(setOpenSnipeCount), []);
 
+  function placeHighlight(event: PointerEvent<HTMLElement>) {
+    const dock = event.currentTarget;
+    const bounds = dock.getBoundingClientRect();
+    dock.style.setProperty("--glass-light-x", `${event.clientX - bounds.left}px`);
+    dock.style.setProperty("--glass-light-y", `${event.clientY - bounds.top}px`);
+  }
+
   return (
     <nav className="bottom-nav" aria-label="Main navigation"
+      onPointerDown={placeHighlight}
       onPointerMove={event => {
-        if (event.pointerType !== "mouse" && !event.buttons) return;
-        const dock = event.currentTarget;
-        const bounds = dock.getBoundingClientRect();
-        dock.style.setProperty("--glass-light-x", `${event.clientX - bounds.left}px`);
-        dock.style.setProperty("--glass-light-y", `${event.clientY - bounds.top}px`);
+        if (event.pointerType === "mouse" || event.buttons) placeHighlight(event);
       }}
       onPointerLeave={event => {
         event.currentTarget.style.removeProperty("--glass-light-x");
