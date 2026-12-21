@@ -123,3 +123,6 @@
 .schedule-page .agenda-info { overflow-wrap:anywhere }
 .schedule-page .agenda-meta { font-variant-numeric:tabular-nums }
 .schedule-page .schedule-tabs button { border-radius:12px; font-size:14px }
+
+.schedule-page :is(.agenda-edit-label, .schedule-actions svg, .agenda-link:not(.agenda-remove)) { color: var(--accent-ink); }
+.schedule-page .agenda-meta span:first-child { white-space: normal; }

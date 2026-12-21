@@ -12,6 +12,7 @@
 
 :root {
   --accent: #cc0033;
+  --accent-ink: var(--accent);
   --accent-contrast: #fff;
   --accent-bg: #ffe3ea; /* soft tint behind the active bottom-nav icon */
   color-scheme: light;
@@ -42,6 +43,7 @@
   :root:not([data-theme="light"]) {
     color-scheme: dark;
     --accent: #cc0033;
+    --accent-ink: #ff7893;
     --accent-contrast: #fff;
     --accent-bg: #3d1420;
     --border: #303039;
@@ -66,6 +68,7 @@
 :root:is([data-theme="dark"], [data-theme="oled"]) {
   color-scheme: dark;
   --accent: #cc0033;
+  --accent-ink: #ff7893;
   --accent-contrast: #fff;
   --accent-bg: #3d1420;
   --border: #303039;
@@ -1548,4 +1551,19 @@ button:focus-visible {
 }
 @media (prefers-reduced-transparency: reduce) {
   .bottom-nav { --dock-fill: var(--card-bg) !important; }
+}
+
+.app-main .page-header h1 { overflow-wrap: anywhere; }
+.bottom-nav a.active,
+.course-overview .section-jump,
+.course-search .exact-course > span,
+.app-main .filter-reset,
+.app-main .back-link { color: var(--accent-ink); }
+.section-facts .gpa-badge { max-width: 100%; margin-inline-start: 0; }
+.section-facts .gpa-badge strong { white-space: nowrap; }
+.section-facts .gpa-badge { text-align: start; }
+.course-overview-facts .section-jump { margin-inline-start: 0; }
+@media (max-width: 365px) {
+  .course-overview .grade-summary { gap: 5px; }
+  .app-main .section-footer .btn { min-width: 0; }
 }
