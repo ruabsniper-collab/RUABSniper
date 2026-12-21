@@ -388,7 +388,6 @@ h3 {
 }
 .section-list > .section-row-open, .section-list > .section-row-closed { padding-left: 15px; }
 .section-list .section-facts { align-items: center; column-gap: 8px; }
-.section-list .section-facts .gpa-badge { margin-inline-start: auto; }
 .section-list .section-seat-check { font-size: 11px; order: 2; text-align: right; }
 .section-list .section-code { font-size: 12px; letter-spacing: .015em; }
 .section-list .section-status { padding: 6px 9px; letter-spacing: .025em; }
@@ -444,7 +443,6 @@ h3 {
   .section-list > .section-row { padding: 14px; }
   .section-list .section-professor-details .badge { margin-left: 0; }
   .profile-arrow { margin-left: auto; }
-  .section-list .section-facts .gpa-badge { margin-inline-start: 0; }
   .section-list .section-footer { gap: 6px; }
 }
 .section-list > .section-row, .section-list > .card { margin-bottom: 0; }
@@ -542,7 +540,7 @@ h3 {
 .section-status-options button.selected[data-status="open"] { color: var(--green); background: var(--green-bg); border-color: color-mix(in srgb, var(--green) 35%, var(--border)); }
 .section-status-options button.selected[data-status="closed"] { color: var(--red); background: var(--red-bg); border-color: color-mix(in srgb, var(--red) 35%, var(--border)); }
 .subject-picker { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 18px; padding-bottom: 18px; border-bottom: 1px solid var(--border); }
-.section-facts .gpa-badge { display: inline-flex; align-items: center; gap: 7px; margin-left: auto; padding: 5px 8px; border: 1px solid color-mix(in srgb, var(--gpa-color, var(--muted)) 35%, var(--border)); border-radius: 8px; color: var(--gpa-color, var(--muted)); background: var(--gpa-bg, transparent); text-decoration: none; font-size: 11px; }
+.section-facts .gpa-badge { display: inline-flex; align-items: center; gap: 5px 7px; flex-wrap: wrap; padding: 5px 8px; border: 1px solid color-mix(in srgb, var(--gpa-color, var(--muted)) 35%, var(--border)); border-radius: 8px; color: var(--gpa-color, var(--muted)); background: var(--gpa-bg, transparent); text-decoration: none; font-size: 11px; }
 .gpa-high { --gpa-color: var(--green); --gpa-bg: var(--green-bg); }
 .gpa-mid { --gpa-color: var(--yellow); --gpa-bg: var(--yellow-bg); }
 .gpa-low { --gpa-color: var(--red); --gpa-bg: var(--red-bg); }
@@ -753,23 +751,26 @@ button:focus-visible {
   padding-left: 18px;
 }
 
-.section-row-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-}
-
 .section-title {
   font-family: var(--font-display);
   font-weight: 700;
   font-size: 15px;
 }
 
-.section-row .section-row-header {
-  align-items: flex-start;
-  gap: 10px;
+.section-row-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
 }
-.section-row-header > div { min-width: 0; flex: 1; }
+.section-row > .section-row-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 5px 8px;
+}
+.section-row-header .section-code { min-width: 0; overflow-wrap: anywhere; }
+.section-row-header .section-status { justify-self: end; }
+.section-row-header .section-title { grid-column: 1 / -1; }
 
 .section-row .section-title {
   margin: 3px 0 0;
@@ -819,14 +820,14 @@ button:focus-visible {
   margin-block: 2px;
 }
 
-.section-facts > span {
+.section-identifiers {
   padding: 4px 0;
   color: var(--muted);
   font-size: 11px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
-.section-facts > span + span::before { content: "·"; margin-right: 6px; }
+
 
 .section-status {
   display: inline-flex;
@@ -1568,13 +1569,31 @@ button:focus-visible {
   .app-main .section-footer .btn { min-width: 0; }
 }
 
-/* Keep time and location together in the section card. */
+/* Keep ratings and meeting times legible without giving every detail its own card. */
+.section-list .section-professor-details:has(.rating-high, .rating-mid, .rating-low) {
+  background: color-mix(in srgb, var(--professor-bg) 72%, var(--card-bg));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--professor-color) 24%, var(--border));
+}
+.section-list .section-professor-details .section-professor-name { color: var(--text); }
+.section-list .section-professor-details .badge { margin-inline-start: auto; }
+.section-list .section-professor-details .profile-arrow {
+  margin-inline-start: 0;
+  color: var(--professor-color, var(--muted));
+}
 .section-list .section-meetings {
   align-items: center;
-  padding: 7px 8px 7px 10px;
-  border: 1px solid var(--border);
-  background: var(--bg);
+  padding: 4px 0;
+  background: transparent;
 }
-.section-list .section-meetings > .meta-icon { align-self: flex-start; margin-block-start: 7px; }
-.section-list .section-meetings .preview-week { background: var(--card-bg); }
+.section-list .section-meetings > .meta-icon { align-self: flex-start; margin-block-start: 5px; }
+.section-row .meeting-lines > div { display: grid; gap: 1px; }
+.section-row .meeting-time { display: flex; flex-wrap: wrap; gap: 1px 7px; }
+.section-row .meeting-time > strong { color: var(--text); }
+.section-row .preview-week {
+  min-width: 52px;
+  min-height: 44px;
+  border: 1px solid var(--border);
+  background: transparent;
+}
+.section-row .preview-week svg { color: var(--accent-ink); }
 .section-list .section-code { font-variant-numeric: tabular-nums; }

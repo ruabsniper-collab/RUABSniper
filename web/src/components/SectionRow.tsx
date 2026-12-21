@@ -49,21 +49,18 @@ export function SectionRow({
       onClick={onClick}
     >
       <div className="section-row-header">
-        <div>
-          <p className="section-code">
-            {section.courses.subject_code}:{section.courses.course_number} · Section {section.section_number}{termName && ` · ${termName}`}
-          </p>
-          {onClick ? <button className="section-title section-title-link"
-            onPointerDown={() => { void import("../pages/CourseDetailPage").catch(() => {}); }} aria-label={`View ${section.courses.title}, section ${section.section_number}`}>{section.courses.title}</button>
-            : <p className="section-title">{section.courses.title}</p>}
-        </div>
+        <p className="section-code">
+          {section.courses.subject_code}:{section.courses.course_number} · Section {section.section_number}{termName && ` · ${termName}`}
+        </p>
         <span className={`pill section-status ${open === null ? checkingSeats ? "pill-checking" : "pill-unknown" : open ? "pill-open" : "pill-closed"}`}>
           {open === null ? checkingSeats ? "CHECKING" : "UNVERIFIED" : open ? "OPEN" : "CLOSED"}
         </span>
+        {onClick ? <button className="section-title section-title-link"
+          onPointerDown={() => { void import("../pages/CourseDetailPage").catch(() => {}); }} aria-label={`View ${section.courses.title}, section ${section.section_number}`}>{section.courses.title}</button>
+          : <p className="section-title">{section.courses.title}</p>}
       </div>
       <div className="section-facts">
-        <span>Index {section.index_number}</span>
-        {credits && <span>{credits}</span>}
+        <span className="section-identifiers">Index {section.index_number}{credits && ` · ${credits}`}</span>
         <GradeBadge section={section} />
       </div>
       {open === null && (
@@ -97,7 +94,10 @@ export function SectionRow({
           <ClockIcon />
         </span>
         <div className="meeting-lines">{meetingLines(section.meeting_times).map(({ days, time, campus }, i) =>
-          <div key={i}>{days && <strong>{days}</strong>}<span>{time}</span>{campus && <small>{campus}</small>}</div>)}</div>
+          <div key={i}>
+            <span className="meeting-time">{days && <strong>{days}</strong>}<span>{time}</span></span>
+            {campus && <small>{campus}</small>}
+          </div>)}</div>
         <button type="button" className="preview-week" aria-label={"Preview schedule for " + section.courses.title + " section " + section.section_number}
           onClick={e => { e.stopPropagation(); preview({ section, buffer: travelBuffer }); }}>
           <CalendarIcon />Preview
