@@ -32,6 +32,8 @@ export function GradeBadge({ section }: { section: SectionWithCourse }) {
   return <Link className={`gpa-badge gpa-${tone}`} to={gradeLink}
     onClick={e => e.stopPropagation()} title={`Historical course GPA ${summary[0].toFixed(2)} / 4 across ${count} letter grades, all instructors`}
     aria-label={`Historical course GPA ${summary[0].toFixed(2)} out of 4, ${count} letter grades. View grade history.`}>
-    <strong>GPA {summary[0].toFixed(2)}</strong><span>{compact} {summary[1] === 1 ? "grade" : "grades"}{summary[1] < 20 ? " · small sample" : ""}</span>
+    <span className="section-score-label">Average GPA</span>
+    <strong className="section-score">{summary[0].toFixed(2)}</strong>
+    <span>{compact} {summary[1] === 1 ? "grade" : "grades"}{summary[1] < 20 ? " · small sample" : ""}</span>
   </Link>;
 }

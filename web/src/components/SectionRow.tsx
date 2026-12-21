@@ -4,7 +4,7 @@ import { showToast } from "../lib/toast";
 import { useVerifiedOpen } from "../lib/useVerifiedOpen";
 import type { SectionWithCourse } from "../types/db";
 import { RatingBadge } from "./RatingBadge";
-import { CalendarIcon, ClockIcon, PersonIcon } from "./icons";
+import { CalendarIcon, ClockIcon } from "./icons";
 import { creditsLabel, meetingLines } from "../lib/meetingDisplay";
 import { WebRegLink } from "./WebRegLink";
 import { buildWebRegUrl } from "../lib/webReg";
@@ -61,33 +61,20 @@ export function SectionRow({
       </div>
       <div className="section-facts">
         <span className="section-identifiers">Index {section.index_number}{credits && ` · ${credits}`}</span>
-        <GradeBadge section={section} />
       </div>
       {open === null && (
         <p className="meta section-seat-check">
           {checkingSeats ? "Checking live seats with Rutgers…" : "Seat availability could not be verified"}
         </p>
       )}
-      <div className="section-professors">
-      {section.instructors.length === 0 ? (
-        <div className="section-professor">
-          <span className="meta-icon">
-            <PersonIcon />
-          </span>
-          <span className="section-professor-name">
-            Staff
-          </span>
+      <div className="section-score-grid">
+        <GradeBadge section={section} />
+        <div className="section-rmp-grid">
+          {section.instructors.length ? section.instructors.map((name, i) => (
+            <RatingBadge key={`${name}-${i}`} tile unavailable={section.ratingsUnavailable}
+              name={name} rating={section.professorRatings?.[i] ?? null} />
+          )) : <span className="section-rmp-tile"><span className="section-score-label">Instructor</span><strong>Staff</strong></span>}
         </div>
-      ) : (
-        section.instructors.map((name, i) => (
-          <div key={`${name}-${i}`} className="section-professor">
-            <span className="meta-icon">
-              <PersonIcon />
-            </span>
-            <RatingBadge unavailable={section.ratingsUnavailable} name={name} rating={section.professorRatings?.[i] ?? null} />
-          </div>
-        ))
-      )}
       </div>
       <div className="section-meetings">
         <span className="meta-icon">
