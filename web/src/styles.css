@@ -382,15 +382,11 @@ h3 {
   content-visibility: auto;
   contain-intrinsic-block-size: auto 310px;
   min-width: 0;
-  --card-inset: clamp(12px, 3.6vw, 16px);
-  --section-tone: var(--muted);
-  padding: var(--card-inset);
-  border-radius: 20px;
-  border-inline-start: 3px solid var(--section-tone);
-  gap: 12px;
+  gap: 10px;
+  padding: 17px;
+  border-radius: 18px;
 }
-.section-list > .section-row-open { --section-tone: var(--green); }
-.section-list > .section-row-closed { --section-tone: var(--red); }
+.section-list > .section-row-open, .section-list > .section-row-closed { padding-left: 15px; }
 .section-list .section-facts { align-items: center; column-gap: 8px; }
 .section-list .section-seat-check { font-size: 11px; order: 2; text-align: right; }
 .section-list .section-code { font-size: 12px; letter-spacing: .015em; }
@@ -444,6 +440,8 @@ h3 {
   .snipe-tools .meta { grid-column: 1/-1; }
 }
 @media (max-width: 400px) {
+  .section-list > .section-row { padding: 14px; }
+  .section-list .section-professor-details .badge { margin-left: 0; }
   .profile-arrow { margin-left: auto; }
   .section-list .section-footer { gap: 6px; }
 }
@@ -764,7 +762,7 @@ button:focus-visible {
   justify-content: space-between;
   align-items: center;
 }
-.section-card-summary .section-row-header {
+.section-row > .section-row-header {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
@@ -1599,126 +1597,3 @@ button:focus-visible {
 }
 .section-row .preview-week svg { color: var(--accent-ink); }
 .section-list .section-code { font-variant-numeric: tabular-nums; }
-
-/* Shared Rutgers campus colors for the agenda, calendar, and course cards. */
-[data-campus="BUSCH"] { --campus-fill: #bfefff; }
-[data-campus="COLLEGE AVENUE"] { --campus-fill: #ffffbf; }
-[data-campus="LIVINGSTON"] { --campus-fill: #ffcc99; }
-[data-campus="DOUGLAS/COOK"] { --campus-fill: #ccffcc; }
-[data-campus="ONLINE"] { --campus-fill: #ff8585; }
-[data-campus="DOWNTOWN NB"] { --campus-fill: #ffd6e8; }
-
-.section-card-summary {
-  margin: calc(-1 * var(--card-inset, 16px)) calc(-1 * var(--card-inset, 16px)) 0;
-  padding: var(--card-inset, 16px);
-  border-radius: 18px 18px 0 0;
-  border-bottom: 1px solid var(--border);
-  background: color-mix(in srgb, var(--section-tone, var(--muted)) 6%, var(--card-bg));
-}
-.section-card-summary .section-code {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 3px 7px;
-  font-weight: 600;
-}
-.section-course-code {
-  padding: 3px 6px;
-  border-radius: 6px;
-  background: var(--card-bg);
-  color: var(--text);
-  font-weight: 700;
-}
-.section-card-summary .section-status {
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 26%, transparent);
-}
-.section-row .section-card-summary .section-title {
-  margin-block: 4px 0;
-  font-size: clamp(17px, 4.4vw, 21px);
-  letter-spacing: -.024em;
-  line-height: 1.18;
-}
-.section-card-summary .section-facts {
-  margin: 10px 0 0;
-  row-gap: 5px;
-  justify-content: space-between;
-}
-.section-card-summary .gpa-badge {
-  border-radius: 8px;
-  border-color: transparent;
-  background: var(--card-bg);
-}
-.section-card-summary .gpa-badge strong {
-  color: var(--gpa-color, var(--muted));
-  font-size: 13px;
-}
-.section-identifiers b { color: var(--text); font-weight: 650; }
-
-.section-list .section-professor {
-  grid-template-columns: 28px minmax(0, 1fr);
-  gap: 7px;
-}
-.section-list .section-professor > .meta-icon {
-  display: grid;
-  place-items: center;
-  width: 28px;
-  height: 28px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: var(--bg);
-}
-.section-list .section-professor-details { border-radius: 11px; }
-.section-list .section-professor-details :is(.rating-high, .rating-mid, .rating-low) strong {
-  padding: 2px 6px;
-  border-radius: 6px;
-  background: var(--card-bg);
-  font-size: 13px;
-}
-
-.section-list .section-meetings {
-  padding: 2px 0;
-  gap: 9px;
-}
-.section-list .section-meetings > .meta-icon {
-  display: grid;
-  place-items: center;
-  margin: 0;
-  width: 28px;
-  height: 28px;
-}
-.section-row .meeting-lines > div { gap: 3px; }
-.section-row .section-campus {
-  display: inline-flex;
-  align-items: baseline;
-  justify-self: start;
-  gap: 5px;
-  max-width: 100%;
-  padding: 1px 7px;
-  border-radius: 6px;
-  background: color-mix(in srgb, var(--campus-fill, var(--muted)) 12%, var(--card-bg));
-  color: var(--text);
-  line-height: 1.5;
-}
-.section-campus[data-campus]::before {
-  content: "";
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border: 1px solid rgb(0 0 0 / .2);
-  border-radius: 50%;
-  background: var(--campus-fill);
-}
-.section-row .preview-week { background: var(--card-bg); }
-.section-row :is(.gpa-badge, .section-professor-details):focus-visible {
-  outline: 2px solid var(--accent-ink);
-  outline-offset: 2px;
-}
-
-@media (max-width: 355px) {
-  .section-list > .section-row { gap: 10px; }
-  .section-card-summary .section-facts { justify-content: flex-start; }
-  .section-list .section-professor { grid-template-columns: 22px minmax(0, 1fr); gap: 5px; }
-  .section-list .section-professor > .meta-icon,
-  .section-list .section-meetings > .meta-icon { width: 22px; }
-  .section-list .section-professor-details .badge { margin-inline-start: 0; }
-}
