@@ -8,6 +8,14 @@
   margin: 0; line-height: 1.55; font-size: 14px; overflow-wrap: anywhere;
 }
 .settings-page .settings-grid .segmented button { padding-inline: 6px; font-size: 14px; }
+.settings-page .settings-grid .theme-options {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.settings-page .settings-grid .theme-options button { min-height: 44px; }
+.settings-page .theme-options button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 38%, transparent);
+}
 .settings-grid .hint input { display: block; width: 100%; }
 .settings-grid .settings-alerts { grid-column: 1 / -1; }
 .settings-title, .settings-alert-actions {

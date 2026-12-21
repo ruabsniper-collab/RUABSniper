@@ -21,6 +21,7 @@ const themeOptions: { value: ThemePref; label: string }[] = [
   { value: "system", label: "System" },
   { value: "light", label: "Light" },
   { value: "dark", label: "Dark" },
+  { value: "oled", label: "OLED" },
 ];
 
 function AlertsPanel({ active }: { active: boolean }) {
@@ -145,14 +146,15 @@ export function SettingsPage() {
       <AlertsPanel active={pathname === "/settings"} />
       <section className="card">
         <h2><svg className="setting-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 3v18M16 6v12M19 9v6"/></svg>Appearance</h2>
-        <div className="segmented" role="group" aria-label="Color theme">
+        <div className="segmented theme-options" role="group" aria-label="Color theme">
           {themeOptions.map(opt => (
             <button key={opt.value} className={theme === opt.value ? "active" : ""}
               aria-pressed={theme === opt.value}
               onClick={() => { setTheme(opt.value); setThemeState(opt.value); }}>{opt.label}</button>
           ))}
         </div>
-        <p className="hint">System follows your device’s light or dark mode.</p>
+        <p className="hint">{theme === "oled" ? "Black background with subtle color accents." :
+          "System follows your device’s light or dark mode."}</p>
       </section>
       <section className="card">
         <h2><svg className="setting-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V2m-4 4 4-4 4 4M6 10H4v11h16V10h-2"/></svg>Share RUAB Sniper</h2>
