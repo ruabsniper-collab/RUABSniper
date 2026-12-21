@@ -70,18 +70,16 @@
       // sync with src/lib/theme.ts (STORAGE_KEY + the same resolution logic)
       // if that file ever changes.
       (function () {
+        var pref;
         try {
-          var pref = localStorage.getItem("ruabsniper:theme");
-          if (pref === "light" || pref === "dark" || pref === "oled") {
-            document.documentElement.setAttribute("data-theme", pref);
-          }
-          if (pref === "oled") {
-            document.getElementById("theme-color-meta")?.setAttribute("content", "#000000");
-          }
-        } catch (e) {
-          // Storage inaccessible (private mode, etc.) — fall back to system
-          // preference via the CSS media query, same as a fresh visitor.
+          pref = localStorage.getItem("ruabsniper:theme");
+        } catch (e) { /* Follow the device when storage is unavailable. */ }
+        if (pref !== "light" && pref !== "dark" && pref !== "oled") {
+          pref = window.matchMedia("(prefers-color-scheme: dark)").matches ? "oled" : "light";
         }
+        document.documentElement.dataset.theme = pref;
+        document.getElementById("theme-color-meta")?.setAttribute("content",
+          pref === "oled" ? "#000000" : pref === "dark" ? "#111116" : "#cc0033");
       })();
     </script>
   </head>
