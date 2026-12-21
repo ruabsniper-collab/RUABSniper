@@ -1,12 +1,12 @@
-// Light/dark/system theme preference. The actual color tokens live in
-// styles.css as CSS variables; this decides which of the three states is
+// Color theme preference. The actual color tokens live in
+// styles.css as CSS variables; this decides which preference is
 // active, persists the choice, and keeps the browser-chrome `theme-color`
 // meta tag matching. The very first application (so there's no flash of the
 // wrong theme before React even mounts) happens in an inline script in
 // index.html <head> -- keep STORAGE_KEY in sync with that script if it ever
 // changes.
 
-export type ThemePref = "system" | "light" | "dark";
+export type ThemePref = "system" | "light" | "dark" | "oled";
 
 const STORAGE_KEY = "ruabsniper:theme";
 const LIGHT_THEME_COLOR = "#cc0033";
@@ -22,13 +22,13 @@ function resolvedIsDark(pref: ThemePref): boolean {
 
 function updateThemeColorMeta(pref: ThemePref): void {
   const meta = document.getElementById("theme-color-meta");
-  meta?.setAttribute("content", resolvedIsDark(pref) ? DARK_THEME_COLOR : LIGHT_THEME_COLOR);
+  meta?.setAttribute("content", pref === "oled" ? "#000000" : resolvedIsDark(pref) ? DARK_THEME_COLOR : LIGHT_THEME_COLOR);
 }
 
 export function getTheme(): ThemePref {
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
-    return stored === "light" || stored === "dark" ? stored : "system";
+    return stored === "light" || stored === "dark" || stored === "oled" ? stored : "system";
   } catch { return "system"; }
 }
 
