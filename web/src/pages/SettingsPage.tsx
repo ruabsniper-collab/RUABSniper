@@ -154,7 +154,7 @@ export function SettingsPage() {
           ))}
         </div>
         <p className="hint">{theme === "oled" ? "Black background with subtle color accents." :
-          "System follows your device’s light or dark mode."}</p>
+          "System uses Light or OLED based on your device setting."}</p>
       </section>
       <section className="card">
         <h2><svg className="setting-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V2m-4 4 4-4 4 4M6 10H4v11h16V10h-2"/></svg>Share RUAB Sniper</h2>

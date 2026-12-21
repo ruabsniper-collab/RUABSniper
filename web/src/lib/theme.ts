@@ -14,15 +14,10 @@ const DARK_THEME_COLOR = "#111116";
 
 let systemMediaQuery: MediaQueryList | null = null;
 
-function resolvedIsDark(pref: ThemePref): boolean {
-  if (pref === "dark") return true;
-  if (pref === "light") return false;
-  return window.matchMedia("(prefers-color-scheme: dark)").matches;
-}
-
-function updateThemeColorMeta(pref: ThemePref): void {
-  const meta = document.getElementById("theme-color-meta");
-  meta?.setAttribute("content", pref === "oled" ? "#000000" : resolvedIsDark(pref) ? DARK_THEME_COLOR : LIGHT_THEME_COLOR);
+function applyPalette(theme: Exclude<ThemePref, "system">): void {
+  document.documentElement.dataset.theme = theme;
+  document.getElementById("theme-color-meta")?.setAttribute("content",
+    theme === "oled" ? "#000000" : theme === "dark" ? DARK_THEME_COLOR : LIGHT_THEME_COLOR);
 }
 
 export function getTheme(): ThemePref {
@@ -33,22 +28,19 @@ export function getTheme(): ThemePref {
 }
 
 export function applyTheme(pref: ThemePref): void {
-  if (pref === "system") document.documentElement.removeAttribute("data-theme");
-  else document.documentElement.setAttribute("data-theme", pref);
-  updateThemeColorMeta(pref);
-
-  // While following the system preference, keep the meta tag (and, thanks
-  // to the CSS media query, the whole page) live if the OS theme flips —
-  // e.g. the sun goes down and the phone switches to dark automatically.
   systemMediaQuery?.removeEventListener("change", onSystemChange);
+  systemMediaQuery = null;
   if (pref === "system") {
     systemMediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
     systemMediaQuery.addEventListener("change", onSystemChange);
+    onSystemChange();
+  } else {
+    applyPalette(pref);
   }
 }
 
 function onSystemChange(): void {
-  updateThemeColorMeta("system");
+  applyPalette(systemMediaQuery?.matches ? "oled" : "light");
 }
 
 export function setTheme(pref: ThemePref): void {
