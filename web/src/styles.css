@@ -1597,3 +1597,93 @@ button:focus-visible {
 }
 .section-row .preview-week svg { color: var(--accent-ink); }
 .section-list .section-code { font-variant-numeric: tabular-nums; }
+
+.section-score-grid {
+  display: grid;
+  grid-template-columns: minmax(0, .88fr) minmax(0, 1.12fr);
+  gap: 8px;
+}
+.section-rmp-grid { display: grid; gap: 6px; min-width: 0; }
+.section-score-grid :is(.gpa-badge, .section-rmp-tile) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 3px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--score-color, var(--muted)) 24%, var(--border));
+  border-radius: 12px;
+  background: var(--score-bg, var(--bg));
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.35;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.section-score-grid .gpa-badge { --score-bg: var(--gpa-bg); --score-color: var(--gpa-color); }
+.section-rmp-tile:has(.rating-high) { --score-bg: var(--green-bg); --score-color: var(--green); }
+.section-rmp-tile:has(.rating-mid) { --score-bg: var(--yellow-bg); --score-color: var(--yellow); }
+.section-rmp-tile:has(.rating-low) { --score-bg: var(--red-bg); --score-color: var(--red); }
+.section-score-grid .section-score-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  color: var(--muted);
+  font: 650 10px/1.2 var(--font-display);
+  text-transform: uppercase;
+  letter-spacing: .06em;
+}
+.section-score-grid .section-score {
+  color: var(--score-color, var(--text));
+  font: 700 24px/1.04 var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+.section-rmp-tile .section-professor-name { color: var(--text); font-size: 12px; line-height: 1.25; }
+.section-rmp-tile .badge { border: 0; padding: 0; background: transparent; }
+.section-score-grid a:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
+.section-score-grid .gpa-missing { justify-content: center; }
+
+/* Missing data takes a note, and multiple instructors get compact rows. */
+.section-score-grid:has(.gpa-missing) {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+.section-score-grid .gpa-missing {
+  align-items: flex-start;
+  padding: 2px 0;
+  border: 0;
+  background: transparent;
+}
+.section-score-grid:has(.section-rmp-tile + .section-rmp-tile) .gpa-badge:not(.gpa-missing) {
+  align-self: start;
+}
+.section-rmp-grid:has(.section-rmp-tile + .section-rmp-tile) .section-rmp-tile {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 8px;
+}
+.section-rmp-grid:has(.section-rmp-tile + .section-rmp-tile) .section-score-label {
+  display: none;
+}
+.section-rmp-grid:has(.section-rmp-tile + .section-rmp-tile) .section-rmp-tile .section-score {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  font-size: clamp(15px, 4.2vw, 18px);
+}
+.section-rmp-grid:has(.section-rmp-tile + .section-rmp-tile) .section-professor-name,
+.section-rmp-grid:has(.section-rmp-tile + .section-rmp-tile) .badge {
+  grid-column: 1;
+}
+.section-row .preview-week {
+  flex-direction: row;
+  gap: 5px;
+  padding-inline: 8px;
+}
+.section-row-closed .watch-btn[aria-pressed="false"]:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
+}
