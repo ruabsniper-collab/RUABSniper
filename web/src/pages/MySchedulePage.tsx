@@ -11,7 +11,7 @@ import { CAMPUS_PICKER_OPTIONS, normalizeCampusName } from "../lib/campus";
 import { Sheet } from "../components/Sheet";
 import { haptic } from "../lib/haptics";
 import { showToast } from "../lib/toast";
-import { CalendarIcon } from "../components/icons";
+import { CalendarIcon, ClockIcon, SettingsIcon } from "../components/icons";
 import { PageHeader } from "../components/PageHeader";
 import { ScheduleEditor } from "../components/ScheduleEditor";
 import "../components/week.css";
@@ -128,37 +128,41 @@ export function MySchedulePage() {
         ))}
         <button className="btn-secondary btn btn-small" onClick={() => change(() => createSchedule())}>+ New schedule</button>
       </div>
-      <div className="schedule-management">
-        {renaming ? <form className="agenda-rename" onSubmit={e => {
-          e.preventDefault();
-          if (!renameValue.trim()) return;
-          change(() => renameSchedule(activeId, renameValue));
-          setRenaming(false);
-        }}>
-          <input className="input" aria-label="Schedule name" value={renameValue} autoFocus
-            onChange={e => setRenameValue(e.target.value)} onKeyDown={e => { if (e.key === "Escape") setRenaming(false); }} />
-          <button className="btn btn-small" type="submit" disabled={!renameValue.trim()}>Save</button>
-          <button className="agenda-link" type="button" onClick={() => setRenaming(false)}>Cancel</button>
-        </form> : <>
-          <strong>{timedCount} {timedCount === 1 ? "meeting" : "meetings"}{timedCount > 0 && ` · ${agenda.size} ${agenda.size === 1 ? "day" : "days"}`}{online.length > 0 && ` · ${online.length} async`}</strong>
-          <button className="agenda-link" onClick={() => { setRenameValue(active.name); setRenaming(true); }}>Rename</button>
-          <button className="agenda-link agenda-remove" aria-label={`Delete schedule ${active.name}`}
-            onClick={() => change(() => handleDeleteSchedule(active))}>Delete schedule</button>
-        </>}
-      </div>
-      <div className={count ? "agenda-layout" : "agenda-start"}>
+      <section className="agenda-overview" aria-labelledby="active-schedule-name">
+        <h2 id="active-schedule-name">{active.name}</h2>
+        <div className="schedule-management">
+          {renaming ? <form className="agenda-rename" onSubmit={e => {
+            e.preventDefault();
+            if (!renameValue.trim()) return;
+            change(() => renameSchedule(activeId, renameValue));
+            setRenaming(false);
+          }}>
+            <input className="input" aria-label="Schedule name" value={renameValue} autoFocus
+              onChange={e => setRenameValue(e.target.value)} onKeyDown={e => { if (e.key === "Escape") setRenaming(false); }} />
+            <button className="btn btn-small" type="submit" disabled={!renameValue.trim()}>Save</button>
+            <button className="agenda-link" type="button" onClick={() => setRenaming(false)}>Cancel</button>
+          </form> : <>
+            <p className="agenda-count">
+              {timedCount > 0 && <>{timedCount} {timedCount === 1 ? "meeting" : "meetings"} · {agenda.size} {agenda.size === 1 ? "day" : "days"}</>}
+              {timedCount > 0 && online.length > 0 && " · "}
+              {online.length > 0 && <>{online.length} async</>}
+              {!count && "No classes added"}
+            </p>
+            <button className="agenda-link" onClick={() => { setRenameValue(active.name); setRenaming(true); }}>Rename</button>
+            <button className="agenda-link agenda-remove" aria-label={`Delete schedule ${active.name}`}
+              onClick={() => change(() => handleDeleteSchedule(active))}>Delete schedule</button>
+          </>}
+        </div>
         <div className="schedule-actions">
           {count > 0 && <button type="button" aria-haspopup="dialog" onClick={() => preview({})}>
-            <CalendarIcon/>Week view
+            <span className="schedule-action-icon" aria-hidden="true"><CalendarIcon /></span>Week view
           </button>}
           <button type="button" aria-haspopup="dialog" onClick={() => setPlanning(true)}>
-            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M4 6h16M4 12h16M4 18h16"/>
-              <path strokeWidth="4" d="M9 5v2m6 4v2m-8 4v2"/>
-            </svg>
-            Plan my week
+            <span className="schedule-action-icon" aria-hidden="true"><SettingsIcon /></span>Plan my week
           </button>
         </div>
+      </section>
+      <div className={count ? "agenda-layout" : "agenda-start"}>
         {planning && pathname === "/schedule" && <Suspense fallback={<Sheet title="Plan my week" onClose={() => setPlanning(false)}>
           <p role="status">Loading planner…</p>
         </Sheet>}>
@@ -173,14 +177,17 @@ export function MySchedulePage() {
               const campus = CAMPUS_PICKER_OPTIONS.find(option => option.value === location)?.label ?? item.campus;
               const time = `${formatMilitaryTime(item.start)} – ${formatMilitaryTime(item.end)}`;
               const conflict = meetings.some(other => other !== item && item.start < other.end && other.start < item.end);
-              return <div className="agenda-entry" key={item.id}>
+              return <div className="agenda-entry" data-campus={location} key={item.id}>
                 <div className="agenda-meeting">
                   <button className="agenda-meeting-edit" aria-expanded={editing === item.id}
                     aria-label={`Edit ${item.label}, ${DAY_NAMES[day]}, ${time}${campus ? ", " + campus : ""}${conflict ? ", time conflict" : ""}`}
                     onClick={() => setEditing(editing === item.id ? null : item.id)}>
                     <span className="agenda-info">
                       <strong>{item.label}</strong>
-                      <span className="agenda-meta"><span>{time}</span>{campus && <span data-campus={location}>{campus}</span>}</span>
+                      <span className="agenda-meta">
+                        <span className="agenda-time"><span aria-hidden="true"><ClockIcon /></span>{time}</span>
+                        {campus && <span className="agenda-campus">{campus}</span>}
+                      </span>
                       {conflict && <span className="agenda-collision">Time conflict</span>}
                     </span>
                     <span className="agenda-edit-label">{editing === item.id ? "Close" : "Edit"}</span>
@@ -199,7 +206,7 @@ export function MySchedulePage() {
           </section>)}
           {online.length>0 && <section className="agenda-day">
             <h2>Online · No fixed time</h2>
-            {online.map(item=><div className="agenda-entry" key={item.id}>
+            {online.map(item=><div className="agenda-entry" data-campus="ONLINE" key={item.id}>
               <div className="agenda-meeting">
                 <span className="agenda-info"><strong>{item.label}</strong></span>
                 <button className="agenda-link agenda-remove" aria-label={"Remove "+item.label}

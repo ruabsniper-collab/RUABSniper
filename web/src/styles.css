@@ -1567,3 +1567,14 @@ button:focus-visible {
   .course-overview .grade-summary { gap: 5px; }
   .app-main .section-footer .btn { min-width: 0; }
 }
+
+/* Keep time and location together in the section card. */
+.section-list .section-meetings {
+  align-items: center;
+  padding: 7px 8px 7px 10px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+.section-list .section-meetings > .meta-icon { align-self: flex-start; margin-block-start: 7px; }
+.section-list .section-meetings .preview-week { background: var(--card-bg); }
+.section-list .section-code { font-variant-numeric: tabular-nums; }
