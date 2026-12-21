@@ -747,7 +747,7 @@ button:focus-visible {
 }
 
 .section-row-closed {
-  border-left: 3px solid #cc0033;
+  border-left: 3px solid var(--red);
   padding-left: 18px;
 }
 
@@ -1645,8 +1645,8 @@ button:focus-visible {
 .section-score-grid a:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }
 .section-score-grid .gpa-missing { justify-content: center; }
 
-/* A missing GPA or a list of instructors doesn't need two tall columns. */
-.section-score-grid:has(.gpa-missing, .section-rmp-tile + .section-rmp-tile) {
+/* Missing data takes a note, and multiple instructors get compact rows. */
+.section-score-grid:has(.gpa-missing) {
   grid-template-columns: minmax(0, 1fr);
   gap: 6px;
 }
@@ -1657,13 +1657,7 @@ button:focus-visible {
   background: transparent;
 }
 .section-score-grid:has(.section-rmp-tile + .section-rmp-tile) .gpa-badge:not(.gpa-missing) {
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 4px 8px;
-}
-.section-score-grid:has(.section-rmp-tile + .section-rmp-tile) .gpa-badge .section-score-label {
-  width: auto;
+  align-self: start;
 }
 .section-rmp-grid:has(.section-rmp-tile + .section-rmp-tile) .section-rmp-tile {
   display: grid;
@@ -1672,14 +1666,24 @@ button:focus-visible {
   gap: 2px 8px;
 }
 .section-rmp-grid:has(.section-rmp-tile + .section-rmp-tile) .section-score-label {
-  grid-column: 1 / -1;
+  display: none;
 }
 .section-rmp-grid:has(.section-rmp-tile + .section-rmp-tile) .section-rmp-tile .section-score {
   grid-column: 2;
-  grid-row: 2 / span 2;
-  font-size: 21px;
+  grid-row: 1 / span 2;
+  font-size: clamp(15px, 4.2vw, 18px);
 }
 .section-rmp-grid:has(.section-rmp-tile + .section-rmp-tile) .section-professor-name,
 .section-rmp-grid:has(.section-rmp-tile + .section-rmp-tile) .badge {
   grid-column: 1;
+}
+.section-row .preview-week {
+  flex-direction: row;
+  gap: 5px;
+  padding-inline: 8px;
+}
+.section-row-closed .watch-btn[aria-pressed="false"]:not(:disabled) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-contrast);
 }
