@@ -89,15 +89,22 @@ export function expandGradePeriod(terms: GradeTerm[], rows: number[][]): GradeTe
   const result = terms.filter(t => !t.period);
   const seen = new Set(result.map(stamp));
   const remaining = [...aggregate.counts];
-  for (const [year, code, ...letters] of rows) {
+  for (const row of rows) {
+    const [year, code] = row;
+    const letters = row.slice(2, 9);
+    const reportedOutcomes = row[9];
+    const letterTotal = letters.reduce((sum, count) => sum + count, 0);
     const id = stamp({ year, code });
     if (!Number.isInteger(year) || ![0,1,7,9].includes(code) || seen.has(id) ||
-        id < stamp(from) || id > stamp(to) || letters.length !== 7 ||
-        !letters.every(n => Number.isSafeInteger(n) && n >= 0)) return terms;
+        id < stamp(from) || id > stamp(to) || (row.length !== 9 && row.length !== 10) ||
+        !letters.every(n => Number.isSafeInteger(n) && n >= 0) ||
+        (row.length === 10 && (!Number.isSafeInteger(reportedOutcomes) || reportedOutcomes < letterTotal))) return terms;
     seen.add(id);
     const counts = manifest.grades.map((_, i) => letters[i] ?? 0);
     counts.forEach((n, i) => remaining[i] -= n);
-    result.push({ year, code, counts, sections: null, sourceId: aggregate.sourceId, nonLetterGradesComplete: false });
+    result.push({ year, code, counts, sections: null, sourceId: aggregate.sourceId,
+      ...(reportedOutcomes === undefined ? { nonLetterGradesComplete: false } :
+        { unclassifiedOtherGrades: reportedOutcomes - letterTotal }) });
   }
   return remaining.every(n => n === 0) ? result.sort((a,b) => stamp(b) - stamp(a)) : terms;
 }

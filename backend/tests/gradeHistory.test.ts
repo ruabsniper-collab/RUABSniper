@@ -15,7 +15,11 @@ test("verified semester tables replace each combined record once and preserve al
     const terms = expandGradePeriod(original,rows);
     assert.equal(terms.length, original.length - 1 + rows.length,code);
     assert.ok(terms.every(t=>!t.period),code);
-    assert.deepEqual(summarizeGrades(terms),summarizeGrades(original),code);
+    const recalculated = summarizeGrades(terms);
+    const previous = summarizeGrades(original);
+    assert.equal(recalculated.letterGrades, previous.letterGrades, code);
+    assert.equal(recalculated.gpa, previous.gpa, code);
+    assert.deepEqual(recalculated.distribution, previous.distribution, code);
     assert.equal(new Set(terms.map(gradeRecordKey)).size,terms.length);
     assert.deepEqual(terms.filter(t=>t.year===2026),original.filter(t=>t.year===2026));
     const changed = structuredClone(rows);
@@ -23,6 +27,24 @@ test("verified semester tables replace each combined record once and preserve al
     for (const bad of [changed,rows.slice(1),[...rows,rows[0]],[[2026,1,...rows[0].slice(2)],...rows.slice(1)]])
       assert.equal(expandGradePeriod(original,bad),original);
   }
+});
+
+test("the Education history preserves the published term and unknown outcomes", async t => {
+  t.mock.method(globalThis, "fetch", async (url: string) => new Response(readFileSync(new URL("../../web/public" + url, import.meta.url))));
+  const history = await getGradeHistory("15:291:518");
+  assert.ok(history);
+  assert.deepEqual(history.terms.map(gradeRecordLabel), ["Fall 2025"]);
+  const summary = summarizeGrades(history.terms);
+  assert.equal(summary.letterGrades, 17);
+  assert.equal(summary.gpa, 67.5 / 17);
+  assert.equal(summary.reportedGrades, 19);
+  assert.equal(summary.otherGrades, 2);
+  assert.equal(summary.withdrawals, null);
+  assert.equal(await getGradeHistory("15:291:530"), null);
+
+  const original: GradeTerm[] = JSON.parse(readFileSync(new URL(`../../web/public${GRADE_SOURCE.dataPath}/291.json`, import.meta.url), "utf8"))["15:291:518"];
+  const badTotal = [[...breakdowns["15:291:518"][0].slice(0, 9), 16]];
+  assert.equal(expandGradePeriod(original, badTotal), original);
 });
 
 test("Theater Appreciation exposes eleven actual semesters including Spring 2026",async t=>{

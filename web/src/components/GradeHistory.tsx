@@ -81,7 +81,9 @@ export function GradeHistory({ courseCode, roster, semester }: { courseCode: str
       </div>
       {summary.letterGrades > 0 && summary.letterGrades < 20 && <p className="grade-caution">Small sample · Only {summary.letterGrades} letter {summary.letterGrades === 1 ? "grade" : "grades"} reported.</p>}
       {!instructor && summary.withdrawals != null && summary.reportedGrades && summary.reportedGrades > 0 ?
-        <p className="grade-scope">{countLabel(summary.withdrawals)} withdrawals · {(100 * summary.withdrawals / summary.reportedGrades).toFixed(1)}% of {countLabel(summary.reportedGrades)} reported outcomes</p> : null}
+        <p className="grade-scope">{countLabel(summary.withdrawals)} withdrawals · {(100 * summary.withdrawals / summary.reportedGrades).toFixed(1)}% of {countLabel(summary.reportedGrades)} reported outcomes</p> :
+        !instructor && summary.otherGrades != null && summary.otherGrades > 0 ?
+          <p className="grade-scope">{countLabel(summary.otherGrades)} {summary.otherGrades === 1 ? "other outcome" : "other outcomes"} excluded from GPA</p> : null}
       {summary.letterGrades > 0 ? <div className="grade-distribution" role="list" aria-label="Letter grade distribution">
         {summary.distribution.map(({ grade, count, percent }) => <div className={`grade-distribution-row ${grade === "A" || grade === "B+" || grade === "B" ? "gpa-high" : grade === "C+" || grade === "C" ? "gpa-mid" : "gpa-low"}`} role="listitem" key={grade} aria-label={`${grade}: ${(percent * 100).toFixed(1)}%, ${countLabel(count)} grades`}>
           <span className="grade-letter">{grade}</span><span className="grade-track" aria-hidden="true"><span style={{ width: `${percent * 100}%` }} /></span><span className="grade-count">{countLabel(count)}</span><span className="grade-percent">{(percent * 100).toFixed(1)}%</span>
