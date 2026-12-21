@@ -99,6 +99,8 @@ On December 14, 2026 we transcribed 99 semester charts covering 94,174 letter gr
 
 The course detail loader replaces a combined record only if every count reconciles and each semester is unique and within the original period. Keep the original totals for search and fallback. Never infer missing semesters, instructor assignments or withdrawals from the charts. Add new rows from the public semester tables and run the full grade-history tests before release.
 
+[Quantitative Designs](https://myclassgrades.com/school/rutgers/course/15:291-518?term=20271) has one published term, Fall 2025. The record contains 16 A grades, one B+, and two other outcomes. When the source supplies an exact semester total, append it to the row after the F count. This preserves the published total without assigning a mark to the two other outcomes. The GPA sample remains 17 letter grades. The public [Intro to Stats ED listing](https://myclassgrades.com/school/rutgers/course/15:291-530?term=20271) has no grade distribution.
+
 ## Spring 2027 professor audit
 
 Run `node backend/scripts/audit-instructors.mjs --refresh` from the repo root to refresh the public catalog and RMP course codes. Review the generated course-matches.json diff before release. Matches use a Rutgers profile with course evidence and a pinned ID. User-entered course codes can be inaccurate. Keep ambiguous profiles unresolved. This audit is separate from grade attribution and adds no requests at runtime.
