@@ -30,7 +30,18 @@ export function BottomNav() {
   useEffect(() => subscribeOpenSnipeCount(setOpenSnipeCount), []);
 
   return (
-    <nav className="bottom-nav" aria-label="Main navigation">
+    <nav className="bottom-nav" aria-label="Main navigation"
+      onPointerMove={event => {
+        if (event.pointerType !== "mouse" && !event.buttons) return;
+        const dock = event.currentTarget;
+        const bounds = dock.getBoundingClientRect();
+        dock.style.setProperty("--glass-light-x", `${event.clientX - bounds.left}px`);
+        dock.style.setProperty("--glass-light-y", `${event.clientY - bounds.top}px`);
+      }}
+      onPointerLeave={event => {
+        event.currentTarget.style.removeProperty("--glass-light-x");
+        event.currentTarget.style.removeProperty("--glass-light-y");
+      }}>
       {TABS.map(({ to, end, label, Icon }) => (
         <NavLink key={to} to={to} end={end}
           className={({ isActive }) => isActive || to === "/" && pathname.startsWith("/course/") || to === "/watches" && pathname === "/register" ? "active" : ""}

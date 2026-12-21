@@ -1437,6 +1437,61 @@ button:focus-visible {
 .grade-distribution-row { font-size:13px }
 .bottom-nav a { justify-content:center; line-height:1.25 }
 .bottom-nav a.active { background:var(--accent-bg) }
+
+@supports selector(:has(*)) {
+  .bottom-nav {
+    --tab-position: 0;
+    isolation: isolate;
+    border-radius: 32px;
+  }
+  .bottom-nav:has(a:nth-child(2).active) { --tab-position: 1 }
+  .bottom-nav:has(a:nth-child(3).active) { --tab-position: 2 }
+  .bottom-nav:has(a:nth-child(4).active) { --tab-position: 3 }
+  .bottom-nav::before {
+    content: "";
+    position: absolute;
+    inset: 5px auto 5px 5px;
+    width: calc((100% - 10px) / 4);
+    border-radius: 26px;
+    pointer-events: none;
+    opacity: 0;
+    transform: translateX(calc(var(--tab-position) * 100%));
+    background: var(--accent-bg);
+  }
+  .bottom-nav:has(a.active)::before { opacity: 1 }
+  .bottom-nav a { position: relative; border-radius: 26px }
+  .bottom-nav a.active { background: transparent }
+  @media (prefers-reduced-motion: no-preference) {
+    .bottom-nav::before { transition: transform 340ms cubic-bezier(.23, 1.27, .48, 1), opacity 140ms }
+    .bottom-nav a { transition: transform 140ms ease-out }
+    .bottom-nav a:active { transform: scale(.93) }
+  }
+  @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    @media (prefers-reduced-transparency: no-preference) {
+      .bottom-nav {
+        background:
+          radial-gradient(ellipse 100px 45px at var(--glass-light-x, 26%) var(--glass-light-y, 0%),
+            color-mix(in srgb, white 19%, transparent), transparent),
+          linear-gradient(173deg, var(--glass-rim), transparent 32% 78%, var(--glass-rim)),
+          color-mix(in srgb, var(--card-bg) 64%, transparent);
+        -webkit-backdrop-filter: blur(10px) saturate(1.65);
+        backdrop-filter: blur(10px) saturate(1.65);
+        box-shadow: inset 0 1px 1px var(--glass-rim), inset 0 -1px 2px var(--glass-rim),
+          0 8px 28px rgba(20, 16, 31, .2);
+      }
+      .bottom-nav::before {
+        background:
+          radial-gradient(ellipse at 50% -42%, var(--glass-rim), transparent 75%),
+          linear-gradient(160deg, var(--glass-rim), transparent 42% 78%, var(--glass-rim)),
+          color-mix(in srgb, var(--accent-bg) 72%, transparent);
+        box-shadow: inset 0 1px 2px var(--glass-rim), inset 0 -1px 2px var(--glass-rim),
+          0 2px 6px #0002;
+        -webkit-backdrop-filter: blur(3px) saturate(1.28) brightness(1.07);
+        backdrop-filter: blur(3px) saturate(1.28) brightness(1.07);
+      }
+    }
+  }
+}
 @media(max-width:480px) {
   .course-overview .page-header { padding-bottom:8px }
   .app-main .page-header h1 { line-height:1.18 }
