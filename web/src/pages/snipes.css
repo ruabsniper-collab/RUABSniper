@@ -60,3 +60,6 @@
   }
   .snipes-page .snipe-filters button strong { font-size:21px }
 }
+
+.snipe-filters button[aria-pressed="true"]:first-child { color: var(--accent-ink); }
+.snipe-filters button { min-height: 64px; }

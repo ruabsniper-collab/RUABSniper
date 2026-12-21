@@ -43,3 +43,6 @@
 }
 .settings-page .settings-grid .card { gap:14px; box-shadow:var(--shadow-card) }
 .settings-page .settings-grid .btn-secondary { background:var(--bg) }
+
+.settings-page :is(.setting-symbol, .theme-options button[aria-pressed="true"]) { color: var(--accent-ink); }
+.settings-page .settings-title h2 { min-width: 0; }

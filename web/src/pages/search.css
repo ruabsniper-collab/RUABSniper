@@ -199,3 +199,6 @@
 .exact-course:is(:hover, :focus-visible) { border-color: var(--accent); }
 
 .exact-course small { color: var(--muted); font-size: .8125rem; font-weight: 500; margin-left: 4px; }
+
+.course-search :is(.refinement-fold[aria-expanded="true"], .applied-filters button, .seat-prompt .btn:first-child) { color: var(--accent-ink); }
+.course-search .search-results-header { flex-wrap: wrap; }
