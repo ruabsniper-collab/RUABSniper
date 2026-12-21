@@ -1,4 +1,10 @@
 .week-preview { --proposed: light-dark(#5638b0, #c3aeff); --campus-fill: #e4e4e7; }
+:is(.week-preview, .schedule-blocks) [data-campus="BUSCH"] { --campus-fill: #bfefff; }
+:is(.week-preview, .schedule-blocks) [data-campus="COLLEGE AVENUE"] { --campus-fill: #ffffbf; }
+:is(.week-preview, .schedule-blocks) [data-campus="LIVINGSTON"] { --campus-fill: #ffcc99; }
+:is(.week-preview, .schedule-blocks) [data-campus="DOUGLAS/COOK"] { --campus-fill: #ccffcc; }
+:is(.week-preview, .schedule-blocks) [data-campus="ONLINE"] { --campus-fill: #ff8585; }
+:is(.week-preview, .schedule-blocks) [data-campus="DOWNTOWN NB"] { --campus-fill: #ffd6e8; }
 .week-campus-key { display: flex; flex-wrap: wrap; gap: 8px 14px; margin: 14px 0 10px; font-size: 12px; line-height:1.4; }
 .week-campus-key:empty { display: none; }
 .week-campus-key span { display: inline-flex; align-items: center; gap: 5px; }
