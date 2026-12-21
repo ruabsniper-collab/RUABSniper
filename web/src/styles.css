@@ -747,7 +747,7 @@ button:focus-visible {
 }
 
 .section-row-closed {
-  border-left: 3px solid #cc0033;
+  border-left: 3px solid var(--red);
   padding-left: 18px;
 }
 
