@@ -95,8 +95,16 @@ export async function fetchOpenIndexes(term: Term, campus = "NB", signal?: Abort
   }
   const data = (await res.json()) as unknown;
   // openSections.json returns a flat array of index-number strings/numbers.
-  if (!Array.isArray(data) || !data.every((index) => /^[0-9]{1,6}$/.test(String(index)))) {
+  if (!Array.isArray(data)) {
     throw new Error("Invalid Rutgers open-seat response");
   }
-  return new Set(data.map(String));
+  const open = new Set<string>();
+  for (let i = 0; i < data.length; i++) {
+    const index = String(data[i]);
+    if (!/^[0-9]{1,6}$/.test(index)) {
+      throw new Error("Invalid Rutgers open-seat response");
+    }
+    open.add(index);
+  }
+  return open;
 }
