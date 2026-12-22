@@ -67,6 +67,7 @@ async function main() {
   let consecutiveFailures = 0;
   let iteration = 0;
   let watchHints: WatchRow[] = [];
+  let labelKeys: { year: number; code: number; index: string }[] = [];
   const watchPositions = new Map<string, number>();
   let cycleTotalMs = 0;
   let longestCycleMs = 0;
@@ -120,7 +121,8 @@ async function main() {
       const result = await pollOnce({ suppliedFeed: { term, openSet, feedMs },
         labelCache, warmLabels: false, deliveryPool, watchHints,
         watchSource: {
-          read: async () => watchHints.map(watch => ({ ...watch })),
+          // Snapshot membership. Claims replace watch objects in the live array.
+          read: async () => watchHints.slice(),
           put: row => {
             watchSync.source.put(row);
             const position = watchPositions.get(row.id);
@@ -133,7 +135,7 @@ async function main() {
       history?.observe(term, openSet, observedAt);
       if (result.closedAgain > 0) console.log(`[poll-worker] ${result.closedAgain} watch(es) closed again`);
       // Dispatch openings before warming public metadata, across the full watch set.
-      labelCache.warm(watchHints.map(watch => ({ year: watch.term_year, code: watch.term_code, index: watch.index_number })));
+      labelCache.warm(labelKeys);
     },
     (term, error, detail) => console.error(`[poll-worker] fetch/dispatch failed (${detail}) for ${termLabel(term)}: ${error instanceof Error ? error.message : String(error)}`),
   );
@@ -145,7 +147,8 @@ async function main() {
     iteration++;
     try {
       const readStarted = performance.now();
-      watchHints = (await watchSync.source.read()).map(watch => ({ ...watch }));
+      watchHints = await watchSync.source.read();
+      labelKeys = watchHints.map(watch => ({ year: watch.term_year, code: watch.term_code, index: watch.index_number }));
       const watchReadMs = performance.now() - readStarted;
       consecutiveFailures = feeds.failureBackoff;
       const terms = new Map<string, Term>();
