@@ -730,13 +730,14 @@ test("public label cache keeps semesters distinct, expires, throttles failed war
     if (fail) throw new Error("metadata offline");
     return keys.map(key => ({ ...key, label: key.code === 1 ? "Spring lecture" : "Fall laboratory" }));
   }, () => now);
-  cache.warm([spring, spring, fall]); await cache.idle();
+  const active = [spring, spring, fall];
+  cache.warm(active); await cache.idle();
   assert.equal(reads, 1);
   assert.equal(cache.get(spring), "Spring lecture"); assert.equal(cache.get(fall), "Fall laboratory");
-  cache.warm([spring, fall]); await cache.idle(); assert.equal(reads, 1);
+  cache.warm(active); await cache.idle(); assert.equal(reads, 1);
   now = 300_001; assert.equal(cache.get(spring), undefined, "Expired public titles cannot be served");
-  fail = true; cache.warm([spring, fall]); await cache.idle(); assert.equal(reads, 2);
-  cache.warm([spring, fall]); await cache.idle(); assert.equal(reads, 2, "Warming failures do not hammer the database");
+  fail = true; cache.warm(active); await cache.idle(); assert.equal(reads, 2);
+  cache.warm(active); await cache.idle(); assert.equal(reads, 2, "Warming failures do not hammer the database");
   now += 5_001; fail = false; cache.warm([spring]); await cache.idle();
   assert.equal(cache.get(spring), "Spring lecture"); assert.equal(cache.get(fall), undefined);
   cache.warm([]); assert.equal(cache.get(spring), undefined);

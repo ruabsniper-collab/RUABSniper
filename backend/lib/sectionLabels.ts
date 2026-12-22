@@ -5,7 +5,8 @@ export const labelKey = (key: SectionLabelKey) => `${key.year}:${key.code}:${key
 /** Public course names only. Watches, subscriptions and seats are never cached. */
 export class SectionLabelCache {
   private entries = new Map<string, { label: string; expires: number }>();
-  private active = new Set<string>();
+  private active = new Map<string, SectionLabelKey>();
+  private lastKeys?: readonly SectionLabelKey[];
   private pending: Promise<void> | undefined;
   private retryAfter = 0;
 
@@ -16,11 +17,15 @@ export class SectionLabelCache {
     return entry && entry.expires > this.now() ? entry.label : undefined;
   }
 
-  warm(keys: SectionLabelKey[]): void {
-    const wanted = new Map(keys.filter(key => /^\d{1,6}$/.test(key.index)).map(key => [labelKey(key), key]));
-    this.active = new Set(wanted.keys());
-    for (const key of this.entries.keys()) if (!this.active.has(key)) this.entries.delete(key);
+  // Callers can reuse the same immutable key list across multiple feeds.
+  warm(keys: readonly SectionLabelKey[]): void {
+    if (keys !== this.lastKeys) {
+      this.lastKeys = keys;
+      this.active = new Map(keys.filter(key => /^\d{1,6}$/.test(key.index)).map(key => [labelKey(key), key]));
+      for (const key of this.entries.keys()) if (!this.active.has(key)) this.entries.delete(key);
+    }
     if (this.pending || this.now() < this.retryAfter) return;
+    const wanted = this.active;
     const missing = [...wanted.values()].filter(key => this.get(key) === undefined);
     if (!missing.length) return;
     this.retryAfter = this.now() + 5_000;

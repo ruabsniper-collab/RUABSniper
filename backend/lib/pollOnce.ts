@@ -124,9 +124,10 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
         // Hints cannot authorize sends. The atomic claim must still match a currently existing
         // watch and its exact delivery generation, even when the watch-list read is still pending.
         // Bound speculative work to one batch of at most 32 devices per semester.
-        const devices = [...new Set((options.watchHints ?? []).filter(w => w.term_year === term.year && w.term_code === term.code &&
+        const openingHints = (options.watchHints ?? []).filter(w => w.term_year === term.year && w.term_code === term.code &&
           openSet.has(w.index_number) && (!w.last_status || w.notified_at === null) &&
-          !options.deliveryPool?.has(w.id) && canRetryPush(w.device_id)).map(w => w.device_id))]
+          !options.deliveryPool?.has(w.id) && canRetryPush(w.device_id));
+        const devices = [...new Set(openingHints.map(w => w.device_id))]
           .slice(0, Math.max(0, (options.deliveryPool?.limit ?? 32) - (options.deliveryPool?.active ?? 0)))
           .filter(id => !earlySubscriptions.has(id));
         if (devices.length) {
@@ -137,9 +138,8 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
         if (devices.length && options.deliveryPool && dispatchHint) {
           const selected = new Set(devices);
           const detectedAt = performance.now();
-          for (const w of options.watchHints ?? []) {
-            if (w.term_year === term.year && w.term_code === term.code && selected.has(w.device_id) &&
-                openSet.has(w.index_number) && (!w.last_status || w.notified_at === null) && canRetryPush(w.device_id)) {
+          for (const w of openingHints) {
+            if (selected.has(w.device_id)) {
               const dispatch = dispatchHint;
               options.deliveryPool.tryStart(w.id, () => dispatch(w, openSet, detectedAt));
             }
