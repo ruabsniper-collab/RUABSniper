@@ -146,7 +146,6 @@ export function CourseDetailPage() {
         <p className="saved-catalog">Saved course details · Seats checked separately</p>}
       <div id="grade-history">{gradeCodes.map(code => <GradeHistory key={code ?? "unknown-listing"} courseCode={code}
         semester={semester} roster={sections.filter(s => gradeCourseCode(s.courses) === code).map(s => s.instructors)} />)}</div>
-      {first && <SeatHistory sections={sections} term={{ year:first.term_year, code:first.term_code }} />}
       {sections.length > 0 && <div id="section-heading" tabIndex={-1} className="content-heading section-heading">
         <h2>Sections <span>{sections.length}</span></h2>
         {sections.length > 1 && sections.some(s => s.professorRating?.avg_rating) &&
@@ -158,6 +157,7 @@ export function CourseDetailPage() {
       {first && watches && !watchError && <BulkSnipes sections={sections} existing={watchIdByIndex}
         term={{year:first.term_year,code:first.term_code}} firstWatch={!watches.length}
         disabled={error || loading || first.course_id !== courseId} refresh={refreshWatches} />}
+      {first && <SeatHistory sections={sections} term={{ year:first.term_year, code:first.term_code }} />}
       <div className="section-list">{(highest ? [...sections].sort(byProfessor) : sections).slice(0, visibleCount).map((item) => (
         <SectionRow
           key={item.id}

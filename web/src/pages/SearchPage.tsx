@@ -1,7 +1,6 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { useSeatRefresh } from "../lib/useSeatRefresh";
-import { Link, useLocation, useNavigate } from "react-router-dom";
-import { exactCourses } from "../lib/courseSearch";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useSectionWindow } from "../lib/useSectionWindow";
 import { browseSections, searchCourses } from "../lib/courses";
 import { guessCurrentTerm, loadTermPreference, saveTermPreference, termKey, termLabel, termOptions, type Term } from "../lib/term";
@@ -159,8 +158,6 @@ export function SearchPage() {
   const hasSearchConstraints = sortByGpa || query !== "" || filterCount > Number(availability !== "all");
   const conflicts = hideConflicts ? mySchedule : undefined;
   const lastQuery = useRef({ filters, query, term, conflicts });
-  const direct = useMemo(() => lastQuery.current.term === term && lastQuery.current.query === query
-    ? exactCourses(results, query) : [], [results, query, term]);
 
   const latestWatchRead = useRef(0);
   const watchTotal = useRef(0);
@@ -415,10 +412,6 @@ export function SearchPage() {
             </span>
           </div>
         )}
-        {direct.map(course => <Link key={course.course_id} className="exact-course" to={`/course/${course.course_id}?year=${course.term_year}&code=${course.term_code}`}>
-          <strong>{course.courses.title} <small>{course.courses.course_string ?? course.courses.subject_code + ":" + course.courses.course_number}</small></strong>
-          <span>View course <span aria-hidden="true">→</span></span>
-        </Link>)}
         <SearchRows travelBuffer={travelBuffer} results={results} visibleCount={visibleCount} watches={watchIdByIndex} checking={loading && results[0]?.open === null} toggleWatch={snipesError ? undefined : toggleWatch} />
         {results.length > visibleCount && (
           <button ref={more} className="btn btn-secondary search-more" onClick={showMore}>
