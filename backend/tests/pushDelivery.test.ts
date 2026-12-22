@@ -218,6 +218,52 @@ async function run(mode: "worker" | "fallback") {
   return body;
 }
 
+test("the backup credential only authorizes POST with standby enabled", async t => {
+  setup("backup-auth");
+  const previousStandby = process.env.POLL_STANDBY;
+  const previousBackup = process.env.POLL_BACKUP_SECRET;
+  t.after(() => {
+    if (previousStandby === undefined) delete process.env.POLL_STANDBY;
+    else process.env.POLL_STANDBY = previousStandby;
+    if (previousBackup === undefined) delete process.env.POLL_BACKUP_SECRET;
+    else process.env.POLL_BACKUP_SECRET = previousBackup;
+  });
+  process.env.POLL_STANDBY = "true";
+  process.env.POLL_BACKUP_SECRET = "test-backup-secret";
+  let primaryReady = true;
+  const fetch = globalThis.fetch;
+  const requests = t.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
+    if (new URL(url).pathname.endsWith("/rpc/poll_primary_ready")) {
+      assert.deepEqual(JSON.parse(String(options.body)), { renew: false });
+      return Response.json(primaryReady);
+    }
+    return fetch(url, options);
+  });
+  const backup = { method: "POST", query: {}, headers: { authorization: "Bearer test-backup-secret" } };
+  async function invoke(req: Parameters<typeof pollApi>[0]) {
+    let response: { status: number; body: unknown } | undefined;
+    await pollApi(req, { status: status => ({ json: body => { response = { status, body }; } }) });
+    return response;
+  }
+  const denied = { status: 401, body: { error: "Unauthorized" } };
+  assert.deepEqual(await invoke({ ...backup, method: "GET" }), denied);
+  assert.deepEqual(await invoke({ method: "POST", query: { secret: "test-backup-secret" } }), denied);
+  process.env.POLL_STANDBY = "false";
+  assert.deepEqual(await invoke(backup), denied);
+  assert.equal(requests.mock.calls.length, 0);
+
+  process.env.POLL_STANDBY = "true";
+  const healthy = { status: 200, body: { standby: true, checked: 0 } };
+  assert.deepEqual(await invoke(backup), healthy);
+  assert.deepEqual(await invoke({ query: { secret: "test-secret" } }), healthy);
+  assert.equal(requests.mock.calls.length, 2);
+  assert.deepEqual(sends, []);
+
+  primaryReady = false;
+  assert.equal((await invoke(backup))?.status, 200);
+  assert.deepEqual(sends, [watches[0].device_id]);
+});
+
 test("load: 500 devices with 5,000 watches are all checked using one shared semester feed", async () => {
   for (const mode of ["worker", "fallback"] as const) {
     setup(`load-${mode}`, 5000);

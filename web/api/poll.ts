@@ -17,7 +17,7 @@
 //
 // One-time setup (see README): add SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,
 // VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY, VAPID_SUBJECT, and POLL_SECRET as
-// *plain* (non-VITE_-prefixed) environment variables on the Vercel project
+// server-side (non-VITE_-prefixed) environment variables on the Vercel project
 // — those never reach the client bundle, only this server-side function.
 // Then point a free per-minute cron-ping service at
 // https://<your-domain>/api/poll?secret=<POLL_SECRET>.
@@ -43,7 +43,7 @@ const pushTransport = new PushTransport();
 // since this is a type-only import anyway (Vercel's platform provides the
 // real runtime regardless of what we depend on here).
 import { shouldStandDown } from "../server/standby.js";
-type VercelRequest = { query: Record<string, string | string[] | undefined>; headers?: { authorization?: string } };
+type VercelRequest = { method?: string; query: Record<string, string | string[] | undefined>; headers?: { authorization?: string } };
 type VercelResponse = { status: (code: number) => { json: (body: unknown) => void } };
 
 const REQUEST_TIMEOUT_MS = 20_000;
@@ -88,7 +88,12 @@ type WatchRow = {
 export default async function handler(req: VercelRequest, res: VercelResponse) {
   const labelLookup = createCycleLookup<string>();
   const secret = process.env.POLL_SECRET;
-  if (!secret || (req.query.secret !== secret && req.headers?.authorization !== "Bearer " + secret)) {
+  const backupSecret = process.env.POLL_BACKUP_SECRET;
+  const standbyEnabled = process.env.POLL_STANDBY === "true";
+  const authorization = req.headers?.authorization;
+  const primaryAuthorized = !!secret && (req.query.secret === secret || authorization === "Bearer " + secret);
+  const backupAuthorized = standbyEnabled && req.method === "POST" && !!backupSecret && authorization === "Bearer " + backupSecret;
+  if (!primaryAuthorized && !backupAuthorized) {
     res.status(401).json({ error: "Unauthorized" });
     return;
   }
@@ -100,7 +105,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return;
   }
   const supabaseAdmin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
-  if (process.env.POLL_STANDBY === "true" && await shouldStandDown(() =>
+  if (standbyEnabled && await shouldStandDown(() =>
     supabaseAdmin.rpc("poll_primary_ready", {renew:false}).abortSignal(AbortSignal.timeout(3000)))) {
     res.status(200).json({ standby:true, checked:0 });
     return;
