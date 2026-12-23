@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import type { SectionWithCourse as Section } from "../types/db";
 import { getWatchedSections } from "../lib/courses";
 import { groupByCourse } from "../lib/snipeGroups";
-import { asynchronous, courseKey, optimize, retainedBlocks, schedulable, fullyAsync, type Goal } from "../lib/plan";
+import { asynchronous, courseKey, optimize, retainedBlocks, schedulable, fullyAsync, verifiedRating, type Goal } from "../lib/plan";
 import { savePlan, type ScheduleSet } from "../lib/schedule";
 import { DAY_LABELS } from "../lib/time";
 import { MIN_TRAVEL } from "../lib/campus";
@@ -79,7 +79,10 @@ function Planner({rows,missing,schedules,close}:Props & {rows:Section[];missing:
       <button className="btn" onClick={save}>Save as new</button></>}>
     {result.plans.length>1 && <div className="plan-switch plan-options" role="group" aria-label="Schedule options">{result.plans.map((option,i)=>{
       const days = new Set(option.blocks.filter(b=>!b.asynchronous).map(b=>b.day)).size;
-      const ratings = option.sections.flatMap(s=>s.professorRating?.avg_rating ? [s.professorRating.avg_rating] : []);
+      const ratings = option.sections.flatMap(s => {
+        const r = verifiedRating(s);
+        return r ? [r.avg_rating] : [];
+      });
       const average = ratings.length ? (ratings.reduce((a,b)=>a+b,0)/ratings.length).toFixed(1) : null;
       return <button key={i} aria-pressed={pick===i} onClick={()=>setPick(i)}>
         Option {i+1}
@@ -96,11 +99,14 @@ function Planner({rows,missing,schedules,close}:Props & {rows:Section[];missing:
     </label>
     <WeekPreview key={pick} draft={plan.blocks} buffer={buffer}/>
     <p className="plan-note">Seats can change. Saving a plan does not register you.</p>
-    {plan.sections.map(s=><div className="plan-row" key={s.index_number}>
+    {plan.sections.map(s=>{
+      const r = verifiedRating(s);
+      return <div className="plan-row" key={s.index_number}>
       <strong>{s.courses.title} · {s.section_number}</strong>
         {!fullyAsync(s) && s.meeting_times.some(asynchronous) && <small>Also online · No fixed time</small>}
-      <small>#{s.index_number} · {[...new Set(s.instructors)].join(" / ") || "Staff"}{s.professorRating?.avg_rating ? " · ★ "+s.professorRating.avg_rating : ""}</small>
-    </div>)}
+      <small>#{s.index_number} · {[...new Set(s.instructors)].join(" / ") || "Staff"}{r ? ` · ★ ${r.avg_rating.toFixed(1)} (${r.num_ratings})` : ""}</small>
+    </div>;
+    })}
   </Sheet>;
 
   const blocked = chosen.filter(g=>!g.rows.some(available));
