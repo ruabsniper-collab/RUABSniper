@@ -11,6 +11,34 @@
 .week-campus-key span::before { content: ""; width: 11px; height: 11px; border-radius: 3px; background: var(--campus-fill); box-shadow: inset 0 0 0 1px #0002; }
 :is([data-theme="dark"], [data-theme="oled"], [data-theme="super-oled"], [data-theme="midnight"]) .week-preview { color-scheme: dark; }
 :is([data-theme="light"], [data-theme="paper"], [data-theme="pink"], [data-theme="winter"], [data-theme="spring"]) .week-preview { color-scheme: light; }
+
+/* True OLED campus colors: keep the exact WebReg hue per campus, using
+   ultra-dark fills and luminous strokes/text instead of bright pastel slabs. */
+:root[data-theme="super-oled"] :is(.week-preview, .schedule-blocks) [data-campus="BUSCH"] { --campus-fill: #38e8ff; --campus-bg: #04151a; }
+:root[data-theme="super-oled"] :is(.week-preview, .schedule-blocks) [data-campus="COLLEGE AVENUE"] { --campus-fill: #ffe04d; --campus-bg: #191503; }
+:root[data-theme="super-oled"] :is(.week-preview, .schedule-blocks) [data-campus="LIVINGSTON"] { --campus-fill: #ff9b42; --campus-bg: #1a0e03; }
+:root[data-theme="super-oled"] :is(.week-preview, .schedule-blocks) [data-campus="DOUGLAS/COOK"] { --campus-fill: #4dff88; --campus-bg: #031a0b; }
+:root[data-theme="super-oled"] :is(.week-preview, .schedule-blocks) [data-campus="ONLINE"] { --campus-fill: #ff456e; --campus-bg: #1c040b; }
+:root[data-theme="super-oled"] :is(.week-preview, .schedule-blocks) [data-campus="DOWNTOWN NB"] { --campus-fill: #ff6ec7; --campus-bg: #1a0413; }
+:root[data-theme="super-oled"] .week-block {
+  background: var(--campus-bg, #0b0b0f);
+  color: var(--campus-fill);
+  border: 1px solid color-mix(in srgb, var(--campus-fill) 65%, transparent);
+  box-shadow: inset 0 0 10px -4px color-mix(in srgb, var(--campus-fill) 45%, transparent);
+}
+:root[data-theme="super-oled"] .week-campus-key span::before {
+  box-shadow: 0 0 6px color-mix(in srgb, var(--campus-fill) 55%, transparent);
+}
+:root[data-theme="super-oled"] .agenda-entry {
+  background: #000;
+  border-inline-start-color: var(--campus-fill);
+  box-shadow: inset 3px 0 12px -5px color-mix(in srgb, var(--campus-fill) 55%, transparent);
+}
+:root[data-theme="super-oled"] .agenda-meta .agenda-campus {
+  color: var(--campus-fill);
+  background: var(--campus-bg, #0b0b0f);
+  border: 1px solid color-mix(in srgb, var(--campus-fill) 45%, transparent);
+}
 .week-legend { display: flex; flex-wrap:wrap; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; }
 .week-legend strong { min-width: 0; overflow-wrap: anywhere; }
 .week-legend select.input { font-size: 16px; width: 100%; min-width:0; min-height: 46px; padding: 8px 12px; text-overflow:ellipsis; }
