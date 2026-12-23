@@ -110,7 +110,7 @@
   --accent: #ff0040;
   --accent-ink: #ff4d79;
   --accent-bg: #1e030b;
-  --glass-fill: #000;
+  --glass-fill: rgb(0 0 0 / .72);
   --glass-rim: rgb(255 255 255 / .12);
   --glow-scarlet: transparent;
   --glow-violet: transparent;
@@ -159,19 +159,14 @@
 }
 
 :root[data-theme="super-oled"] .bottom-nav {
-  --dock-fill: #000;
-  background: #000;
-  border-color: #343444;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-  box-shadow: 0 0 0 1px rgb(255 0 64 / .22), 0 0 28px rgb(255 0 64 / .12), inset 0 1px 0 rgb(255 255 255 / .12);
+  --dock-fill: rgb(0 0 0 / .68);
+  border-color: #3a3a4a;
+  box-shadow: 0 0 0 1px rgb(255 0 64 / .24), 0 0 28px rgb(255 0 64 / .14), inset 0 1px 1px rgb(255 255 255 / .16), inset 0 -1px 1px rgb(255 255 255 / .08);
 }
 
 :root[data-theme="super-oled"] .bottom-nav::before {
-  background: #1e030b;
-  box-shadow: 0 0 14px rgb(255 0 64 / .26), inset 0 0 0 1px rgb(255 46 91 / .62);
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
+  background: rgb(42 5 16 / .62);
+  box-shadow: 0 0 14px rgb(255 0 64 / .28), inset 0 0 0 1px rgb(255 46 91 / .64), inset 0 1px 1px rgb(255 255 255 / .16);
 }
 
 :root[data-theme="super-oled"] .brand-mark {
@@ -2083,7 +2078,7 @@ button:focus-visible {
   }
   [data-theme="dark"] .bottom-nav { --dock-fill: rgb(20 22 32 / .9); }
   [data-theme="oled"] .bottom-nav { --dock-fill: rgb(0 0 0 / .9); }
-  [data-theme="super-oled"] .bottom-nav { --dock-fill: #000; }
+  [data-theme="super-oled"] .bottom-nav { --dock-fill: rgb(0 0 0 / .72); }
   [data-theme="midnight"] .bottom-nav { --dock-fill: rgb(14 21 41 / .92); }
   [data-theme="paper"] .bottom-nav { --dock-fill: rgb(251 247 239 / .92); }
   [data-theme="pink"] .bottom-nav { --dock-fill: rgb(255 232 242 / .92); }
