@@ -54,7 +54,7 @@ export function BottomNav() {
           onClick={(event) => {
           if (pathname !== to || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
           event.preventDefault();
-          document.querySelector<HTMLElement>(".app-main")?.scrollTo({
+          window.scrollTo({
             top: 0,
             behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
           });

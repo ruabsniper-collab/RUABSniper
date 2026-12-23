@@ -643,7 +643,8 @@ html {
 html,
 body,
 #root {
-  height: 100%;
+  min-height: 100%;
+  min-height: 100dvh;
 }
 
 body {
@@ -664,7 +665,6 @@ body {
 
 .app-main {
   flex: 1;
-  overflow-y: auto;
   padding: max(18px, env(safe-area-inset-top)) 16px 0;
   padding-bottom: calc(96px + env(safe-area-inset-bottom));
   padding-left: max(16px, env(safe-area-inset-left));
