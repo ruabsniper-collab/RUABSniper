@@ -87,7 +87,7 @@
 .agenda-review-heading { justify-content: space-between; font-size: 12px; color: var(--muted); margin: 8px 0; }
 .agenda-review-heading strong { color: var(--text); font-size: 14px; }
 .agenda-review { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: start; background: var(--bg); box-shadow: none; border-radius: 14px; }
-.agenda-review:has(:checked) { background: var(--card-bg); border-color: color-mix(in srgb, var(--accent) 44%, var(--border)); }
+.agenda-review:has(:checked) { background: var(--card-bg); border-color: color-mix(in srgb, var(--accent) 44%, transparent); }
 .agenda-include { display: grid; place-items: center; min-height: 64px; cursor: pointer; }
 .agenda-include input { width: 20px; height: 20px; accent-color: var(--accent); }
 .agenda-review summary { cursor: pointer; padding: 12px 24px 12px 0; list-style: none; overflow-wrap: anywhere; position: relative; }

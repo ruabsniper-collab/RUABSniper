@@ -69,6 +69,9 @@
 .course-search .rating-options button { padding: 0 3px; }
 .course-search .rating-options .selected { background: var(--accent); color: var(--accent-contrast); }
 .course-search .section-status-options { padding: 3px; gap: 3px; }
+.course-search .section-status-options::before { top: 3px; bottom: 3px; left: 3px; width: calc((100% - 12px) / 3); }
+.course-search .section-status-options:has(button[data-status="open"].selected)::before { transform: translateX(calc(100% + 3px)); }
+.course-search .section-status-options:has(button[data-status="closed"].selected)::before { transform: translateX(calc(200% + 6px)); }
 .course-search .section-status-options button { font-size: 14px; padding: 0 4px; }
 .course-search .section-status-options button[data-status="closed"] { color: var(--red); }
 .course-search .section-status-options button[data-status="open"] { color: var(--green); }
@@ -188,7 +191,7 @@
   padding: 10px 14px;
   margin-bottom: 12px;
   border-radius: 14px;
-  border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--border));
+  border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
   background: color-mix(in srgb, var(--accent) 8%, var(--card-bg));
   text-decoration: none;
   font-size: .875rem;
