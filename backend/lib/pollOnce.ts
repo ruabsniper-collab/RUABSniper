@@ -9,7 +9,7 @@
 // thousands of near-identical lines a day. Callers that want that detail
 // (poll-and-notify.ts, run rarely) log the returned summary themselves.
 
-import { supabaseAdmin } from "./supabaseAdmin.js";
+import { measureSupabaseConnection, supabaseAdmin } from "./supabaseAdmin.js";
 import { fetchOpenIndexes, SocFeedError } from "./soc.js";
 import { canRetryPush, preparePushSubscriptions, sendPushToDevice, type PushSubscriptionLookup } from "./webPush.js";
 import { termKey, type Term } from "./term.js";
@@ -211,12 +211,12 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
           .eq("device_id", w.device_id)
           .eq("last_status", w.last_status);
         claim = w.notified_at === null ? claim.is("notified_at", null) : claim.eq("notified_at", w.notified_at);
-        const [{ data: claimed, error: claimErr }, label, subscription] = await Promise.all([
-          timing.measure("claim", () => claim.select("id").abortSignal(AbortSignal.timeout(10_000))),
+        const [{ value: { data: claimed, error: claimErr }, connection: claimConnection }, label, subscription] = await Promise.all([
+          timing.measure("claim", () => measureSupabaseConnection(() => claim.select("id").abortSignal(AbortSignal.timeout(10_000)))),
           timing.measure("label", () => cachedLabel !== undefined ? Promise.resolve(cachedLabel) : labelLookup(`${w.term_year}:${w.term_code}:${w.index_number}`, () => sectionLabel(w.term_year, w.term_code, w.index_number).catch(() => `index ${w.index_number}`))),
           timing.measure("subscription", () => earlySubscriptions.get(w.device_id) ?? subscriptionLookup(w.device_id)),
         ]);
-        const logTiming = (outcome: Parameters<AlertTiming["summary"]>[0]) => console.log(`[alert-timing] ${JSON.stringify({ runtime: "worker", year: w.term_year, term: w.term_code, index: w.index_number, labelCached: cachedLabel !== undefined, subscriptionPrefetched: earlySubscriptions.has(w.device_id), ...timing.summary(outcome) })}`);
+        const logTiming = (outcome: Parameters<AlertTiming["summary"]>[0]) => console.log(`[alert-timing] ${JSON.stringify({ runtime: "worker", year: w.term_year, term: w.term_code, index: w.index_number, labelCached: cachedLabel !== undefined, subscriptionPrefetched: earlySubscriptions.has(w.device_id), ...(claimConnection ? { claimConnection } : {}), ...timing.summary(outcome) })}`);
         if (claimErr) { options.watchSource?.invalidate(); logTiming("claim-error"); throw claimErr; }
         if (claimed && claimed.length > 0) {
           options.watchSource?.put({ ...w, last_status: true, notified_at: claimedAt });

@@ -40,7 +40,7 @@ import { pollOnce, createWorkerLabelCache } from "../lib/pollOnce.js";
 import { termKey, termLabel } from "../lib/term.js";
 import { heartbeatUrl, startMonitor, WorkerHealth } from "../lib/workerHealth.js";
 import { SeatObservations } from "../lib/seatObservations.js";
-import { supabaseAdmin } from "../lib/supabaseAdmin.js";
+import { closeSupabaseTransport, enableSupabaseKeepAlive, supabaseAdmin } from "../lib/supabaseAdmin.js";
 import type { Term } from "../lib/term.js";
 import { POLL_INTERVAL_MS, POLL_JITTER_MS, pollDelay } from "../lib/pollTiming.js";
 import { DeliveryPool } from "../lib/deliveryPool.js";
@@ -63,6 +63,8 @@ function sleep(ms: number): Promise<void> {
 
 async function main() {
   console.log(`[poll-worker] starting, base interval ${POLL_INTERVAL_MS}ms + up to ${POLL_JITTER_MS}ms jitter`);
+  enableSupabaseKeepAlive();
+  console.log("[poll-worker] Supabase REST keep-alive enabled (30s idle retention)");
 
   let consecutiveFailures = 0;
   let iteration = 0;
@@ -149,6 +151,7 @@ async function main() {
       const readStarted = performance.now();
       watchHints = await watchSync.source.read();
       labelKeys = watchHints.map(watch => ({ year: watch.term_year, code: watch.term_code, index: watch.index_number }));
+      if (labelKeys.length > 0) labelCache.warm(labelKeys);
       const watchReadMs = performance.now() - readStarted;
       consecutiveFailures = feeds.failureBackoff;
       const terms = new Map<string, Term>();
@@ -190,6 +193,7 @@ async function main() {
   await feeds.close();
   await deliveryPool.idle();
   closePushTransport();
+  closeSupabaseTransport();
   await labelCache.idle();
   await watchSync.close();
   await history?.drain().catch(() => console.warn("[history] final upload failed, coverage may be incomplete"));
