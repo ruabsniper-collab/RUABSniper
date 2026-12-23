@@ -303,7 +303,10 @@
 :root[data-theme="pink"]::before {
   content: "";
   position: fixed;
-  inset: 0;
+  top: calc(-1 * env(safe-area-inset-top, 0px));
+  right: 0;
+  bottom: calc(-1 * env(safe-area-inset-bottom, 0px));
+  left: 0;
   z-index: 0;
   pointer-events: none;
   background: url("/themes/pink-bg.jpg") right bottom / cover no-repeat;
@@ -376,7 +379,10 @@
 :root[data-theme="winter"]::before {
   content: "";
   position: fixed;
-  inset: 0;
+  top: calc(-1 * env(safe-area-inset-top, 0px));
+  right: 0;
+  bottom: calc(-1 * env(safe-area-inset-bottom, 0px));
+  left: 0;
   z-index: 0;
   pointer-events: none;
   background: url("/themes/winter-bg.jpg") center bottom / cover no-repeat;
@@ -415,7 +421,7 @@
   position: fixed;
   top: -320px;
   right: -80px;
-  bottom: 0;
+  bottom: calc(-1 * env(safe-area-inset-bottom, 0px));
   left: -80px;
   pointer-events: none;
   background-repeat: repeat;
@@ -495,7 +501,10 @@
 :root[data-theme="spring"]::before {
   content: "";
   position: fixed;
-  inset: 0;
+  top: calc(-1 * env(safe-area-inset-top, 0px));
+  right: 0;
+  bottom: calc(-1 * env(safe-area-inset-bottom, 0px));
+  left: 0;
   z-index: 0;
   pointer-events: none;
   background: url("/themes/spring-bg.jpg") center bottom / cover no-repeat;
@@ -625,6 +634,10 @@
     opacity: 1;
     transform: translateY(0);
   }
+}
+
+html {
+  background-color: var(--bg);
 }
 
 html,
