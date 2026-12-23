@@ -56,11 +56,22 @@ export default function App() {
   const [preview, setPreview] = useState<Preview | null>(null);
   const main = useRef<HTMLElement>(null);
   const tabScroll = useRef(new Map<string, number>());
-  // The scroll container belongs to the shell. Restore each tab separately
-  // so opening a course from far down Search always starts at its heading.
+  const onStackPage = pathname.startsWith("/course/") || pathname === "/register" || pathname === "/watches/open";
+  const pathRef = useRef(pathname);
+  const stackRef = useRef(onStackPage);
+  pathRef.current = pathname;
+  stackRef.current = onStackPage;
+  // Save window scroll position per tab and restore it on tab switch.
+  useEffect(() => {
+    const onScroll = () => {
+      if (!stackRef.current) tabScroll.current.set(pathRef.current, window.scrollY);
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
   useLayoutEffect(() => {
     setPreview(null);
-    if (main.current) main.current.scrollTop = tabScroll.current.get(pathname) ?? 0;
+    window.scrollTo({ top: tabScroll.current.get(pathname) ?? 0, behavior: "instant" as ScrollBehavior });
   }, [pathname, search]);
   const [visitedTabs, setVisitedTabs] = useState(() => new Set(TABS.some((tab) => tab.path === pathname) ? [pathname, "/watches"] : []));
   useEffect(() => {
@@ -68,15 +79,12 @@ export default function App() {
       setVisitedTabs((visited) => visited.has(pathname) && visited.has("/watches") ? visited : new Set([...visited, pathname, "/watches"]));
     }
   }, [pathname]);
-  const onStackPage = pathname.startsWith("/course/") || pathname === "/register" || pathname === "/watches/open";
 
   return (
     <>
       <NotificationNavigation />
       <PreviewContext.Provider value={setPreview}>
-      <main className="app-main" ref={main} onScroll={event => {
-        if (!onStackPage) tabScroll.current.set(pathname, event.currentTarget.scrollTop);
-      }}>
+      <main className="app-main" ref={main}>
         {!onStackPage && !TABS.some(tab => tab.path === pathname) && <Navigate to="/" replace />}
         {TABS.filter(({ path }) => visitedTabs.has(path) || pathname === path).map(({ path, Page }) => (
           <div key={path} className="page-surface" style={{ display: !onStackPage && pathname === path ? "block" : "none" }}>

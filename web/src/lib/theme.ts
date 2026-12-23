@@ -23,7 +23,7 @@ type ConcreteTheme = Exclude<ThemePref, "system">;
 const STORAGE_KEY = "ruabsniper:theme";
 
 const THEME_COLORS: Record<ConcreteTheme, string> = {
-  light: "#cc0033",
+  light: "#f4f5f8",
   dark: "#111116",
   oled: "#000000",
   "super-oled": "#000000",

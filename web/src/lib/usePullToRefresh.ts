@@ -39,7 +39,7 @@ export function usePullToRefresh(onRefresh: () => Promise<void>, enabled: boolea
     }
 
     function onTouchStart(e: TouchEvent) {
-      if (busyRef.current || container!.scrollTop > 0) {
+      if (busyRef.current || window.scrollY > 0) {
         startY.current = null;
         return;
       }
@@ -49,7 +49,7 @@ export function usePullToRefresh(onRefresh: () => Promise<void>, enabled: boolea
     function onTouchMove(e: TouchEvent) {
       if (startY.current == null) return;
       const delta = e.touches[0].clientY - startY.current;
-      if (delta <= 0 || container!.scrollTop > 0) {
+      if (delta <= 0 || window.scrollY > 0) {
         setPullValue(0);
         return;
       }
