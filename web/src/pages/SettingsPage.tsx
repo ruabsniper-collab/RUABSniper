@@ -39,9 +39,9 @@ const extraThemes: {
   ink: string;
 }[] = [
   {
-    value: "super-oled", label: "Super OLED", desc: "Pure black, zero glow",
-    sky: "#000000", card: "#000000", border: "#2c2c36", accent: "#cc0033",
-    open: "#3fb950", closed: "#ff6b87", ink: "#f7f7fc",
+    value: "super-oled", label: "Super OLED", desc: "Pure black & scarlet glow",
+    sky: "#000000", card: "#000000", border: "#2e2e3b", accent: "#ff0040",
+    open: "#00f076", closed: "#ff3b66", ink: "#ffffff",
   },
   {
     value: "midnight", label: "Midnight", desc: "Deep sapphire night",
@@ -72,7 +72,7 @@ const extraThemes: {
 
 const themeHints: Partial<Record<ThemePref, string>> = {
   oled: "Black background with subtle color accents.",
-  "super-oled": "Every unused pixel turned off — pure black cards, hairline borders, zero glow, Rutgers Scarlet branding.",
+  "super-oled": "Pure black cards and background with electric Rutgers Scarlet accents.",
   midnight: "Deep sapphire night sky with starlight sheen and scarlet accents.",
   paper: "Warm textured stationery paper that’s easy on the eyes at night.",
   pink: "Watercolor cherry blossom tree over a blush sakura sky with frosted cards.",
