@@ -45,7 +45,7 @@
   padding: 3px 6px;
 }
 .course-search .refinement-fold[aria-expanded="true"] {
-  color: var(--accent);
+  color: var(--accent-ink);
   background: var(--accent-bg);
   border-color: var(--accent);
 }
@@ -82,7 +82,7 @@
   max-width: 100%;
   font-size: 16px;
   background: var(--accent-bg);
-  color: var(--accent);
+  color: var(--accent-ink);
   display: flex;
   align-items: center;
   gap: 9px;
@@ -158,11 +158,11 @@
 .course-search .search-quick-panel .section-status-options { margin: 0; }
 /* Search moves focus here for screen readers. Keep the cue on the heading. */
 .search-results[tabindex="-1"]:focus { outline: none; }
-.search-results:focus-visible h2 { color: var(--accent); }
+.search-results:focus-visible h2 { color: var(--accent-ink); }
 
 .seat-prompt { display:flex; gap:8px; margin-bottom:12px; flex-wrap:wrap }
 .seat-prompt .btn { min-height:44px; width:auto; padding-inline:12px }
-.seat-prompt .btn:first-child { flex:1 1 auto; color:var(--accent); background:var(--accent-bg) }
+.seat-prompt .btn:first-child { flex:1 1 auto; color:var(--accent-ink); background:var(--accent-bg) }
 .seat-prompt .error-text { flex-basis:100%; margin:0 }
 .alert-help {
   display:flex; align-items:flex-start; gap:6px; margin-bottom:12px;
@@ -175,7 +175,7 @@
 .alert-help li + li { margin-top:6px }
 .alert-help p { margin:0 0 14px }
 .alert-help > p { flex:1; margin:12px 0 }
-.alert-help a { color:var(--accent); font-weight:600 }
+.alert-help a { color:var(--accent-ink); font-weight:600 }
 .alert-help button { width:44px; min-height:44px; background:none; border:0; color:var(--muted); font-size:22px; cursor:pointer }
 .course-search .search-quick-panel { border-radius:18px }
 .course-search .search-results-header { align-items:center; gap:8px }
