@@ -1,17 +1,17 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { optimize, fits, blocksFor } from "../../web/src/lib/plan.js";
+import { optimize, fits, blocksFor, weightedRating } from "../../web/src/lib/plan.js";
 import { filterCourseSearch, indexLocalCourses } from "../../web/src/lib/courseSearch.js";
 import { shouldStandDown } from "../../web/server/standby.js";
 import { weekPlan } from "../../web/src/lib/week.js";
 import { scheduleBlocksByDay } from "../../web/src/lib/schedule.js";
 import type { SectionWithCourse } from "../../web/src/types/db.js";
 
-function section(index:string,day:string,rating=3,start="1000",end="1120") {
+function section(index:string,day:string,rating=3,start="1000",end="1120",numRatings=20) {
   return {term_year:2027,term_code:1,index_number:index,section_number:index,
     courses:{title:"Organic Chemistry",subject_description:"Chemistry",core_codes:["NS"],subject_code:"160",course_number:"307"},
     meeting_times:[{day,start,end,campus:"BUSCH"}],instructors:["MARTIN"],
-    professorRating:{avg_rating:rating,match_method:"exact",confidence:1}
+    professorRating:{avg_rating:rating,num_ratings:numRatings,match_method:"exact",confidence:1}
   } as SectionWithCourse;
 }
 
@@ -121,4 +121,26 @@ test("parallel sections cannot crowd a compatible week out of the first 48",()=>
   assert.equal(plans.length,1);
   assert.equal(plans[0].sections[0],tue);
   assert.equal(fits({...tue,meeting_times:tue.meeting_times.concat(tue.meeting_times)},[],0),false);
+});
+
+test("highest RMP weights sample size so 4.9 across 70 reviews beats 5.0 from 1 review",()=>{
+  const oneReview = section("101","M",5.0,"1000","1120",1);
+  const seventyReviews = section("102","T",4.9,"1000","1120",70);
+  const fortyReviews = section("103","W",4.5,"1000","1120",40);
+  const unrated = {...section("104","H",5.0,"1000","1120",0)};
+  const lowConfidence = {...section("105","F",5.0,"1000","1120",100),
+    professorRating:{avg_rating:5.0,num_ratings:100,match_method:"fuzzy",confidence:0.5}
+  } as SectionWithCourse;
+
+  assert.ok(weightedRating(seventyReviews) > weightedRating(oneReview));
+  assert.ok(weightedRating(fortyReviews) > weightedRating(oneReview));
+  assert.ok(weightedRating(oneReview) > weightedRating(unrated));
+  assert.equal(weightedRating(unrated), 0);
+  assert.equal(weightedRating(lowConfidence), 0);
+  assert.equal(optimize([[oneReview, seventyReviews]],[],"rating",0).plans[0].sections[0], seventyReviews);
+  assert.equal(optimize([[oneReview, fortyReviews]],[],"rating",0).plans[0].sections[0], fortyReviews);
+
+  const sameFew = section("106","M",4.8,"1000","1120",3);
+  const sameMany = section("107","T",4.8,"1000","1120",50);
+  assert.equal(optimize([[sameFew, sameMany]],[],"rating",0).plans[0].sections[0], sameMany);
 });

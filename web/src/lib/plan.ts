@@ -57,6 +57,24 @@ export function blocksFor(s: Section): ScheduleBlock[] {
 export type Goal = "days" | "rating" | "late";
 type Plan = { sections: Section[]; blocks: ScheduleBlock[]; score: number };
 
+const RMP_PRIOR_MEAN = 3.5;
+const RMP_PRIOR_WEIGHT = 10;
+
+export function verifiedRating(section: Section) {
+  const r = section.professorRating;
+  if (!r || r.confidence < 0.72 || r.match_method === "none" || r.avg_rating == null || (r.num_ratings ?? 0) <= 0) {
+    return null;
+  }
+  return r as typeof r & { avg_rating: number; num_ratings: number };
+}
+
+/** Bayesian-weighted RMP score so a single 5.0 cannot outrank a 4.9 across 70 reviews. */
+export function weightedRating(section: Section): number {
+  const r = verifiedRating(section);
+  if (!r) return 0;
+  return (r.num_ratings * r.avg_rating + RMP_PRIOR_WEIGHT * RMP_PRIOR_MEAN) / (r.num_ratings + RMP_PRIOR_WEIGHT);
+}
+
 // Bound work for large lab groups. Keep several partial weeks so a conflict
 // with a later course needn't discard every alternative.
 export function optimize(groups: Section[][], fixed: ScheduleBlock[], goal: Goal, buffer: number) {
@@ -82,7 +100,7 @@ export function optimize(groups: Section[][], fixed: ScheduleBlock[], goal: Goal
         const scheduled = blocks.filter(b=>!b.asynchronous);
         const days = new Set(scheduled.map(b => b.day)).size;
         const earliest = Math.min(1440,...scheduled.map(b => militaryToMinutes(b.start) ?? 1440));
-        const rating = sections.reduce((sum,row) => sum + (row.professorRating?.avg_rating ?? 0),0);
+        const rating = sections.reduce((sum,row) => sum + weightedRating(row),0);
         const score = goal === "days" ? -days*100 + rating : goal === "late" ? earliest*100 + rating : rating*100 - days;
         next.push({ blocks, sections, score });
       }
