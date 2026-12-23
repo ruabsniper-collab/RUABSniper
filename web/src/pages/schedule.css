@@ -29,7 +29,7 @@
   padding: 0;
   cursor: pointer;
 }
-.agenda-link, .agenda-edit-label { color: var(--accent); font: 600 13px var(--font-display); }
+.agenda-link, .agenda-edit-label { color: var(--accent-ink); font: 600 13px var(--font-display); }
 .agenda-remove { color: var(--muted); }
 .agenda-delete { color: var(--muted); justify-content: center; width: 44px; height: 44px; flex-shrink: 0; border-radius: 12px; }
 .agenda-delete:is(:hover, :focus-visible), .agenda-remove:is(:hover, :focus-visible) { color: var(--red); }
