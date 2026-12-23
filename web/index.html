@@ -74,12 +74,22 @@
         try {
           pref = localStorage.getItem("ruabsniper:theme");
         } catch (e) { /* Follow the device when storage is unavailable. */ }
-        if (pref !== "light" && pref !== "dark" && pref !== "oled") {
+        var colors = {
+          light: "#cc0033",
+          dark: "#111116",
+          oled: "#000000",
+          "super-oled": "#000000",
+          midnight: "#070c18",
+          paper: "#f3ede1",
+          pink: "#f9cfe0",
+          winter: "#9ec0e6",
+          spring: "#b9e4c9"
+        };
+        if (!pref || !Object.prototype.hasOwnProperty.call(colors, pref)) {
           pref = window.matchMedia("(prefers-color-scheme: dark)").matches ? "oled" : "light";
         }
         document.documentElement.dataset.theme = pref;
-        document.getElementById("theme-color-meta")?.setAttribute("content",
-          pref === "oled" ? "#000000" : pref === "dark" ? "#111116" : "#cc0033");
+        document.getElementById("theme-color-meta")?.setAttribute("content", colors[pref]);
       })();
     </script>
   </head>

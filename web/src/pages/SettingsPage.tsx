@@ -7,6 +7,7 @@ import { haptic } from "../lib/haptics";
 import { showToast } from "../lib/toast";
 import { APP_VERSION } from "../lib/appVersion";
 import { PageHeader } from "../components/PageHeader";
+import { Sheet } from "../components/Sheet";
 import "./settings.css";
 
 const copies: Record<PushStatus, [string, string]> = {
@@ -23,6 +24,61 @@ const themeOptions: { value: ThemePref; label: string }[] = [
   { value: "dark", label: "Dark" },
   { value: "oled", label: "OLED" },
 ];
+
+const extraThemes: {
+  value: ThemePref;
+  label: string;
+  desc: string;
+  sky: string;
+  card: string;
+  border: string;
+  accent: string;
+  open: string;
+  closed: string;
+  art?: string;
+  ink: string;
+}[] = [
+  {
+    value: "super-oled", label: "Super OLED", desc: "Pure black, zero glow",
+    sky: "#000000", card: "#000000", border: "#2c2c36", accent: "#cc0033",
+    open: "#3fb950", closed: "#ff6b87", ink: "#f7f7fc",
+  },
+  {
+    value: "midnight", label: "Midnight", desc: "Deep sapphire night",
+    sky: "linear-gradient(160deg, #070c18, #121c38)", card: "#121b33", border: "#2c3d66",
+    accent: "#cc0033", open: "#42cf7a", closed: "#ff7392", ink: "#eef4ff",
+  },
+  {
+    value: "paper", label: "Paper", desc: "Warm stationery cream",
+    sky: "linear-gradient(160deg, #efe6d5, #f8f3e9)", card: "#fbf7ef", border: "#d8ceba",
+    accent: "#a80028", open: "#1d6933", closed: "#941932", ink: "#251e17",
+  },
+  {
+    value: "pink", label: "Pink", desc: "Sakura tree & blush",
+    sky: "linear-gradient(160deg, #f6bfd6, #fdeaf2)", card: "rgb(255 247 251 / .86)", border: "#e8a2bf",
+    accent: "#d91f6c", open: "#146a31", closed: "#7e22ce", art: "/themes/pink-bg.jpg", ink: "#381024",
+  },
+  {
+    value: "winter", label: "Winter", desc: "Snowman & drifting snow",
+    sky: "linear-gradient(160deg, #b8d3ee, #eaf3fc)", card: "rgb(250 253 255 / .88)", border: "#8fb5dc",
+    accent: "#125ea3", open: "#10663f", closed: "#961836", art: "/themes/winter-bg.jpg", ink: "#0d2238",
+  },
+  {
+    value: "spring", label: "Spring", desc: "Meadow & floral cards",
+    sky: "linear-gradient(160deg, #cbe9d6, #f4fbf0)", card: "rgb(252 255 251 / .9)", border: "#99c9a8",
+    accent: "#1c7c42", open: "#0b63ce", closed: "#9f1b3a", art: "/themes/spring-bg.jpg", ink: "#12281b",
+  },
+];
+
+const themeHints: Partial<Record<ThemePref, string>> = {
+  oled: "Black background with subtle color accents.",
+  "super-oled": "Every unused pixel turned off — pure black cards, hairline borders, zero glow, Rutgers Scarlet branding.",
+  midnight: "Deep sapphire night sky with starlight sheen and scarlet accents.",
+  paper: "Warm textured stationery paper that’s easy on the eyes at night.",
+  pink: "Watercolor cherry blossom tree over a blush sakura sky with frosted cards.",
+  winter: "Watercolor snowman & pines scene with drifting snow and frosted cards.",
+  spring: "Watercolor cherry blossom branch and wildflower meadow with frosted cards.",
+};
 
 function AlertsPanel({ active }: { active: boolean }) {
   const { status, failed, refresh } = usePushStatus(active);
@@ -118,6 +174,8 @@ function AlertsPanel({ active }: { active: boolean }) {
 export function SettingsPage() {
   const { pathname } = useLocation();
   const [theme, setThemeState] = useState<ThemePref>(getTheme);
+  const [themesOpen, setThemesOpen] = useState(false);
+  const activeExtra = extraThemes.find(opt => opt.value === theme);
   const [showLink, setShowLink] = useState(false);
 
   async function shareApp() {
@@ -153,8 +211,60 @@ export function SettingsPage() {
               onClick={() => { setTheme(opt.value); setThemeState(opt.value); }}>{opt.label}</button>
           ))}
         </div>
-        <p className="hint">{theme === "oled" ? "Black background with subtle color accents." :
-          "System uses Light or OLED based on your device setting."}</p>
+        <button type="button" className="theme-gallery-trigger" onClick={() => setThemesOpen(true)}
+          aria-expanded={themesOpen} aria-haspopup="dialog">
+          <span className="theme-gallery-trigger-label">
+            <strong>More themes</strong>
+            <small>{activeExtra ? activeExtra.desc : "Super OLED, Midnight, Paper & seasonal"}</small>
+          </span>
+          <span className="theme-gallery-trigger-value">
+            {activeExtra && <span className="theme-swatch-dot" aria-hidden="true"
+              style={{ background: `linear-gradient(135deg, ${activeExtra.card} 48%, ${activeExtra.accent} 48%)` }} />}
+            <span>{activeExtra ? activeExtra.label : `${extraThemes.length} themes`}</span>
+            <span className="theme-gallery-chevron" aria-hidden="true">›</span>
+          </span>
+        </button>
+        <p className="hint">{themeHints[theme] ?? "System uses Light or OLED based on your device setting."}</p>
+        {themesOpen && (
+          <Sheet title="More themes" subtitle="Tap any theme to preview it live." onClose={() => setThemesOpen(false)}
+            actions={<button type="button" className="btn" onClick={() => setThemesOpen(false)}>Done</button>}>
+            <div className="theme-gallery-grid" role="group" aria-label="Extra color themes">
+              {extraThemes.map(opt => {
+                const selected = theme === opt.value;
+                return (
+                  <button key={opt.value} type="button" className="theme-preview-card"
+                    aria-pressed={selected}
+                    onClick={() => { setTheme(opt.value); setThemeState(opt.value); haptic("tap"); }}>
+                    <span className="theme-preview-stage" aria-hidden="true" style={{
+                      background: opt.art
+                        ? `url(${opt.art}) center bottom / cover no-repeat, ${opt.sky}`
+                        : opt.sky,
+                    }}>
+                      <span className="theme-preview-mini" style={{
+                        background: opt.card,
+                        borderColor: opt.border,
+                        color: opt.ink,
+                      }}>
+                        <span className="theme-preview-bars">
+                          <i style={{ background: opt.accent }} />
+                          <em style={{ background: opt.ink }} />
+                        </span>
+                        <span className="theme-preview-pills">
+                          <b style={{ background: opt.open }} />
+                          <b style={{ background: opt.closed }} />
+                        </span>
+                      </span>
+                    </span>
+                    <span className="theme-preview-meta">
+                      <strong>{opt.label}{selected && <span className="theme-preview-check"> ✓</span>}</strong>
+                      <small>{opt.desc}</small>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          </Sheet>
+        )}
       </section>
       <section className="card">
         <h2><svg className="setting-symbol" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V2m-4 4 4-4 4 4M6 10H4v11h16V10h-2"/></svg>Share RUAB Sniper</h2>

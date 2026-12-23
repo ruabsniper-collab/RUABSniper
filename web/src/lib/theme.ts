@@ -3,27 +3,50 @@
 // active, persists the choice, and keeps the browser-chrome `theme-color`
 // meta tag matching. The very first application (so there's no flash of the
 // wrong theme before React even mounts) happens in an inline script in
-// index.html <head> -- keep STORAGE_KEY in sync with that script if it ever
-// changes.
+// index.html <head> -- keep STORAGE_KEY and THEME_COLORS in sync with that
+// script if either ever changes.
 
-export type ThemePref = "system" | "light" | "dark" | "oled";
+export type ThemePref =
+  | "system"
+  | "light"
+  | "dark"
+  | "oled"
+  | "super-oled"
+  | "midnight"
+  | "paper"
+  | "pink"
+  | "winter"
+  | "spring";
+
+type ConcreteTheme = Exclude<ThemePref, "system">;
 
 const STORAGE_KEY = "ruabsniper:theme";
-const LIGHT_THEME_COLOR = "#cc0033";
-const DARK_THEME_COLOR = "#111116";
+
+const THEME_COLORS: Record<ConcreteTheme, string> = {
+  light: "#cc0033",
+  dark: "#111116",
+  oled: "#000000",
+  "super-oled": "#000000",
+  midnight: "#070c18",
+  paper: "#f3ede1",
+  pink: "#f9cfe0",
+  winter: "#9ec0e6",
+  spring: "#b9e4c9",
+};
+
+const VALID_THEMES = new Set<string>(Object.keys(THEME_COLORS));
 
 let systemMediaQuery: MediaQueryList | null = null;
 
-function applyPalette(theme: Exclude<ThemePref, "system">): void {
+function applyPalette(theme: ConcreteTheme): void {
   document.documentElement.dataset.theme = theme;
-  document.getElementById("theme-color-meta")?.setAttribute("content",
-    theme === "oled" ? "#000000" : theme === "dark" ? DARK_THEME_COLOR : LIGHT_THEME_COLOR);
+  document.getElementById("theme-color-meta")?.setAttribute("content", THEME_COLORS[theme]);
 }
 
 export function getTheme(): ThemePref {
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
-    return stored === "light" || stored === "dark" || stored === "oled" ? stored : "system";
+    return stored && VALID_THEMES.has(stored) ? (stored as ConcreteTheme) : "system";
   } catch { return "system"; }
 }
 
