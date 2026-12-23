@@ -195,7 +195,7 @@
   color: var(--text);
   overflow-wrap: anywhere;
 }
-.exact-course > span { margin-left: auto; color: var(--accent); font-weight: 650; }
+.exact-course > span { margin-left: auto; color: var(--accent-ink); font-weight: 650; }
 .exact-course:is(:hover, :focus-visible) { border-color: var(--accent); }
 
 .exact-course small { color: var(--muted); font-size: .8125rem; font-weight: 500; margin-left: 4px; }
