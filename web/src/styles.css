@@ -100,7 +100,7 @@
   --accent-bg: #301019;
   --glass-fill: rgb(9 9 12 / .88);
   --glow-scarlet: rgb(228 43 92 / .16);
-  --glow-violet: rgb(112 102 220 / .13);
+  --glow-violet: transparent;
   --shadow-card: inset 0 1px 0 rgb(255 255 255 / .06), 0 8px 24px rgb(0 0 0 / .35);
 }
 
