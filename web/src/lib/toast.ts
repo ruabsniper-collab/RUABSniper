@@ -7,6 +7,7 @@ export type Toast = {
   message: string;
   kind: "default" | "success";
   action?: { label: string; onClick: () => void };
+  icon?: "target";
   leaving?: boolean;
 };
 
@@ -41,9 +42,10 @@ export function showToast(
   message: string,
   kind: Toast["kind"] = "default",
   action?: Toast["action"],
+  icon?: Toast["icon"],
 ) {
   const id = nextId++;
-  toasts = [...toasts, { id, message, kind, action }];
+  toasts = [...toasts, { id, message, kind, action, icon }];
   emit();
   // A toast with an action (e.g. "Undo") stays up longer -- 2.4s isn't
   // enough time to read a message AND decide to tap a button on it.

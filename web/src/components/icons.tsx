@@ -15,9 +15,9 @@ export function SearchIcon() {
   );
 }
 
-export function TargetIcon() {
+export function TargetIcon({ className }: { className?: string } = {}) {
   return (
-    <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+    <svg className={className} viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
       <circle cx="12" cy="12" r="9" stroke="currentColor" strokeWidth="1.75" />
       <circle cx="12" cy="12" r="4.5" stroke="currentColor" strokeWidth="1.75" />
       <circle cx="12" cy="12" r="1" fill="currentColor" />
@@ -63,6 +63,38 @@ export function PersonIcon() {
     <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
       <circle cx="12" cy="8" r="3.5" stroke="currentColor" strokeWidth="1.5" />
       <path d="M4.5 20c1.4-3.8 4.6-6 7.5-6s6.1 2.2 7.5 6" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+export function StarIcon({ className = "ui-icon ui-icon-star" }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+      <path d="M12 2.7l2.85 5.77 6.37.93-4.61 4.49 1.09 6.34L12 17.24l-5.7 3 1.09-6.34-4.61-4.49 6.37-.93L12 2.7z" />
+    </svg>
+  );
+}
+
+export function ArrowUpRightIcon({ className = "ui-icon ui-icon-arrow" }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M7 17L17 7M9 7h8v8" />
+    </svg>
+  );
+}
+
+export function CheckIcon({ className = "ui-icon ui-icon-check" }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M20 6L9 17l-5-5" />
+    </svg>
+  );
+}
+
+export function ArrowDownIcon({ className = "ui-icon ui-icon-arrow" }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M12 5v14M6 13l6 6 6-6" />
     </svg>
   );
 }

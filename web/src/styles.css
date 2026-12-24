@@ -1805,6 +1805,28 @@ button:focus-visible {
   color: var(--green-contrast);
 }
 
+.toast-content {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.ui-icon {
+  display: inline-block;
+  width: 0.95em;
+  height: 0.95em;
+  flex-shrink: 0;
+  vertical-align: -0.14em;
+}
+.ui-icon-star { width: 0.88em; height: 0.88em; vertical-align: -0.1em; }
+.ui-icon-check { width: 1em; height: 1em; vertical-align: -0.16em; }
+.ui-icon-target { width: 1.05em; height: 1.05em; vertical-align: -0.18em; }
+.professor-priority-heading h2 .ui-icon-star { width: 0.95em; height: 0.95em; vertical-align: -0.12em; color: var(--yellow); }
+.section-score .ui-icon-star { width: 0.8em; height: 0.8em; vertical-align: -0.06em; }
+.section-score-label .ui-icon-arrow { width: 0.9em; height: 0.9em; vertical-align: -0.12em; }
+.watch-btn .ui-icon-check, .snipe-all .ui-icon-check, .section-heading button .ui-icon { vertical-align: -0.16em; }
+
 .toast-action {
   flex-shrink: 0;
   background: color-mix(in srgb, currentColor 16%, transparent);

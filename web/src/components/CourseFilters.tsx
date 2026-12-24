@@ -5,7 +5,7 @@ import { DAY_LABELS, formatMilitaryTime, parseTimeToMilitary } from "../lib/time
 import type { CatalogOptions } from "../lib/catalogOptions";
 import type { ScheduleSet } from "../lib/schedule";
 import type { AvailabilityFilter } from "../lib/availability";
-import { SettingsIcon } from "./icons";
+import { SettingsIcon, StarIcon } from "./icons";
 
 export type CourseFilterValues = {
   availability: AvailabilityFilter;
@@ -73,7 +73,7 @@ export function CourseFilters({ value: v, onChange, onDone, options, optionsLoad
 
     <div className="search-quick-panel">
     <section className="professor-priority" aria-label="Rate My Professors">
-      <div className="professor-priority-heading"><h2><span aria-hidden="true">★</span> Minimum RMP rating</h2>
+      <div className="professor-priority-heading"><h2><StarIcon /> Minimum RMP rating</h2>
         {(count > 0 || !v.sortByRating) && <button className="filter-reset" onClick={reset}>Reset all</button>}
       </div>
       <fieldset className="rating-quick-picks"><legend>Minimum rating</legend>
