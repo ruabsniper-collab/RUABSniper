@@ -105,6 +105,9 @@
   .planner-sheet[open]::backdrop { animation: shade-in .17s ease-out; }
   .seat-stats, .snipe-group > .section-list, .week-agenda { animation: reveal-results .17s ease-out; }
   .group-chevron { transition: transform .18s ease; }
+  .seat-history-chevron { transition: transform 200ms cubic-bezier(.23, 1.27, .48, 1); }
+  .snipe-layout button { transition: background-color 160ms ease, color 160ms ease, transform 110ms ease; }
+  .snipe-layout button:active { transform: scale(0.95); }
   @keyframes slide-sheet { from { opacity: .2; transform: translateY(32px); } }
   @keyframes shade-in { from { opacity: 0; } }
 }

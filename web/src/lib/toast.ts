@@ -7,6 +7,7 @@ export type Toast = {
   message: string;
   kind: "default" | "success";
   action?: { label: string; onClick: () => void };
+  leaving?: boolean;
 };
 
 type Listener = (toasts: Toast[]) => void;
@@ -26,8 +27,14 @@ export function subscribeToasts(listener: Listener): () => void {
 }
 
 export function dismissToast(id: number) {
-  toasts = toasts.filter((t) => t.id !== id);
+  const target = toasts.find((t) => t.id === id);
+  if (!target || target.leaving) return;
+  toasts = toasts.map((t) => (t.id === id ? { ...t, leaving: true } : t));
   emit();
+  setTimeout(() => {
+    toasts = toasts.filter((t) => t.id !== id);
+    emit();
+  }, 180);
 }
 
 export function showToast(
