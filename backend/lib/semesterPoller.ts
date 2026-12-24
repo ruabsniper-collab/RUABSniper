@@ -80,7 +80,7 @@ export class SemesterPoller<T> {
     // gets the full deadline and still occupies the same single request slot.
     const warm = entry.healthy >= 10;
     let received = false, quickRecovery = false;
-    const job = Promise.resolve().then(() => this.fetch(entry.term, entry.abort!.signal, warm ? 3000 : 10000)).then(async value => {
+    const job = Promise.resolve().then(() => this.fetch(entry.term, entry.abort!.signal, warm ? 1500 : 10000)).then(async value => {
       received = true;
       if (!current()) return;
       const elapsed = this.clock.now() - started;
@@ -102,7 +102,7 @@ export class SemesterPoller<T> {
       try { this.onError(entry.term, error, `${phase} ${cause} after ${Math.round(this.clock.now()-started)}ms, ${quickRecovery ? "quick recovery" : "backoff"}`); } catch { /* Logging must not stop scheduling. */ }
     }).finally(() => {
       this.jobs.delete(job); this.runningTerms.delete(termKey(entry.term)); entry.pending = undefined; entry.abort = undefined;
-      const delay = quickRecovery ? 500 + this.clock.random() * 250
+      const delay = quickRecovery ? 200 + this.clock.random() * 150
         : pollDelay(this.clock.now() - started, entry.failures, this.clock.random(), retryAfterMs);
       entry.due = this.clock.now() + delay;
       this.pump();

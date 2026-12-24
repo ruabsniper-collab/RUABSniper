@@ -21,6 +21,7 @@ import { AlertTiming } from "../../web/server/alertTiming.js";
 import { SectionLabelCache, type SectionLabelEntry } from "./sectionLabels.js";
 import { readWatchPages } from "../../web/server/watchPages.js";
 import type { DeliveryPool } from "./deliveryPool.js";
+import type { DirectClaim } from "./directClaim.js";
 
 const closeConfirmations = new CloseConfirmationState();
 
@@ -102,6 +103,7 @@ export type PollResult = {
 };
 
 export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: SectionLabelCache; deliveryPool?: DeliveryPool;
+  directClaim?: DirectClaim;
   suppliedFeed?: { term: Term; openSet: Set<string>; feedMs: number }; warmLabels?: boolean;
   watchHints?: WatchRow[]; onWatches?: (watches: WatchRow[]) => void;
   watchSource?: { read(): Promise<WatchRow[]>; put(row: WatchRow): void; invalidate(): void } } = {}): Promise<PollResult> {
@@ -130,7 +132,7 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
         const devices = [...new Set(openingHints.map(w => w.device_id))]
           .slice(0, Math.max(0, (options.deliveryPool?.limit ?? 32) - (options.deliveryPool?.active ?? 0)))
           .filter(id => !earlySubscriptions.has(id));
-        if (devices.length) {
+        if (devices.length && !options.directClaim) {
           const read = preparePushSubscriptions(devices);
           preflightReads.push(read);
           for (const id of devices) earlySubscriptions.set(id, read.then(rows => rows.get(id)!));
@@ -204,34 +206,69 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
         // Pending retries instead compare last_status=true AND notified_at
         // IS NULL; claiming sets a timestamp so concurrent retries also lose.
         const claimedAt = new Date().toISOString();
-        let claim = supabaseAdmin
-          .from("watches")
-          .update({ last_status: true, notified_at: claimedAt })
-          .eq("id", w.id)
-          .eq("device_id", w.device_id)
-          .eq("last_status", w.last_status);
-        claim = w.notified_at === null ? claim.is("notified_at", null) : claim.eq("notified_at", w.notified_at);
-        const [{ value: { data: claimed, error: claimErr }, connection: claimConnection }, label, subscription] = await Promise.all([
-          timing.measure("claim", () => measureSupabaseConnection(() => claim.select("id").abortSignal(AbortSignal.timeout(10_000)))),
-          timing.measure("label", () => cachedLabel !== undefined ? Promise.resolve(cachedLabel) : labelLookup(`${w.term_year}:${w.term_code}:${w.index_number}`, () => sectionLabel(w.term_year, w.term_code, w.index_number).catch(() => `index ${w.index_number}`))),
-          timing.measure("subscription", () => earlySubscriptions.get(w.device_id) ?? subscriptionLookup(w.device_id)),
-        ]);
-        const logTiming = (outcome: Parameters<AlertTiming["summary"]>[0]) => console.log(`[alert-timing] ${JSON.stringify({ runtime: "worker", year: w.term_year, term: w.term_code, index: w.index_number, labelCached: cachedLabel !== undefined, subscriptionPrefetched: earlySubscriptions.has(w.device_id), ...(claimConnection ? { claimConnection } : {}), ...timing.summary(outcome) })}`);
+        const runRestClaim = () => {
+          let claim = supabaseAdmin
+            .from("watches")
+            .update({ last_status: true, notified_at: claimedAt })
+            .eq("id", w.id)
+            .eq("device_id", w.device_id)
+            .eq("last_status", w.last_status);
+          claim = w.notified_at === null ? claim.is("notified_at", null) : claim.eq("notified_at", w.notified_at);
+          return measureSupabaseConnection(() => claim.select("id").abortSignal(AbortSignal.timeout(10_000)));
+        };
+        let claimed: { id: string }[] | null = null;
+        let claimErr: unknown = null;
+        let claimConnection: { reused: boolean; transport?: "database" | "rest" } | undefined;
+        let label = cachedLabel;
+        let subscription: PushSubscriptionLookup | undefined;
+        let usedDirectClaim = false;
+        if (options.directClaim) {
+          const [directResult, resolvedLabel] = await Promise.all([
+            timing.measure("claim", () => options.directClaim!.claim(w, claimedAt).then(
+              value => ({ ok: true as const, value }),
+              error => ({ ok: false as const, error }),
+            )),
+            timing.measure("label", () => cachedLabel !== undefined ? Promise.resolve(cachedLabel) : labelLookup(`${w.term_year}:${w.term_code}:${w.index_number}`, () => sectionLabel(w.term_year, w.term_code, w.index_number).catch(() => `index ${w.index_number}`))),
+          ]);
+          label = resolvedLabel;
+          if (directResult.ok) {
+            usedDirectClaim = true;
+            claimed = directResult.value.claimed ? [{ id: w.id }] : [];
+            subscription = directResult.value.subscription;
+            claimConnection = { reused: directResult.value.reused, transport: "database" };
+          }
+        }
+        if (!usedDirectClaim) {
+          const [restClaim, resolvedLabel, resolvedSub] = await Promise.all([
+            timing.measure("claim", runRestClaim),
+            label !== undefined
+              ? Promise.resolve(label)
+              : timing.measure("label", () => labelLookup(`${w.term_year}:${w.term_code}:${w.index_number}`, () => sectionLabel(w.term_year, w.term_code, w.index_number).catch(() => `index ${w.index_number}`))),
+            timing.measure("subscription", () => earlySubscriptions.get(w.device_id) ?? subscriptionLookup(w.device_id)),
+          ]);
+          claimed = restClaim.value.data;
+          claimErr = restClaim.value.error;
+          claimConnection = restClaim.connection ? { ...restClaim.connection, transport: "rest" } : { reused: false, transport: "rest" };
+          label = resolvedLabel;
+          subscription = resolvedSub;
+        }
+        const safeLabel = label ?? `index ${w.index_number}`;
+        const logTiming = (outcome: Parameters<AlertTiming["summary"]>[0]) => console.log(`[alert-timing] ${JSON.stringify({ runtime: "worker", year: w.term_year, term: w.term_code, index: w.index_number, labelCached: cachedLabel !== undefined, subscriptionPrefetched: usedDirectClaim || earlySubscriptions.has(w.device_id), ...(claimConnection ? { claimConnection } : {}), ...timing.summary(outcome) })}`);
         if (claimErr) { options.watchSource?.invalidate(); logTiming("claim-error"); throw claimErr; }
         if (claimed && claimed.length > 0) {
           options.watchSource?.put({ ...w, last_status: true, notified_at: claimedAt });
           if (!w.last_status) opened++;
-          if (!w.last_status) openedLabels.push(`${label} (device ${w.device_id})`);
-          if (!w.last_status && options.deliveryPool) console.log(`[poll-worker] OPENED: ${label} (device ${w.device_id})`);
+          if (!w.last_status) openedLabels.push(`${safeLabel} (device ${w.device_id})`);
+          if (!w.last_status && options.deliveryPool) console.log(`[poll-worker] OPENED: ${safeLabel} (device ${w.device_id})`);
           const delivery = await timing.measure("push", () => sendPushToDevice(w.device_id, {
             title: "A seat opened up!",
-            body: label,
+            body: safeLabel,
             // year/code let RegisterPage fetch this exact section instead of
             // guessing "whichever term has this index number most recently"
             // -- see web/src/lib/courses.ts's getSectionByIndex comment for
             // why that guess is a real risk once more than one term is
             // active at once (now normal, since Search added a term picker).
-            url: `/register?index=${w.index_number}&label=${encodeURIComponent(label)}&year=${w.term_year}&code=${w.term_code}`,
+            url: `/register?index=${w.index_number}&label=${encodeURIComponent(safeLabel)}&year=${w.term_year}&code=${w.term_code}`,
           }, subscription));
           logTiming(delivery === "sent" ? "accepted" : delivery);
           if (delivery === "retry") {
