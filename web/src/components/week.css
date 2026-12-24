@@ -69,3 +69,8 @@
 .week-entry { display: grid; gap: 4px; border-left: 4px solid var(--campus-fill); padding: 6px 10px; font-size: 13px; overflow-wrap: anywhere; }
 .week-entry[data-new="true"] { color: var(--proposed); }
 .week-entry span { font-size: 12px; color: var(--muted); }
+@media (prefers-reduced-motion: no-preference) {
+  .week-day strong { transition: background-color 160ms ease, color 160ms ease, transform 110ms ease; }
+  .week-day:active strong { transform: scale(0.94); }
+  .day-track { transition: background-color 160ms ease; }
+}

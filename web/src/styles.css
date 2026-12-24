@@ -1821,6 +1821,10 @@ button:focus-visible {
   .toast {
     animation: toast-in 0.2s ease-out both;
   }
+  .toast-leaving {
+    animation: toast-out 0.18s ease-in both;
+    pointer-events: none;
+  }
 }
 
 @keyframes toast-in {
@@ -1831,6 +1835,17 @@ button:focus-visible {
   to {
     opacity: 1;
     transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes toast-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(6px) scale(0.96);
   }
 }
 

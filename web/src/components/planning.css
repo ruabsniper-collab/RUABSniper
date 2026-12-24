@@ -63,5 +63,6 @@
 .plan-courses small,.plan-summary small { margin-top:4px }
 .plan-form [role=status] { margin:0; padding:12px; background:var(--bg); border-radius:12px; font-size:14px }
 @media (prefers-reduced-motion:no-preference) {
-  .plan-switch button,.plan-courses label { transition:background-color .15s ease }
+  .plan-switch button,.plan-courses label { transition:background-color .16s ease, color .16s ease, box-shadow .16s ease, transform .11s ease }
+  .plan-switch button:active,.plan-priority button:active { transform:scale(0.96) }
 }

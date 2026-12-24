@@ -63,3 +63,10 @@
 
 .snipe-filters button[aria-pressed="true"]:first-child { color: var(--accent-ink); }
 .snipe-filters button { min-height: 64px; }
+@media (prefers-reduced-motion: no-preference) {
+  .snipe-filters button {
+    transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, box-shadow 160ms ease, transform 110ms ease;
+  }
+  .snipe-filters button:active { transform: scale(0.96); }
+  .snipe-filters button strong { transition: color 160ms ease; }
+}

@@ -14,7 +14,7 @@ export function ToastHost() {
   return (
     <div className="toast-host">
       {toasts.map((t) => (
-        <div key={t.id} className={`toast ${t.kind === "success" ? "toast-success" : ""}`}>
+        <div key={t.id} className={`toast ${t.kind === "success" ? "toast-success" : ""} ${t.leaving ? "toast-leaving" : ""}`}>
           <span>{t.message}</span>
           {t.action && (
             <button
