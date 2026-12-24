@@ -1,4 +1,5 @@
 import type { ProfessorRmpMatch } from "../types/db";
+import { ArrowUpRightIcon, StarIcon } from "./icons";
 
 export function RatingBadge({ rating, name, unavailable, tile = false }: { unavailable?: boolean; rating: ProfessorRmpMatch | null | undefined; name?: string; tile?: boolean }) {
   const label = name && <span className="section-professor-name">{name}</span>;
@@ -13,14 +14,14 @@ export function RatingBadge({ rating, name, unavailable, tile = false }: { unava
     <a className={wrap} href={rating.profile_url} target="_blank" rel="noopener noreferrer"
       aria-label={`View ${name ?? "professor"} on Rate My Professors, ${rating.num_ratings ? rating.avg_rating.toFixed(1) + " from " + rating.num_ratings + " ratings" : "no ratings yet"}`}
       onClick={e => e.stopPropagation()}>
-      {tile && <span className="section-score-label">RMP rating <span aria-hidden="true">↗</span></span>}
-      {tile && score && <strong className={`section-score rating-${tone}`}>★ {score}</strong>}
+      {tile && <span className="section-score-label">RMP rating <ArrowUpRightIcon /></span>}
+      {tile && score && <strong className={`section-score rating-${tone}`}><StarIcon /> {score}</strong>}
       {label}
       {score ? <span className={`badge rating-${tone}`}>
-        {!tile && <strong>★ {score}</strong>}
+        {!tile && <strong><StarIcon /> {score}</strong>}
         <span className="badge-sub">{count} rating{count === 1 ? "" : "s"}</span>
       </span> : <span className="badge unrated">No ratings yet</span>}
-      {!tile && <span className="profile-arrow" aria-hidden="true">↗</span>}
+      {!tile && <span className="profile-arrow" aria-hidden="true"><ArrowUpRightIcon /></span>}
     </a>
   );
 }

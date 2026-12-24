@@ -4,6 +4,7 @@ import { showToast } from "../lib/toast";
 import { useVerifiedOpen } from "../lib/useVerifiedOpen";
 import type { SectionWithCourse } from "../types/db";
 import { RatingBadge } from "./RatingBadge";
+import { CheckIcon } from "./icons";
 import { CalendarIcon, ClockIcon } from "./icons";
 import { creditsLabel, meetingLines } from "../lib/meetingDisplay";
 import { WebRegLink } from "./WebRegLink";
@@ -38,7 +39,7 @@ export function SectionRow({
   const preview = useContext(PreviewContext);
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
-  const watchLabel = isWatched === undefined ? "Checking snipes…" : isWatched ? "✓ Sniped" : "Notify me";
+  const watchLabel = isWatched === undefined ? "Checking snipes…" : isWatched ? <><CheckIcon /> Sniped</> : "Notify me";
   const open = useVerifiedOpen(section);
   const credits = creditsLabel(section.courses.credits);
   const webRegUrl = buildWebRegUrl(section.index_number, { year: section.term_year, code: section.term_code });

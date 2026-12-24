@@ -8,6 +8,7 @@ import { showToast } from "../lib/toast";
 import { APP_VERSION } from "../lib/appVersion";
 import { PageHeader } from "../components/PageHeader";
 import { Sheet } from "../components/Sheet";
+import { CheckIcon } from "../components/icons";
 import "./settings.css";
 
 const copies: Record<PushStatus, [string, string]> = {
@@ -256,7 +257,7 @@ export function SettingsPage() {
                       </span>
                     </span>
                     <span className="theme-preview-meta">
-                      <strong>{opt.label}{selected && <span className="theme-preview-check"> ✓</span>}</strong>
+                      <strong>{opt.label}{selected && <span className="theme-preview-check"> <CheckIcon /></span>}</strong>
                       <small>{opt.desc}</small>
                     </span>
                   </button>

@@ -18,6 +18,7 @@ import { gradeCourseCode } from "../lib/gradeHistory";
 import { SeatHistory } from "../components/SeatHistory";
 import { usingSavedCatalog } from "../lib/catalogSnapshot";
 import { PageHeader } from "../components/PageHeader";
+import { ArrowDownIcon, CheckIcon } from "../components/icons";
 
 function sectionLabel(section: SectionWithCourse): string {
   return `${section.courses.subject_code}:${section.courses.course_number} sec ${section.section_number}`;
@@ -100,7 +101,7 @@ export function CourseDetailPage() {
       const hadNoWatchesBefore = watches?.length === 0;
       await addWatch(term, section.index_number, section.open);
       haptic("confirm");
-      showToast(`🎯 Sniping ${sectionLabel(section)}`, "success");
+      showToast(`Sniping ${sectionLabel(section)}`, "success", undefined, "target");
       void maybePromptAfterAddingWatch(hadNoWatchesBefore).catch(() => showToast("Check notification permissions in Settings."));
     }
     await refreshWatches();
@@ -150,7 +151,7 @@ export function CourseDetailPage() {
         <h2>Sections <span>{sections.length}</span></h2>
         {sections.length > 1 && sections.some(s => s.professorRating?.avg_rating) &&
           <button type="button" aria-pressed={highest} onClick={() => setHighest(value => !value)}>
-            <span aria-hidden="true">{highest ? "✓" : "↓"}</span> Highest rated
+            {highest ? <CheckIcon /> : <ArrowDownIcon />} Highest rated
           </button>}
       </div>}
       {watchError && <p role="alert" className="error-text">Couldn’t load your snipes. <button className="filter-reset" onClick={refreshWatches}>Retry</button></p>}

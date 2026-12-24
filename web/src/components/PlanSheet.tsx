@@ -10,6 +10,7 @@ import { MIN_TRAVEL } from "../lib/campus";
 import { termKey, termLabel } from "../lib/term";
 import { showToast } from "../lib/toast";
 import { Sheet } from "./Sheet";
+import { StarIcon } from "./icons";
 import { ScheduleChoice } from "./SmartSnipe";
 import { TravelGap } from "./TravelGap";
 import WeekPreview from "./WeekPreview";
@@ -86,7 +87,7 @@ function Planner({rows,missing,schedules,close}:Props & {rows:Section[];missing:
       const average = ratings.length ? (ratings.reduce((a,b)=>a+b,0)/ratings.length).toFixed(1) : null;
       return <button key={i} aria-pressed={pick===i} onClick={()=>setPick(i)}>
         Option {i+1}
-        <small>{days ? days+(days===1?" day":" days") : "Async"}{average && " · ★ "+average}</small>
+        <small>{days ? days+(days===1?" day":" days") : "Async"}{average && <> · <StarIcon /> {average}</>}</small>
       </button>;
     })}</div>}
     {!!differences?.length && <div className="plan-diff" aria-live="polite">
@@ -104,7 +105,7 @@ function Planner({rows,missing,schedules,close}:Props & {rows:Section[];missing:
       return <div className="plan-row" key={s.index_number}>
       <strong>{s.courses.title} · {s.section_number}</strong>
         {!fullyAsync(s) && s.meeting_times.some(asynchronous) && <small>Also online · No fixed time</small>}
-      <small>#{s.index_number} · {[...new Set(s.instructors)].join(" / ") || "Staff"}{r ? ` · ★ ${r.avg_rating.toFixed(1)} (${r.num_ratings})` : ""}</small>
+      <small>#{s.index_number} · {[...new Set(s.instructors)].join(" / ") || "Staff"}{r ? <> · <StarIcon /> {r.avg_rating.toFixed(1)} ({r.num_ratings})</> : ""}</small>
     </div>;
     })}
   </Sheet>;

@@ -352,7 +352,7 @@ export function SearchPage() {
       const hadNoWatchesBefore = watchTotal.current === 0;
       await addWatch(term, section.index_number, section.open);
       haptic("confirm");
-      showToast(`🎯 Sniping ${sectionLabel(section)}`, "success");
+      showToast(`Sniping ${sectionLabel(section)}`, "success", undefined, "target");
       void maybePromptAfterAddingWatch(hadNoWatchesBefore).catch(() => showToast("Check notification permissions in Settings."));
     }
     await refreshWatches();

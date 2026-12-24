@@ -8,6 +8,7 @@ import { showToast } from "../lib/toast";
 import { haptic } from "../lib/haptics";
 
 import { SmartSnipe } from "./SmartSnipe";
+import { CheckIcon } from "./icons";
 
 export function BulkSnipes({ sections, existing, term, firstWatch, refresh, disabled }: {
   sections: SectionWithCourse[]; existing: ReadonlyMap<string, string>; term: Term;
@@ -42,7 +43,7 @@ export function BulkSnipes({ sections, existing, term, firstWatch, refresh, disa
     const done = !remaining.length;
     return <div key={key} className="bulk-actions"><button type="button" className="btn snipe-all" key={key} data-done={done}
       disabled={disabled || saving !== null || done} onClick={() => save(key, remaining)}>
-      {saving === key ? "Saving…" : done ? "✓ Sniping all sections" : "Snipe all"}
+      {saving === key ? "Saving…" : done ? <><CheckIcon /> Sniping all sections</> : "Snipe all"}
       {groups.length > 1 && " · " + first.courses.title}
     </button>
     {!done && <button type="button" disabled={disabled || !!saving} className="plan-link" onClick={()=>setSmart(key)}>Smart snipe</button>}

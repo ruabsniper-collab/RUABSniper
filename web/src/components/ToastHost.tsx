@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { dismissToast, showToast, subscribeToasts, type Toast } from "../lib/toast";
+import { TargetIcon } from "./icons";
 
 // Mounted once in App.tsx, outside the tab-switching <main> so it's never
 // hidden by a tab's `display: none` -- see App.tsx's comment on why tabs
@@ -15,7 +16,7 @@ export function ToastHost() {
     <div className="toast-host">
       {toasts.map((t) => (
         <div key={t.id} className={`toast ${t.kind === "success" ? "toast-success" : ""} ${t.leaving ? "toast-leaving" : ""}`}>
-          <span>{t.message}</span>
+          <span className="toast-content">{t.icon === "target" && <TargetIcon className="ui-icon ui-icon-target" />}<span>{t.message}</span></span>
           {t.action && (
             <button
               className="toast-action"
