@@ -138,13 +138,13 @@ test("warm feed gets one quick recovery after a stall, then normal outage backof
   const poller = new SemesterPoller(async (_, signal, deadline) => {
     starts.push(clock.time);
     if (starts.length <= 10) return 1;
-    assert.equal(deadline, starts.length === 11 ? 3000 : 10000);
+    assert.equal(deadline, starts.length === 11 ? 1500 : 10000);
     await clock.wait(deadline, signal);
     throw new DOMException("timeout", "TimeoutError");
   }, async () => {}, () => {}, clock);
   poller.reconcile([spring]);
-  await clock.advance(26000);
-  assert.deepEqual(starts.slice(10), [2500, 6000, 26000]);
+  await clock.advance(24200);
+  assert.deepEqual(starts.slice(10), [2500, 4200, 24200]);
   await poller.close();
 });
 

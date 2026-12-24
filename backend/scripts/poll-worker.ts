@@ -49,6 +49,8 @@ import { createWorkerWatches } from "../lib/workerWatches.js";
 import { SemesterPoller } from "../lib/semesterPoller.js";
 import { fetchOpenIndexes } from "../lib/soc.js";
 import { closePushTransport } from "../lib/webPush.js";
+import { databaseRevisionConfig } from "../lib/databaseRevision.js";
+import { createDirectClaim, type DirectClaim } from "../lib/directClaim.js";
 
 const HEARTBEAT_EVERY = 60;
 
@@ -65,6 +67,17 @@ async function main() {
   console.log(`[poll-worker] starting, base interval ${POLL_INTERVAL_MS}ms + up to ${POLL_JITTER_MS}ms jitter`);
   enableSupabaseKeepAlive();
   console.log("[poll-worker] Supabase REST keep-alive enabled (30s idle retention)");
+  let directClaim: DirectClaim | undefined;
+  try {
+    const dbConfig = databaseRevisionConfig(process.env);
+    if (dbConfig) {
+      directClaim = createDirectClaim(dbConfig);
+      void directClaim.warm();
+      console.log("[poll-worker] direct Postgres claim pool enabled (max 4 warm connections)");
+    }
+  } catch {
+    console.warn("[poll-worker] direct claim pool unavailable; using REST claims");
+  }
 
   let consecutiveFailures = 0;
   let iteration = 0;
@@ -121,7 +134,7 @@ async function main() {
       // Use the current shared snapshot; this callback performs no watch-list/revision read.
       // Every send and closure still needs its exact atomic database claim.
       const result = await pollOnce({ suppliedFeed: { term, openSet, feedMs },
-        labelCache, warmLabels: false, deliveryPool, watchHints,
+        labelCache, warmLabels: false, deliveryPool, directClaim, watchHints,
         watchSource: {
           // Snapshot membership. Claims replace watch objects in the live array.
           read: async () => watchHints.slice(),
@@ -169,7 +182,7 @@ async function main() {
       if (iteration % HEARTBEAT_EVERY === 0) {
         console.log(`[poll-worker] alive — iteration ${iteration}, ${watchHints.length} watch(es) tracked, current watch cycle ${Math.round(performance.now() - startedAt)}ms, previous watch cycles avg ${Math.round(cycleTotalMs / Math.max(1, iteration - 1))}ms, max ${Math.round(longestCycleMs)}ms`);
         console.log(`[poll-worker] reads — watches ${Math.round(watchReadMs)}ms, latest feed ${Math.round(feeds.lastMs)}ms, maximum feed ${Math.round(feeds.maxMs)}ms; feeds ${feeds.active}/${feeds.limit} in flight, ${feeds.completed} completed, ${feeds.errors} failures`);
-        console.log(`[poll-worker] deliveries — ${deliveryPool.active}/${deliveryPool.limit} in flight, ${deliveryPool.failures} task failures`);
+        console.log(`[poll-worker] deliveries — ${deliveryPool.active}/${deliveryPool.limit} in flight, ${deliveryPool.failures} task failures${directClaim ? `; direct claims ${JSON.stringify(directClaim.stats())}` : ""}`);
         console.log(`[poll-worker] watch bandwidth — ${JSON.stringify(watchSync.stats())}`);
       }
     } catch (err) {
@@ -193,6 +206,7 @@ async function main() {
   await feeds.close();
   await deliveryPool.idle();
   closePushTransport();
+  await directClaim?.close();
   closeSupabaseTransport();
   await labelCache.idle();
   await watchSync.close();
