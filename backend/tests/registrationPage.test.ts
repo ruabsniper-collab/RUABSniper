@@ -51,6 +51,61 @@ test("iPhone seat taps launch Safari once on startup or resume and leave other v
   assert.deepEqual(simulate(path,"navigate",true,"Android").sent,[]);
 });
 
+test("returning to RUAB after an aborted Safari handoff reloads cleanly without looping back to Safari", () => {
+  const html = readFileSync(new URL("../../web/index.html", import.meta.url), "utf8");
+  const script = html.match(/<script id="iphone-seat-handoff">([\s\S]*?)<\/script>/)![1];
+  const path = "/register?index=00286&label=Chemistry&year=2027&code=0";
+  const parsed = new URL(path, "https://ruabsniper.xyz");
+  const store = new Map<string, string>();
+  const sessionStorage = {
+    getItem: (k: string) => store.get(k) ?? null,
+    setItem: (k: string, v: string) => { store.set(k, v); },
+    removeItem: (k: string) => { store.delete(k); },
+  };
+  function boot(hasRootChildren: boolean) {
+    const sent: string[] = [];
+    let reloads = 0;
+    let onVis: (() => void) | undefined;
+    const timers: (() => void)[] = [];
+    const document = {
+      hidden: false,
+      getElementById: (id: string) => id === "root" ? { hasChildNodes: () => hasRootChildren } : null,
+      addEventListener: (ev: string, fn: () => void) => { if (ev === "visibilitychange") onVis = fn; },
+    };
+    runInNewContext(script, {
+      URL, document, sessionStorage,
+      navigator: { standalone: true, userAgent: "iPhone" },
+      location: {
+        origin: parsed.origin, href: parsed.href, pathname: parsed.pathname, search: parsed.search,
+        assign: (url: string) => sent.push(url),
+        reload: () => { reloads++; },
+      },
+      performance: { now: () => 50, getEntriesByType: () => [{ type: "navigate" }] },
+      setTimeout: (fn: () => void) => { timers.push(fn); return timers.length; },
+      clearTimeout: () => {},
+      window: { addEventListener: () => {} },
+    });
+    return { sent, get reloads() { return reloads; }, returnToApp: () => { onVis?.(); while (timers.length) timers.shift()!(); } };
+  }
+  // Empty #root after returning from Safari triggers one reload and records recovery guard.
+  const blank = boot(false);
+  assert.equal(blank.sent.length, 1);
+  blank.returnToApp();
+  assert.equal(blank.reloads, 1);
+  assert.equal(store.get("ruab:handoff-recover"), path);
+
+  // Subsequent reload does not jump back to Safari even if navigation.type reports "navigate".
+  const recovered = boot(false);
+  assert.deepEqual(recovered.sent, []);
+  assert.equal(store.has("ruab:handoff-recover"), false);
+
+  // If React mounted fine, returning from Safari does not trigger an unnecessary reload.
+  const healthy = boot(true);
+  assert.equal(healthy.sent.length, 1);
+  healthy.returnToApp();
+  assert.equal(healthy.reloads, 0);
+});
+
 test("installed mobile WebReg handoffs and the Android fallback preserve the full Rutgers URL", () => {
   for (const code of [0, 1, 7, 9]) {
     const url = buildWebRegUrl("00286", { year: 2027, code })!;

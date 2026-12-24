@@ -18,23 +18,93 @@
     <link rel="apple-touch-icon" href="/icon.png" />
     <link rel="manifest" href="/manifest.json" />
     <title>RUAB Sniper</title>
+    <script>
+      // Applies the saved light/dark/system choice before first paint, so
+      // there's no flash of the wrong theme while React boots (including if
+      // iOS hands off to Safari immediately on a notification tap). Keep this
+      // in sync with src/lib/theme.ts (STORAGE_KEY + resolution logic).
+      (function () {
+        var pref;
+        try {
+          pref = localStorage.getItem("ruabsniper:theme");
+        } catch (e) { /* Follow the device when storage is unavailable. */ }
+        var colors = {
+          light: "#f4f5f8",
+          dark: "#111116",
+          oled: "#000000",
+          "super-oled": "#000000",
+          midnight: "#070c18",
+          paper: "#f3ede1",
+          pink: "#f9cfe0",
+          winter: "#9ec0e6",
+          spring: "#b9e4c9"
+        };
+        if (!pref || !Object.prototype.hasOwnProperty.call(colors, pref)) {
+          pref = window.matchMedia("(prefers-color-scheme: dark)").matches ? "oled" : "light";
+        }
+        document.documentElement.dataset.theme = pref;
+        document.documentElement.style.backgroundColor = colors[pref];
+        document.getElementById("theme-color-meta")?.setAttribute("content", colors[pref]);
+      })();
+    </script>
     <script id="iphone-seat-handoff">
       // Run before app downloads, while the notification launch is still fresh.
       // Keep /register in RUAB so the normal button remains usable if iOS declines.
       (() => {
         if (!navigator.standalone || !/iPhone/.test(navigator.userAgent)) return;
+        const RECOVER_KEY = "ruab:handoff-recover";
+        let recoveredCurrent = false;
+        try {
+          if (typeof sessionStorage !== "undefined") {
+            const saved = sessionStorage.getItem(RECOVER_KEY);
+            if (saved !== null) {
+              sessionStorage.removeItem(RECOVER_KEY);
+              recoveredCurrent = saved === location.pathname + location.search;
+            }
+          }
+        } catch { /* Ignore storage restrictions. */ }
         const seen = new Set();
         let initial = "";
+        let handedOff = false;
+        let recovering = false;
+        let recoverTimer;
         // A tap can reach a suspended window before iOS brings it forward.
         // Only the newest tap can launch, and never on an unrelated later visit.
         let pending;
+        function isRootEmpty() {
+          if (typeof document.getElementById !== "function") return false;
+          const root = document.getElementById("root");
+          return !root || !root.hasChildNodes();
+        }
+        function recoverBlank() {
+          if (!handedOff || recovering || document.hidden || typeof location.reload !== "function") return;
+          if (!isRootEmpty()) return;
+          if (typeof setTimeout !== "function") return;
+          if (recoverTimer !== undefined && typeof clearTimeout === "function") clearTimeout(recoverTimer);
+          recoverTimer = setTimeout(() => {
+            recoverTimer = undefined;
+            if (recovering || document.hidden || !isRootEmpty()) return;
+            recovering = true;
+            try {
+              if (typeof sessionStorage !== "undefined") {
+                sessionStorage.setItem(RECOVER_KEY, location.pathname + location.search);
+              }
+            } catch { /* Fall back to navigation.type === "reload" guard. */ }
+            try { location.reload(); } catch { recovering = false; }
+          }, 150);
+        }
         function flush() {
-          if (!pending || document.hidden) return;
-          const { destination, expires } = pending;
-          pending = undefined;
-          if (Date.now() > expires) return;
-          try { location.assign(destination); }
-          catch { /* Keep the regular WebReg button available. */ }
+          if (pending && !document.hidden) {
+            const { destination, expires } = pending;
+            pending = undefined;
+            if (Date.now() <= expires) {
+              handedOff = true;
+              try { location.assign(destination); }
+              catch { /* Keep the regular WebReg button available. */ }
+              return;
+            }
+          }
+          recoverBlank();
         }
         document.addEventListener("visibilitychange", flush);
         window.addEventListener("pageshow", flush);
@@ -61,35 +131,7 @@
         }
         window.addEventListener("ruab-seat-tap", e => launch(e.detail.url, e.detail.id));
         const navigation = performance.getEntriesByType("navigation")[0];
-        if (!navigation || navigation.type === "navigate") launch(location.href);
-      })();
-    </script>
-    <script>
-      // Applies the saved light/dark/system choice before first paint, so
-      // there's no flash of the wrong theme while React boots. Keep this in
-      // sync with src/lib/theme.ts (STORAGE_KEY + the same resolution logic)
-      // if that file ever changes.
-      (function () {
-        var pref;
-        try {
-          pref = localStorage.getItem("ruabsniper:theme");
-        } catch (e) { /* Follow the device when storage is unavailable. */ }
-        var colors = {
-          light: "#f4f5f8",
-          dark: "#111116",
-          oled: "#000000",
-          "super-oled": "#000000",
-          midnight: "#070c18",
-          paper: "#f3ede1",
-          pink: "#f9cfe0",
-          winter: "#9ec0e6",
-          spring: "#b9e4c9"
-        };
-        if (!pref || !Object.prototype.hasOwnProperty.call(colors, pref)) {
-          pref = window.matchMedia("(prefers-color-scheme: dark)").matches ? "oled" : "light";
-        }
-        document.documentElement.dataset.theme = pref;
-        document.getElementById("theme-color-meta")?.setAttribute("content", colors[pref]);
+        if (!recoveredCurrent && (!navigation || navigation.type === "navigate")) launch(location.href);
       })();
     </script>
   </head>
