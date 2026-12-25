@@ -115,3 +115,32 @@ test("the SDK timeout still wins over the longer idle retention and failures are
     } finally { pool.destroy(); await close(local.server); }
   }
 });
+
+test("preconnect overlaps TLS setup with the claim and reuses one connection with zero extra requests", async () => {
+  const local = await listen(), pool = new PushTransport(ca); const before = received.length;
+  try {
+    assert.equal(pool.preconnect(local.endpoint), true);
+    assert.equal(pool.preconnect(local.endpoint), false, "Deduplicates in-flight preconnect for the same host");
+    await new Promise(resolve => setTimeout(resolve, 60));
+    const warm = await pool.measure(agent => send(local.endpoint, agent));
+    assert.equal(warm.value.statusCode, 201);
+    assert.equal(warm.connection.preconnected, true);
+    assert.equal(warm.connection.reused, true);
+    assert.equal(warm.connection.setupMs, undefined);
+    assert.equal(local.connections(), 1);
+    assert.equal(received.length - before, 1, "Preconnect never sends an HTTP request");
+    assert.deepEqual(pool.stats(), { created: 1, reused: 1 });
+  } finally { pool.destroy(); await close(local.server); }
+});
+
+test("an in-flight preconnect is adopted cleanly instead of opening a second TLS socket", async () => {
+  const local = await listen(), pool = new PushTransport(ca); const before = received.length;
+  try {
+    assert.equal(pool.preconnect(local.endpoint), true);
+    const result = await pool.measure(agent => send(local.endpoint, agent));
+    assert.equal(result.value.statusCode, 201);
+    assert.equal(result.connection.preconnected, true);
+    assert.equal(local.connections(), 1);
+    assert.equal(received.length - before, 1);
+  } finally { pool.destroy(); await close(local.server); }
+});

@@ -16,6 +16,20 @@ export type { PushSubscriptionLookup } from "../../web/server/subscriptionLookup
 
 const retries = new PushRetryState();
 const transport = new PushTransport();
+// Non-secret origin-only hints (e.g. "https://web.push.apple.com") so the
+// worker can overlap TLS setup with the atomic database claim.
+const pushOrigins = new Map<string, string>();
+const DEFAULT_PUSH_ORIGIN = "https://web.push.apple.com";
+export const rememberPushOrigin = (deviceId: string, endpoint?: string | null): void => {
+  if (!endpoint) return;
+  try {
+    const parsed = new URL(endpoint);
+    if (parsed.protocol === "https:") pushOrigins.set(deviceId, parsed.origin);
+  } catch { /* Ignore malformed endpoints; send path handles validation. */ }
+};
+export const preconnectPush = (deviceId: string): void => {
+  transport.preconnect(pushOrigins.get(deviceId) ?? DEFAULT_PUSH_ORIGIN);
+};
 export const closePushTransport = () => transport.destroy();
 export const canRetryPush = (deviceId: string): boolean => retries.canAttempt(deviceId);
 
@@ -76,6 +90,7 @@ export async function sendPushToDevice(deviceId: string, payload: PushPayload, p
     }
 
     attempted = data;
+    rememberPushOrigin(deviceId, data.endpoint);
     const subscription = {
       endpoint: data.endpoint as string,
       keys: { p256dh: data.p256dh as string, auth: data.auth as string },
