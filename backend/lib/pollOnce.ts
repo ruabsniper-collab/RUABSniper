@@ -11,7 +11,7 @@
 
 import { measureSupabaseConnection, supabaseAdmin } from "./supabaseAdmin.js";
 import { fetchOpenIndexes, SocFeedError } from "./soc.js";
-import { canRetryPush, preparePushSubscriptions, sendPushToDevice, type PushSubscriptionLookup } from "./webPush.js";
+import { canRetryPush, preparePushSubscriptions, rememberPushOrigin, sendPushToDevice, type PushSubscriptionLookup } from "./webPush.js";
 import { termKey, type Term } from "./term.js";
 import { CloseConfirmationState } from "../../web/server/closeConfirmation.js";
 import { forEachConcurrent } from "../../web/server/concurrent.js";
@@ -104,6 +104,7 @@ export type PollResult = {
 
 export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: SectionLabelCache; deliveryPool?: DeliveryPool;
   directClaim?: DirectClaim;
+  onOpening?: (deviceId: string) => void;
   suppliedFeed?: { term: Term; openSet: Set<string>; feedMs: number }; warmLabels?: boolean;
   watchHints?: WatchRow[]; onWatches?: (watches: WatchRow[]) => void;
   watchSource?: { read(): Promise<WatchRow[]>; put(row: WatchRow): void; invalidate(): void } } = {}): Promise<PollResult> {
@@ -206,6 +207,7 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
         // Pending retries instead compare last_status=true AND notified_at
         // IS NULL; claiming sets a timestamp so concurrent retries also lose.
         const claimedAt = new Date().toISOString();
+        options.onOpening?.(w.device_id);
         const runRestClaim = () => {
           let claim = supabaseAdmin
             .from("watches")
@@ -235,6 +237,7 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
             usedDirectClaim = true;
             claimed = directResult.value.claimed ? [{ id: w.id }] : [];
             subscription = directResult.value.subscription;
+            rememberPushOrigin(w.device_id, subscription?.data?.endpoint);
             claimConnection = { reused: directResult.value.reused, transport: "database" };
           }
         }
