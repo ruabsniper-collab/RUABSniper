@@ -39,8 +39,18 @@ const VALID_THEMES = new Set<string>(Object.keys(THEME_COLORS));
 let systemMediaQuery: MediaQueryList | null = null;
 
 function applyPalette(theme: ConcreteTheme): void {
+  const color = THEME_COLORS[theme];
   document.documentElement.dataset.theme = theme;
-  document.getElementById("theme-color-meta")?.setAttribute("content", THEME_COLORS[theme]);
+  // Keep inline html background in sync with the initial pre-paint script in index.html.
+  document.documentElement.style.backgroundColor = color;
+  // Replace the meta node rather than only mutating `content` so iOS PWAs repaint immediately.
+  const previous = document.getElementById("theme-color-meta");
+  const next = document.createElement("meta");
+  next.id = "theme-color-meta";
+  next.name = "theme-color";
+  next.content = color;
+  if (previous) previous.replaceWith(next);
+  else document.head.appendChild(next);
 }
 
 export function getTheme(): ThemePref {
