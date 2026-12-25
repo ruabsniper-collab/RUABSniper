@@ -178,10 +178,25 @@
   box-shadow: 0 0 26px rgb(255 0 64 / .55), inset 0 1px 0 rgb(255 255 255 / .36);
 }
 
-:root[data-theme="super-oled"] :is(.btn:not(.btn-secondary):not(.btn-danger):not(.btn-green), .section-row-closed .watch-btn[aria-pressed="false"]:not(:disabled)) {
+:root[data-theme="super-oled"] .btn:where(:not(.btn-secondary, .btn-danger, .btn-green, [data-done="true"])),
+:root[data-theme="super-oled"] .section-row-closed .watch-btn[aria-pressed="false"]:not(:disabled) {
   background: linear-gradient(145deg, #e6003c, #b5002c);
   border-color: rgb(255 82 122 / .48);
   box-shadow: 0 0 18px rgb(255 0 64 / .28), inset 0 1px 0 rgb(255 255 255 / .24);
+}
+
+:root[data-theme="super-oled"] .btn.snipe-all[data-done="true"] {
+  background: var(--green-bg);
+  color: var(--green);
+  border: 1px solid rgb(0 240 118 / .5);
+  box-shadow: 0 0 14px rgb(0 240 118 / .18);
+}
+
+:root[data-theme="super-oled"] .seat-prompt .btn:first-child {
+  background: var(--accent-bg);
+  color: var(--accent-ink);
+  border: 1px solid rgb(255 46 91 / .5);
+  box-shadow: 0 0 14px rgb(255 0 64 / .18);
 }
 
 :root[data-theme="super-oled"] .toast-success {
