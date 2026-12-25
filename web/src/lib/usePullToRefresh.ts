@@ -79,15 +79,20 @@ export function usePullToRefresh(onRefresh: () => Promise<void>, enabled: boolea
       }
     }
 
+    function onTouchCancel() {
+      startY.current = null;
+      if (!busyRef.current) setPullValue(0);
+    }
+
     container.addEventListener("touchstart", onTouchStart, { passive: true });
     container.addEventListener("touchmove", onTouchMove, { passive: false });
     container.addEventListener("touchend", onTouchEnd);
-    container.addEventListener("touchcancel", onTouchEnd);
+    container.addEventListener("touchcancel", onTouchCancel);
     return () => {
       container.removeEventListener("touchstart", onTouchStart);
       container.removeEventListener("touchmove", onTouchMove);
       container.removeEventListener("touchend", onTouchEnd);
-      container.removeEventListener("touchcancel", onTouchEnd);
+      container.removeEventListener("touchcancel", onTouchCancel);
     };
   }, [enabled]);
 
