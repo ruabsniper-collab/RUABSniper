@@ -57,17 +57,17 @@ const extraThemes: {
   {
     value: "pink", label: "Pink", desc: "Sakura tree & blush",
     sky: "linear-gradient(160deg, #f6bfd6, #fdeaf2)", card: "rgb(255 247 251 / .86)", border: "#e8a2bf",
-    accent: "#d91f6c", open: "#146a31", closed: "#a81010", art: "/themes/pink-bg.jpg", ink: "#381024",
+    accent: "#d91f6c", open: "#146a31", closed: "#a81010", art: "/themes/pink-bg-thumb.jpg", ink: "#381024",
   },
   {
     value: "winter", label: "Winter", desc: "Snowman & drifting snow",
     sky: "linear-gradient(160deg, #b8d3ee, #eaf3fc)", card: "rgb(250 253 255 / .88)", border: "#8fb5dc",
-    accent: "#125ea3", open: "#0b5231", closed: "#82132e", art: "/themes/winter-bg.jpg", ink: "#0d2238",
+    accent: "#125ea3", open: "#0b5231", closed: "#82132e", art: "/themes/winter-bg-thumb.jpg", ink: "#0d2238",
   },
   {
     value: "spring", label: "Spring", desc: "Meadow & floral cards",
     sky: "linear-gradient(160deg, #cbe9d6, #f4fbf0)", card: "rgb(252 255 251 / .9)", border: "#99c9a8",
-    accent: "#1c7c42", open: "#0852ab", closed: "#9f1b3a", art: "/themes/spring-bg.jpg", ink: "#12281b",
+    accent: "#1c7c42", open: "#0852ab", closed: "#9f1b3a", art: "/themes/spring-bg-thumb.jpg", ink: "#12281b",
   },
 ];
 
