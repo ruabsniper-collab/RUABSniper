@@ -68,12 +68,17 @@ async function main() {
   enableSupabaseKeepAlive();
   console.log("[poll-worker] Supabase REST keep-alive enabled (30s idle retention)");
   let directClaim: DirectClaim | undefined;
+  let claimKeepAlive: NodeJS.Timeout | undefined;
   try {
     const dbConfig = databaseRevisionConfig(process.env);
     if (dbConfig) {
       directClaim = createDirectClaim(dbConfig);
       void directClaim.warm();
-      console.log("[poll-worker] direct Postgres claim pool enabled (max 4 warm connections)");
+      claimKeepAlive = setInterval(() => {
+        void directClaim?.warm();
+      }, 5 * 60_000);
+      claimKeepAlive.unref();
+      console.log("[poll-worker] direct Postgres claim pool enabled (4 warm connections, 5m keep-alive)");
     }
   } catch {
     console.warn("[poll-worker] direct claim pool unavailable; using REST claims");
@@ -203,6 +208,7 @@ async function main() {
   if (standby) clearInterval(standby);
   clearInterval(historyTimer);
   clearInterval(pruneTimer);
+  if (claimKeepAlive) clearInterval(claimKeepAlive);
   await feeds.close();
   await deliveryPool.idle();
   closePushTransport();

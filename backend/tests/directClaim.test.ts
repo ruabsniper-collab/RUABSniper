@@ -71,8 +71,10 @@ test("direct claim keeps pool warm and returns fresh subscription in one query",
     },
     error: null,
   });
-  assert.equal(seen[1].sql, CLAIM_OPEN_SQL);
-  assert.deepEqual(seen[1].params, [
+  assert.equal(seen.filter(q => q.sql === "select 1").length, 4);
+  const claimQuery = seen.at(-1)!;
+  assert.equal(claimQuery.sql, CLAIM_OPEN_SQL);
+  assert.deepEqual(claimQuery.params, [
     "2026-12-24T05:00:00.000Z",
     watch.id,
     watch.device_id,
@@ -82,6 +84,53 @@ test("direct claim keeps pool warm and returns fresh subscription in one query",
   assert.deepEqual(claim.stats(), { claims: 1, reused: 1, failures: 0 });
   await claim.close();
   assert.equal(fake.ended, 1);
+});
+
+test("warm holds all four slots concurrently so distinct pool connections are opened", async () => {
+  let active = 0;
+  let peak = 0;
+  let created = 0;
+  const idle: { query: (sql: string) => Promise<{ rows: unknown[] }>; release: (destroy?: boolean | Error) => void }[] = [];
+  const makePool = () => ({
+    connect: async () => {
+      const client = idle.pop() ?? (() => {
+        created++;
+        const c = {
+          query: async (sql: string) => {
+            if (sql === "select 1") {
+              active++;
+              peak = Math.max(peak, active);
+              await new Promise(resolve => setTimeout(resolve, 10));
+              active--;
+              return { rows: [] };
+            }
+            return { rows: [{ id: watch.id, endpoint: null, p256dh: null, auth: null, app_origin: null }] };
+          },
+          release: (destroy?: boolean | Error) => { if (!destroy) idle.push(c); },
+        };
+        return c;
+      })();
+      return client;
+    },
+    on: () => {},
+    end: async () => {},
+  });
+
+  const claim = createDirectClaim({}, makePool);
+  await claim.warm();
+  assert.equal(created, 4);
+  assert.equal(peak, 4);
+
+  // Three concurrent burst claims all hit already-warm connections.
+  const results = await Promise.all([
+    claim.claim(watch, "2026-12-28T23:12:00.000Z"),
+    claim.claim(watch, "2026-12-28T23:12:00.000Z"),
+    claim.claim(watch, "2026-12-28T23:12:00.000Z"),
+  ]);
+  assert.ok(results.every(r => r.claimed && r.reused));
+  assert.equal(created, 4);
+  assert.deepEqual(claim.stats(), { claims: 3, reused: 3, failures: 0 });
+  await claim.close();
 });
 
 test("direct claim handles missing subscription and lost race cleanly", async () => {
