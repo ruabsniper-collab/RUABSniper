@@ -15,33 +15,44 @@ type PreconnectedEntry = {
 };
 
 const PRECONNECT_TTL_MS = 10_000;
+const MAX_PRECONNECT_PER_HOST = 16;
 
 /** Push-only pool. No probes, extra sends, database reads, or custom TLS validation. */
 export class PushTransport extends Agent {
   private attempts = new AsyncLocalStorage<PushConnectionTiming>();
-  private preconnected = new Map<string, PreconnectedEntry>();
+  private preconnected = new Map<string, PreconnectedEntry[]>();
   private ca?: string;
   private created = 0;
   private reused = 0;
 
   constructor(ca?: string) {
-    super({ keepAlive: true, scheduling: "lifo", timeout: 30_000, maxFreeSockets: 32,
+    super({ keepAlive: true, scheduling: "lifo", timeout: 90_000, maxFreeSockets: 32,
       // Delivery concurrency is already bounded by the caller. Do not introduce an agent queue.
       maxSockets: Infinity, maxTotalSockets: Infinity, maxCachedSessions: 100,
       rejectUnauthorized: true, ...(ca ? { ca } : {}) });
     this.ca = ca;
   }
 
-  private hasFreeSocket(host: string, port: number): boolean {
+  private freeSocketCount(host: string, port: number): number {
     const prefix = `${host}:${port}:`;
+    let count = 0;
     for (const [name, sockets] of Object.entries(this.freeSockets)) {
-      if (name.startsWith(prefix) && sockets && sockets.length > 0) return true;
+      if (name.startsWith(prefix) && sockets) count += sockets.length;
     }
-    return false;
+    return count;
   }
 
-  /** Start a verified TLS handshake ahead of a send (never sends HTTP data or probes). */
-  preconnect(originOrUrl: string): boolean {
+  private removeEntry(key: string, entry: PreconnectedEntry): void {
+    const list = this.preconnected.get(key);
+    if (!list) return;
+    const index = list.indexOf(entry);
+    if (index === -1) return;
+    list.splice(index, 1);
+    if (list.length === 0) this.preconnected.delete(key);
+  }
+
+  /** Start verified TLS handshakes ahead of sends (never sends HTTP data or probes). */
+  preconnect(originOrUrl: string, desiredSockets = 1): boolean {
     let parsed: URL;
     try { parsed = new URL(originOrUrl); } catch { return false; }
     if (parsed.protocol !== "https:" || !parsed.hostname) return false;
@@ -49,52 +60,61 @@ export class PushTransport extends Agent {
     const port = parsed.port ? Number(parsed.port) : 443;
     if (!Number.isInteger(port) || port < 1 || port > 65535) return false;
     const key = `${host}:${port}`;
-    if (this.hasFreeSocket(host, port) || this.preconnected.has(key)) return false;
+    const target = Math.min(Math.max(1, Math.floor(desiredSockets || 1)), MAX_PRECONNECT_PER_HOST);
+    const list = this.preconnected.get(key) ?? [];
+    const existing = this.freeSocketCount(host, port) + list.length;
+    const toOpen = target - existing;
+    if (toOpen <= 0) return false;
 
-    const started = performance.now();
-    const socket = tlsConnect({
-      host,
-      port,
-      servername: host,
-      rejectUnauthorized: true,
-      ...(this.ca ? { ca: this.ca } : {}),
-    });
-    socket.unref();
+    for (let i = 0; i < toOpen; i++) {
+      const started = performance.now();
+      const socket = tlsConnect({
+        host,
+        port,
+        servername: host,
+        rejectUnauthorized: true,
+        ...(this.ca ? { ca: this.ca } : {}),
+      });
+      socket.unref();
 
-    const drop = () => {
-      const current = this.preconnected.get(key);
-      if (!current || current.socket !== socket) return;
-      this.preconnected.delete(key);
-      current.cleanup();
-      if (!socket.destroyed) socket.destroy();
-    };
-    const onSecure = () => {
-      const current = this.preconnected.get(key);
-      if (current && current.socket === socket) current.ready = true;
-    };
-    const onError = () => drop();
-    const onClose = () => {
-      const current = this.preconnected.get(key);
-      if (current && current.socket === socket) {
-        this.preconnected.delete(key);
-        current.cleanup();
-      }
-    };
-    const timer = setTimeout(drop, PRECONNECT_TTL_MS);
-    timer.unref();
+      let entry!: PreconnectedEntry;
+      const drop = () => {
+        const current = this.preconnected.get(key);
+        if (!current || !current.includes(entry)) return;
+        this.removeEntry(key, entry);
+        entry.cleanup();
+        if (!socket.destroyed) socket.destroy();
+      };
+      const onSecure = () => {
+        const current = this.preconnected.get(key);
+        if (current && current.includes(entry)) entry.ready = true;
+      };
+      const onError = () => drop();
+      const onClose = () => {
+        const current = this.preconnected.get(key);
+        if (current && current.includes(entry)) {
+          this.removeEntry(key, entry);
+          entry.cleanup();
+        }
+      };
+      const timer = setTimeout(drop, PRECONNECT_TTL_MS);
+      timer.unref();
 
-    const cleanup = () => {
-      clearTimeout(timer);
-      socket.removeListener("secureConnect", onSecure);
-      socket.removeListener("error", onError);
-      socket.removeListener("close", onClose);
-    };
+      const cleanup = () => {
+        clearTimeout(timer);
+        socket.removeListener("secureConnect", onSecure);
+        socket.removeListener("error", onError);
+        socket.removeListener("close", onClose);
+      };
 
-    socket.once("secureConnect", onSecure);
-    socket.once("error", onError);
-    socket.once("close", onClose);
-    this.preconnected.set(key, { socket, started, ready: false, timer, cleanup });
-    this.created++;
+      entry = { socket, started, ready: false, timer, cleanup };
+      socket.once("secureConnect", onSecure);
+      socket.once("error", onError);
+      socket.once("close", onClose);
+      list.push(entry);
+      this.created++;
+    }
+    this.preconnected.set(key, list);
     return true;
   }
 
@@ -105,13 +125,21 @@ export class PushTransport extends Agent {
     if (options.servername && options.servername !== host) return undefined;
     if (options.localAddress) return undefined;
     const key = `${host}:${port}`;
-    const entry = this.preconnected.get(key);
-    if (!entry) return undefined;
-    this.preconnected.delete(key);
-    entry.cleanup();
-    if (entry.socket.destroyed) return undefined;
-    entry.socket.ref();
-    return entry;
+    const list = this.preconnected.get(key);
+    if (!list || list.length === 0) return undefined;
+    while (list.length > 0) {
+      // Prefer a socket whose TLS handshake has already completed; otherwise take the oldest in-flight one.
+      const readyIndex = list.findIndex(e => e.ready && !e.socket.destroyed);
+      const index = readyIndex !== -1 ? readyIndex : 0;
+      const [entry] = list.splice(index, 1);
+      if (list.length === 0) this.preconnected.delete(key);
+      entry.cleanup();
+      if (!entry.socket.destroyed) {
+        entry.socket.ref();
+        return entry;
+      }
+    }
+    return undefined;
   }
 
   override createConnection(options: RequestOptions, callback?: (err: Error | null, stream: Duplex) => void) {
@@ -174,9 +202,11 @@ export class PushTransport extends Agent {
   }
 
   override destroy(): void {
-    for (const entry of this.preconnected.values()) {
-      entry.cleanup();
-      if (!entry.socket.destroyed) entry.socket.destroy();
+    for (const list of this.preconnected.values()) {
+      for (const entry of list) {
+        entry.cleanup();
+        if (!entry.socket.destroyed) entry.socket.destroy();
+      }
     }
     this.preconnected.clear();
     super.destroy();

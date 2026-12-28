@@ -144,3 +144,22 @@ test("an in-flight preconnect is adopted cleanly instead of opening a second TLS
     assert.equal(received.length - before, 1);
   } finally { pool.destroy(); await close(local.server); }
 });
+
+test("burst preconnect warms one TLS socket per queued device without over-opening", async () => {
+  const local = await listen(), pool = new PushTransport(ca); const before = received.length;
+  try {
+    assert.equal(pool.options.timeout, 90_000);
+    assert.equal(pool.preconnect(local.endpoint, 3), true);
+    assert.equal(pool.preconnect(local.endpoint, 3), false, "Deduplicates once 3 sockets are already warming");
+    assert.equal(pool.preconnect(local.endpoint, 1), false, "Single fallback call reuses the burst pool");
+    await new Promise(resolve => setTimeout(resolve, 60));
+    const results = await Promise.all([1, 2, 3].map(() => pool.measure(agent => send(local.endpoint, agent))));
+    assert.ok(results.every(r => r.value.statusCode === 201 && r.connection.preconnected === true && r.connection.reused === true && r.connection.setupMs === undefined));
+    assert.equal(local.connections(), 3);
+    assert.equal(received.length - before, 3, "Preconnect never sends HTTP requests");
+    assert.deepEqual(pool.stats(), { created: 3, reused: 3 });
+
+    // Once all 3 sockets are free in the keep-alive pool, another burst request opens zero new sockets.
+    assert.equal(pool.preconnect(local.endpoint, 3), false, "Counts free keep-alive sockets before opening more");
+  } finally { pool.destroy(); await close(local.server); }
+});

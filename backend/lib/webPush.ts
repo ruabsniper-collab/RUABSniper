@@ -28,7 +28,17 @@ export const rememberPushOrigin = (deviceId: string, endpoint?: string | null): 
   } catch { /* Ignore malformed endpoints; send path handles validation. */ }
 };
 export const preconnectPush = (deviceId: string): void => {
-  transport.preconnect(pushOrigins.get(deviceId) ?? DEFAULT_PUSH_ORIGIN);
+  transport.preconnect(pushOrigins.get(deviceId) ?? DEFAULT_PUSH_ORIGIN, 1);
+};
+export const preconnectPushBatch = (deviceIds: string[]): void => {
+  const counts = new Map<string, number>();
+  for (const deviceId of deviceIds) {
+    const origin = pushOrigins.get(deviceId) ?? DEFAULT_PUSH_ORIGIN;
+    counts.set(origin, (counts.get(origin) ?? 0) + 1);
+  }
+  for (const [origin, count] of counts) {
+    transport.preconnect(origin, count);
+  }
 };
 export const closePushTransport = () => transport.destroy();
 export const canRetryPush = (deviceId: string): boolean => retries.canAttempt(deviceId);
