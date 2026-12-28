@@ -105,6 +105,7 @@ export type PollResult = {
 export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: SectionLabelCache; deliveryPool?: DeliveryPool;
   directClaim?: DirectClaim;
   onOpening?: (deviceId: string) => void;
+  onOpeningBatch?: (deviceIds: string[]) => void;
   suppliedFeed?: { term: Term; openSet: Set<string>; feedMs: number }; warmLabels?: boolean;
   watchHints?: WatchRow[]; onWatches?: (watches: WatchRow[]) => void;
   watchSource?: { read(): Promise<WatchRow[]>; put(row: WatchRow): void; invalidate(): void } } = {}): Promise<PollResult> {
@@ -139,6 +140,7 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
           for (const id of devices) earlySubscriptions.set(id, read.then(rows => rows.get(id)!));
         }
         if (devices.length && options.deliveryPool && dispatchHint) {
+          options.onOpeningBatch?.(devices);
           const selected = new Set(devices);
           const detectedAt = performance.now();
           for (const w of openingHints) {

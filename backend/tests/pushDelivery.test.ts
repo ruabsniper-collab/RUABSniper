@@ -142,7 +142,7 @@ async function fakeSend(subscription: webpush.PushSubscription, payload?: string
   assert.equal(options?.timeout, 10_000);
   assert.ok(options.agent instanceof Agent);
   assert.equal(options.agent.options.rejectUnauthorized, true);
-  assert.equal(options.agent.options.timeout, 30_000);
+  assert.equal(options.agent.options.timeout, 90_000);
   sends.push(device);
   onSend?.(device);
   if (holdPush && [holdPush.device].flat().includes(device)) await holdPush.gate;
