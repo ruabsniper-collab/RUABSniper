@@ -7,6 +7,8 @@ import { WebRegLink } from "../components/WebRegLink";
 import { meetingLines } from "../lib/meetingDisplay";
 import { creditsLabel } from "../lib/meetingDisplay";
 import { RatingBadge } from "../components/RatingBadge";
+import { GradeBadge } from "../components/GradeBadge";
+import { ChevronLeftIcon, ClockIcon } from "../components/icons";
 import type { SectionWithCourse } from "../types/db";
 import type { Term } from "../lib/term";
 import { termLabel } from "../lib/term";
@@ -96,7 +98,7 @@ export function RegisterPage() {
 
   return (
     <div className="register-page">
-      <Link className="back-link" to="/watches">← Your snipes</Link>
+      <Link className="back-link" to="/watches"><ChevronLeftIcon /> Your snipes</Link>
       <div className="register-hero">
       <PageHeader title="Register for this section" description={label || section?.courses.title || undefined} />
       <div className="index-bar">
@@ -108,45 +110,51 @@ export function RegisterPage() {
           {open === null ? loading ? "CHECKING" : "UNVERIFIED" : open ? "OPEN" : "CLOSED"}
         </span>
       </div>
-      <div style={{ display: "grid", marginTop: 16 }}>
-        {webRegUrl ? <WebRegLink key={webRegUrl} url={webRegUrl}/> : <button className="btn" style={{ minHeight: 52, fontSize: 16 }} disabled>
+      <div className="register-action">
+        {webRegUrl ? <WebRegLink key={webRegUrl} url={webRegUrl}/> : <button className="btn webreg-cta-lg" disabled>
           {loading ? "Loading registration link…" : "Registration link unavailable"}
         </button>}
       </div>
       {open === false && <p className="hint">Rutgers currently reports this section closed. Availability can change again.</p>}
       </div>
 
-      {loading && <div className="skeleton-row" style={{ marginTop: 12, height: 120 }} />}
+      {loading && <div className="skeleton-row register-skeleton" />}
 
       {!loading && section && (
-        <div className="card" style={{ marginTop: 12 }}>
+        <div className={`section-row register-detail ${open === true ? "section-row-open" : open === false ? "section-row-closed" : ""}`}>
           <div className="section-row-header">
-            <span className="section-title">
-              {section.courses.subject_code}:{section.courses.course_number} — {section.courses.title}
-            </span>
+            <p className="section-code">
+              {section.courses.subject_code}:{section.courses.course_number} · Section {section.section_number} · {termLabel({ year: section.term_year, code: section.term_code })}
+            </p>
+            <p className="section-title">{section.courses.title}</p>
           </div>
-          <p className="meta">
-            Section {section.section_number}
-            {creditsLabel(section.courses.credits) && ` · ${creditsLabel(section.courses.credits)}`}
-          </p>
-          {section.instructors.length === 0 ? (
-            <p className="meta">Staff</p>
-          ) : (
-            section.instructors.map((name, i) => (
-              <div key={i} className="section-professor">
-                <RatingBadge name={name} unavailable={section.ratingsUnavailable} rating={section.professorRatings?.[i] ?? null} />
-              </div>
-            ))
-          )}
-          <div className="meeting-lines">
-            {meetingLines(section.meeting_times).map(({days, time, campus}, i) =>
-              <div key={i}>{days && <strong>{days}</strong>}<span>{time}</span>{campus && <small>{campus}</small>}</div>)}
+          <div className="section-facts">
+            <span className="section-identifiers">Index {section.index_number}{creditsLabel(section.courses.credits) && ` · ${creditsLabel(section.courses.credits)}`}</span>
+          </div>
+          <div className="section-score-grid">
+            <GradeBadge section={section} />
+            <div className="section-rmp-grid">
+              {section.instructors.length ? section.instructors.map((name, i) => (
+                <RatingBadge key={`${name}-${i}`} tile unavailable={section.ratingsUnavailable}
+                  name={name} rating={section.professorRatings?.[i] ?? null} />
+              )) : <span className="section-rmp-tile"><span className="section-score-label">Instructor</span><strong>Staff</strong></span>}
+            </div>
+          </div>
+          <div className="section-meetings">
+            <span className="meta-icon"><ClockIcon /></span>
+            <div className="meeting-lines">
+              {meetingLines(section.meeting_times).map(({ days, time, campus }, i) =>
+                <div key={i}>
+                  <span className="meeting-time">{days && <strong>{days}</strong>}<span>{time}</span></span>
+                  {campus && <small>{campus}</small>}
+                </div>)}
+            </div>
           </div>
         </div>
       )}
 
       {!loading && !section && (
-        <p className="hint" style={{ marginTop: 12 }}>
+        <p className="hint register-fallback">
           {indexNumber ? <>Couldn’t load section details. <button type="button" className="filter-reset" onClick={() => setAttempt(n => n + 1)}>Retry</button></> : "This link is missing a section index."}
         </p>
       )}

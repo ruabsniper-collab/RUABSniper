@@ -2279,3 +2279,84 @@ button:focus-visible {
   border-color: var(--accent);
   color: var(--accent-contrast);
 }
+
+/* Matched inline SVG icons for chevrons, close buttons, and arrows */
+.ui-icon-chevron {
+  width: 1em;
+  height: 1em;
+  flex-shrink: 0;
+}
+.ui-icon-close {
+  width: 1em;
+  height: 1em;
+  flex-shrink: 0;
+}
+.back-link { gap: 4px; }
+.back-link .ui-icon-chevron { width: 1.15em; height: 1.15em; }
+.webreg-cta-lg {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 52px;
+  font-size: 16px;
+}
+.webreg-cta-lg .ui-icon-arrow { width: 1.05em; height: 1.05em; }
+.register-action { display: grid; margin-top: 16px; }
+.register-skeleton { margin-top: 12px; height: 120px; }
+.register-detail { margin-top: 12px; cursor: default; }
+.register-fallback { margin-top: 12px; }
+.search-clear, .sheet-close {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.search-clear .ui-icon-close { width: 16px; height: 16px; }
+.sheet-close .ui-icon-close { width: 18px; height: 18px; }
+.applied-filters button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.applied-filters button .ui-icon-close { width: 12px; height: 12px; }
+.alert-help > button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.alert-help > button .ui-icon-close { width: 16px; height: 16px; }
+.disclosure-chevron, .group-chevron, .theme-gallery-chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.disclosure-chevron .ui-icon-chevron, .group-chevron .ui-icon-chevron, .theme-gallery-chevron .ui-icon-chevron {
+  width: 16px;
+  height: 16px;
+}
+
+/* Realistic tab-loading skeleton */
+.tab-skeleton {
+  display: grid;
+  gap: 12px;
+  padding-top: 4px;
+}
+.tab-skeleton-title {
+  height: 28px;
+  width: 132px;
+  border-radius: 10px;
+}
+.tab-skeleton-chips {
+  display: flex;
+  gap: 8px;
+}
+.tab-skeleton-chips .skeleton-row {
+  height: 36px;
+  width: 84px;
+  border-radius: 12px;
+  margin: 0;
+}
+.tab-skeleton-card {
+  height: 112px;
+  border-radius: 16px;
+}

@@ -16,6 +16,7 @@ import { setOpenSnipeCount } from "../lib/watchStatus";
 import { PageHeader } from "../components/PageHeader";
 import { filterSnipes, indexSnipes, verifiedSnipes, watchTerm, type SnipeSort, type SnipeStatus } from "../lib/snipeList";
 import { usePushStatus } from "../lib/usePushStatus";
+import { ArrowRightIcon, ChevronDownIcon, CloseIcon } from "../components/icons";
 import "./snipes.css";
 
 function watchLabel({ watch, section }: WatchedSection): string {
@@ -223,21 +224,27 @@ export function WatchesPage() {
           <div className="search-field">
             <input ref={input} className="input search-input" value={query} onChange={e => setQuery(e.target.value)}
               placeholder="Course, professor or index" aria-label="Search your snipes" autoCapitalize="off" spellCheck={false} />
-            {query && <button className="search-clear" aria-label="Clear search" onClick={() => { setQuery(""); input.current?.focus(); }}>×</button>}
+            {query && <button className="search-clear" aria-label="Clear search" onClick={() => { setQuery(""); input.current?.focus(); }}><CloseIcon /></button>}
           </div>
-          {index.semesters.size > 1 && <select className="input" aria-label="Filter by semester" value={semester} onChange={e => setSemester(e.target.value)}>
-            <option value="">All semesters</option>
-            {Array.from(index.semesters, ([k, name]) => <option key={k} value={k}>{name}</option>)}
-          </select>}
-          <select className="input" aria-label="Sort snipes by" value={sort} onChange={e => setSort(e.target.value as SnipeSort)}>
-            <option value="recent">Newest first</option>
-            <option value="title">Course A–Z</option>
-            <option value="rating">Highest rated</option>
-          </select>
+          {index.semesters.size > 1 && <span className="snipe-select">
+            <select className="input" aria-label="Filter by semester" value={semester} onChange={e => setSemester(e.target.value)}>
+              <option value="">All semesters</option>
+              {Array.from(index.semesters, ([k, name]) => <option key={k} value={k}>{name}</option>)}
+            </select>
+            <ChevronDownIcon className="snipe-select-chevron" />
+          </span>}
+          <span className="snipe-select">
+            <select className="input" aria-label="Sort snipes by" value={sort} onChange={e => setSort(e.target.value as SnipeSort)}>
+              <option value="recent">Newest first</option>
+              <option value="title">Course A–Z</option>
+              <option value="rating">Highest rated</option>
+            </select>
+            <ChevronDownIcon className="snipe-select-chevron" />
+          </span>
         </div>
         {showWarning && <Link className="snipes-alert-link" to="/settings">
           <span>{pushCheckFailed ? "Couldn’t check seat alerts" : pushStatus === "repair" ? "Reconnect seat alerts" : "Seat alerts are off on this device"}</span>
-          <strong>Settings →</strong>
+          <strong>Settings <ArrowRightIcon /></strong>
         </Link>}
         <div className="snipe-layout">
           <strong>{grouped ? groups.length + (groups.length === 1 ? " course" : " courses") : rows.length + (rows.length === 1 ? " section" : " sections")}</strong>
@@ -269,11 +276,11 @@ export function WatchesPage() {
             <span className="group-count" data-state={open ? "open" : unknown ? "unknown" : "closed"}>
               {open ? open + " open" : unknown ? "Unverified" : "All closed"}
             </span>
-            <span className="group-chevron" aria-hidden="true">⌄</span>
+            <span className="group-chevron" aria-hidden="true"><ChevronDownIcon /></span>
           </button>
           {shown && <>
             <div className="group-actions">
-              <Link to={`/course/${first.course_id}?year=${first.term_year}&code=${first.term_code}#section-heading`}>View all sections →</Link>
+              <Link to={`/course/${first.course_id}?year=${first.term_year}&code=${first.term_code}#section-heading`}>View all sections <ArrowRightIcon /></Link>
               <button className="stop-group" onClick={() => setRemoving(matches)}>Stop these {matches.length} snipes</button>
             </div>
             <div className="section-list">{matches.map(renderCard)}</div>

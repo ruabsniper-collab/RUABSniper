@@ -51,6 +51,20 @@ class PageBoundary extends Component<{children: ReactNode}, {failed: boolean}> {
   }
 }
 
+function TabSkeleton() {
+  return (
+    <div className="tab-skeleton" role="status" aria-label="Loading">
+      <div className="skeleton-row tab-skeleton-title" />
+      <div className="tab-skeleton-chips">
+        <div className="skeleton-row" />
+        <div className="skeleton-row" />
+        <div className="skeleton-row" />
+      </div>
+      <div className="skeleton-row tab-skeleton-card" />
+    </div>
+  );
+}
+
 export default function App() {
   const { pathname, search } = useLocation();
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -88,13 +102,13 @@ export default function App() {
         {!onStackPage && !TABS.some(tab => tab.path === pathname) && <Navigate to="/" replace />}
         {TABS.filter(({ path }) => visitedTabs.has(path) || pathname === path).map(({ path, Page }) => (
           <div key={path} className="page-surface" style={{ display: !onStackPage && pathname === path ? "block" : "none" }}>
-            <Suspense fallback={<div className="skeleton-row" style={{ height: 120 }} />}>
+            <Suspense fallback={<TabSkeleton />}>
               <PageBoundary><Page /></PageBoundary>
             </Suspense>
           </div>
         ))}
         {onStackPage && (
-          <Suspense fallback={<div className="skeleton-row" style={{ height: 120 }} />}>
+          <Suspense fallback={<TabSkeleton />}>
             <div className="page-surface" key={pathname}><PageBoundary><Routes>
               <Route path="/course/:courseId" element={<CourseDetailPage />} />
               <Route path="/register" element={<RegisterPage key={search} />} />
