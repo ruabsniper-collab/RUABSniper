@@ -5,7 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { courseSearchFilter, filterCourseSearch, matchesCourseSearch, matchesProfessorFilters, sortSectionsByRating } from "../../web/src/lib/courseSearch.js";
 import type { Course, ProfessorRmpMatch, SectionWithCourse } from "../../web/src/types/db.js";
 import { filterByAvailability } from "../../web/src/lib/availability.js";
-import { byCatalogOrder, exactCourses } from "../../web/src/lib/courseSearch.js";
+import { byCatalogOrder, exactCourses, rankBySearchRelevance } from "../../web/src/lib/courseSearch.js";
 
 const course = { subject_code: "119", subject_description: "Biological Sciences", course_number: "101", title: "GENERAL BIOLOGY", core_codes: ["NS", "WCd"] } as Course;
 const rating = (num_ratings: number | null, avg_rating = 4.5, confidence = 1) => ({ num_ratings, avg_rating, confidence, match_method: "exact", rmp_first_name: "Alex", rmp_last_name: "Prof", rmp_legacy_id: "123", profile_url: "https://www.ratemyprofessors.com/professor/123" }) as ProfessorRmpMatch;
@@ -76,6 +76,49 @@ test("minimum score and count work together without letting a tiny five-star sam
   assert.equal(matchesProfessorFilters(section([rating(2, 5)]), { minRating: 4, minRatingCount: 10 }), false);
   assert.equal(matchesProfessorFilters(section([rating(30, 3)]), { minRating: 4, minRatingCount: 10 }), false);
   assert.equal(matchesProfessorFilters(section([rating(30, 4.2)]), { minRating: 4, minRatingCount: 10 }), true);
+});
+
+test("relevance ranking puts exact core courses ahead of higher-rated electives and subject matches", () => {
+  const mk = (id: string, title: string, avg: number, subject_description = "Genetics") => ({
+    id, course_id: id, section_number: "01", instructors: ["Prof"],
+    courses: { ...course, title, subject_description },
+    professorRating: rating(20, avg),
+  }) as SectionWithCourse;
+
+  const geneticsRows = [
+    mk("repro", "REPRO GEN COUN", 5.0),
+    mk("honors", "HONORS IN GENETICS", 5.0),
+    mk("research", "RESEARCH IN GENETICS", 4.9),
+    mk("counsel", "GENETIC COUNSELING", 4.8),
+    mk("lab", "GENETICS LAB", 4.0),
+    mk("core-low", "GENETICS", 3.6),
+    mk("core-high", "GENETICS", 4.2),
+  ];
+  const rankedGenetics = rankBySearchRelevance(sortSectionsByRating(geneticsRows), "genetics");
+  assert.deepEqual(
+    rankedGenetics.map(r => r.id),
+    ["core-high", "core-low", "lab", "honors", "research", "counsel", "repro"],
+  );
+
+  const orgoRows = [
+    mk("env", "ENVIRONMENTAL ORGANIC CHEMISTRY", 4.9, "Environmental Sciences"),
+    mk("lab", "ORGANIC CHEMISTRY LAB", 4.5, "Chemistry"),
+    mk("orgo", "ORGANIC CHEMISTRY", 3.2, "Chemistry"),
+  ];
+  assert.deepEqual(
+    rankBySearchRelevance(sortSectionsByRating(orgoRows), "organic chemistry").map(r => r.id),
+    ["orgo", "lab", "env"],
+  );
+  assert.deepEqual(
+    rankBySearchRelevance(sortSectionsByRating(orgoRows), "orgo chemistry").map(r => r.id),
+    ["orgo", "lab", "env"],
+  );
+
+  // Instructor searches stay ordered purely by rating.
+  assert.deepEqual(
+    rankBySearchRelevance(sortSectionsByRating(orgoRows), "soliman").map(r => r.id),
+    ["env", "lab", "orgo"],
+  );
 });
 
 test("best-rated order keeps unrated and uncertain profiles last and does not mutate the original list", () => {

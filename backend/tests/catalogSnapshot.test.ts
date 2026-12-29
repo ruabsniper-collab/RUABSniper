@@ -339,7 +339,9 @@ test("matching cards render before a held seat feed, while availability filters 
         assert.ok(preview.every(section => section.open === null && section.availabilityCheckedAt === null), "Preview must not claim seats are open or closed");
       } finally { release(); }
       const verified = await running;
-      assert.deepEqual(verified.map(section => section.open), [true, false]);
+      // Search ranks "BIOLOGY SEMINAR" (starts with "biology") ahead of "GENERAL BIOLOGY";
+      // empty browse keeps the original tie-break order.
+      assert.deepEqual(verified.map(section => section.open), browse ? [true, false] : [false, true]);
     }
     for (const availability of ["open", "closed"]) {
       let previews = 0;
