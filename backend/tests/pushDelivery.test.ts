@@ -1055,3 +1055,108 @@ test("both senders use the stored custom origin and preserve legacy subscription
     }
   }
 });
+
+test("parallel push starts before directClaim finishes and prevents duplicate re-sends on claim error", async () => {
+  const { createOptimisticPush } = await import("../lib/optimisticPush.js");
+  setup("parallel-push");
+  const w = watches[0];
+  const labelCache = createWorkerLabelCache();
+  labelCache.warm([{ year: w.term_year, code: w.term_code, index: w.index_number }]);
+  // Ensure the label cache has warmed before the opening runs.
+  await labelCache.idle();
+
+  const state = createOptimisticPush();
+  state.setHeartbeatOk();
+  state.setSubscriptions([{
+    device_id: w.device_id,
+    endpoint: `https://push.example.test/${w.device_id}`,
+    p256dh: "test",
+    auth: "test",
+    app_origin: "https://ruab-sniper.vercel.app",
+  }]);
+
+  let releaseClaim!: () => void;
+  const claimGate = new Promise<void>(resolve => { releaseClaim = resolve; });
+  let pushStartedDuringClaim = false;
+  let claimCalls = 0;
+
+  const directClaim = {
+    warm: async () => {},
+    stats: () => ({ claims: claimCalls, reused: claimCalls, failures: 0 }),
+    close: async () => {},
+    claim: async () => {
+      claimCalls++;
+      await claimGate;
+      return {
+        claimed: true,
+        reused: true,
+        subscription: {
+          data: { endpoint: `https://push.example.test/${w.device_id}`, p256dh: "test", auth: "test", app_origin: "https://ruab-sniper.vercel.app" },
+          error: null,
+        },
+      };
+    },
+  };
+
+  onSend = (device) => {
+    if (device === w.device_id && claimCalls === 1) pushStartedDuringClaim = true;
+  };
+  const pollPromise = pollOnce({
+    suppliedFeed: { term: { year: w.term_year, code: w.term_code }, openSet: new Set([w.index_number]), feedMs: 1 },
+    labelCache,
+    warmLabels: false,
+    directClaim,
+    optimisticPush: state,
+  });
+  try {
+    await new Promise(resolve => realSetTimeout(resolve, 15));
+    assert.equal(pushStartedDuringClaim, true, "Push started in parallel before the DB claim resolved");
+  } finally {
+    releaseClaim();
+    await pollPromise;
+  }
+  assert.deepEqual(sends, [w.device_id]);
+
+  // If both directClaim and the REST fallback fail after Apple already accepted
+  // a push, the local sent guard blocks a duplicate on the very next cycle.
+  sends.length = 0;
+  w.last_status = false;
+  w.notified_at = null;
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    const url = String(input);
+    if (url.includes("/watches?") && init?.method === "PATCH") {
+      return new Response(JSON.stringify({ message: "db unavailable" }), { status: 500, headers: { "Content-Type": "application/json" } });
+    }
+    return originalFetch(input, init);
+  };
+  const failingClaim = {
+    warm: async () => {},
+    stats: () => ({ claims: 1, reused: 1, failures: 1 }),
+    close: async () => {},
+    claim: async () => { throw new Error("network blip"); },
+  };
+  try {
+    await pollOnce({
+      suppliedFeed: { term: { year: w.term_year, code: w.term_code }, openSet: new Set([w.index_number]), feedMs: 1 },
+      labelCache,
+      warmLabels: false,
+      directClaim: failingClaim,
+      optimisticPush: state,
+    });
+    assert.equal(sends.length, 1);
+    assert.equal(state.wasRecentlySent(w.id), true);
+
+    // Next cycle while the watch still appears open sends zero duplicate alerts.
+    await pollOnce({
+      suppliedFeed: { term: { year: w.term_year, code: w.term_code }, openSet: new Set([w.index_number]), feedMs: 1 },
+      labelCache,
+      warmLabels: false,
+      directClaim: failingClaim,
+      optimisticPush: state,
+    });
+    assert.equal(sends.length, 1, "No duplicate alert on subsequent cycle after claim failure");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});

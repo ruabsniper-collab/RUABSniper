@@ -48,9 +48,10 @@ import type { WatchRow } from "../lib/pollOnce.js";
 import { createWorkerWatches } from "../lib/workerWatches.js";
 import { SemesterPoller } from "../lib/semesterPoller.js";
 import { fetchOpenIndexes } from "../lib/soc.js";
-import { closePushTransport, preconnectPush, preconnectPushBatch } from "../lib/webPush.js";
+import { closePushTransport, preconnectPush, preconnectPushBatch, rememberPushOrigin } from "../lib/webPush.js";
 import { databaseRevisionConfig } from "../lib/databaseRevision.js";
 import { createDirectClaim, type DirectClaim } from "../lib/directClaim.js";
+import { createOptimisticPush } from "../lib/optimisticPush.js";
 
 const HEARTBEAT_EVERY = 60;
 
@@ -95,18 +96,40 @@ async function main() {
   const deliveryPool = new DeliveryPool();
   const watchSync = createWorkerWatches();
   const health = new WorkerHealth();
+  const optimisticPush = process.env.POLL_STANDBY === "true" ? createOptimisticPush() : undefined;
   const ping = heartbeatUrl(process.env.WORKER_HEARTBEAT_URL);
   if (process.env.WORKER_HEARTBEAT_URL && !ping) console.warn("[health] invalid monitor URL, monitoring disabled");
   const stopMonitor = ping ? startMonitor(health, ping) : undefined;
-  // Independent of seat history and notification delivery. Never block the feed.
-  const standby = process.env.POLL_STANDBY === "true" ? setInterval(async () => {
+  const refreshStandby = async () => {
     if (!health.ready(Date.now())) return;
     try {
-      const {data,error} = await supabaseAdmin.rpc("poll_primary_ready", {renew:true})
+      const { data, error } = await supabaseAdmin.rpc("poll_primary_ready", { renew: true })
         .abortSignal(AbortSignal.timeout(5000));
       if (error || data !== true) throw new Error();
-    } catch { console.warn("[health] backup may be polling: heartbeat failed"); }
-  }, 60_000) : undefined;
+      optimisticPush?.setHeartbeatOk();
+    } catch {
+      optimisticPush?.clearHeartbeat();
+      console.warn("[health] backup may be polling: heartbeat failed");
+      return;
+    }
+    if (optimisticPush) {
+      try {
+        const { data, error } = await supabaseAdmin.from("push_subscriptions")
+          .select("device_id,endpoint,p256dh,auth,app_origin")
+          .abortSignal(AbortSignal.timeout(5000));
+        if (!error && Array.isArray(data)) {
+          optimisticPush.setSubscriptions(data);
+          for (const row of data) rememberPushOrigin(row.device_id, row.endpoint);
+        }
+      } catch { /* Keep previous valid entries until TTL expires. */ }
+    }
+  };
+  let standbyBooted = false;
+  // Independent of seat history and notification delivery. Never block the feed.
+  const standby = process.env.POLL_STANDBY === "true" ? setInterval(() => {
+    void refreshStandby();
+  }, 45_000) : undefined;
+  if (optimisticPush) console.log("[poll-worker] guarded parallel push enabled (45s standby lease + fresh subscription cache)");
   if (ping) console.log("[health] external monitoring enabled");
   const history = process.env.SEAT_HISTORY_ENABLED === "true" ? new SeatObservations(async batch => {
     const { error } = await supabaseAdmin.from("seat_openings").upsert(batch)
@@ -139,7 +162,7 @@ async function main() {
       // Use the current shared snapshot; this callback performs no watch-list/revision read.
       // Every send and closure still needs its exact atomic database claim.
       const result = await pollOnce({ suppliedFeed: { term, openSet, feedMs },
-        labelCache, warmLabels: false, deliveryPool, directClaim, onOpening: preconnectPush, onOpeningBatch: preconnectPushBatch, watchHints,
+        labelCache, warmLabels: false, deliveryPool, directClaim, optimisticPush, onOpening: preconnectPush, onOpeningBatch: preconnectPushBatch, watchHints,
         watchSource: {
           // Snapshot membership. Claims replace watch objects in the live array.
           read: async () => watchHints.slice(),
@@ -152,6 +175,10 @@ async function main() {
         },
       });
       health.success(term, observedAt);
+      if (optimisticPush && !standbyBooted && health.ready(observedAt)) {
+        standbyBooted = true;
+        void refreshStandby();
+      }
       history?.observe(term, openSet, observedAt);
       if (result.closedAgain > 0) console.log(`[poll-worker] ${result.closedAgain} watch(es) closed again`);
       // Dispatch openings before warming public metadata, across the full watch set.
