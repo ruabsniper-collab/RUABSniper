@@ -29,8 +29,44 @@
 .snipe-filters button[aria-pressed="true"] strong { color: inherit; }
 .snipe-toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; align-items: center; }
 .snipe-toolbar .search-field { flex: 1 1 235px; min-width: 0; }
-.snipe-toolbar select.input { flex: 1 1 130px; width: auto; max-width: 100%; font-size: 16px; padding-inline: 8px; }
+.snipe-select {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 1 1 130px;
+  min-width: 0;
+}
+.snipe-select select.input {
+  width: 100%;
+  max-width: 100%;
+  min-height: 46px;
+  font-size: 16px;
+  font-weight: 500;
+  border-radius: 12px;
+  padding-inline: 12px 34px;
+  appearance: none;
+  -webkit-appearance: none;
+  background: var(--card-bg);
+  cursor: pointer;
+}
+.snipe-select-chevron {
+  position: absolute;
+  inset-inline-end: 11px;
+  width: 15px;
+  height: 15px;
+  color: var(--muted);
+  pointer-events: none;
+}
 .snipe-toolbar .search-input { width: 100%; margin: 0; min-height: 46px; }
+.snipes-alert-link strong, .group-actions a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.snipes-alert-link strong .ui-icon-arrow, .group-actions a .ui-icon-arrow {
+  width: 14px;
+  height: 14px;
+}
 .snipes-alert-link {
   display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
   gap: 6px; background: var(--card-bg); border-radius: 12px; padding: 12px;

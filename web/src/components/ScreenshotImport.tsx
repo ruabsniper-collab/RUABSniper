@@ -149,7 +149,7 @@ export function ScreenshotImport({ scheduleId, visible, onImported }: { schedule
         <img
           src={imageUrl}
           alt="Schedule screenshot preview"
-          style={{ width: "100%", maxHeight: 200, objectFit: "contain", borderRadius: 8, background: "#eaeef2" }}
+          style={{ width: "100%", maxHeight: 200, objectFit: "contain", borderRadius: 10, background: "var(--bg)", border: "1px solid var(--border)" }}
         />
       )}
 

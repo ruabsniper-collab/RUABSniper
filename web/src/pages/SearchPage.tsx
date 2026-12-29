@@ -27,7 +27,7 @@ import { buildCatalogOptions, getCatalogOptions, type CatalogOptions } from "../
 import { cachedCatalogSnapshot, catalogRefreshDelay, warmCatalogSnapshot, onCatalogChange, usingSavedCatalog } from "../lib/catalogSnapshot";
 import { loadGradeSummaries } from "../lib/gradeSummaries";
 import { PageHeader } from "../components/PageHeader";
-import { SearchIcon, TargetIcon } from "../components/icons";
+import { CloseIcon, SearchIcon, TargetIcon } from "../components/icons";
 import "./search.css";
 
 function sectionLabel(section: SectionWithCourse): string {
@@ -384,7 +384,7 @@ export function SearchPage() {
           inputMode="search" enterKeyHint="search" autoComplete="off" autoCapitalize="off" spellCheck={false}
           value={rawQuery} onChange={event => setQuery(event.target.value)}
           onKeyDown={event => { if (event.key === "Escape") setQuery(""); }} />
-        {rawQuery && <button type="button" className="search-clear" aria-label="Clear search" onClick={() => { setQuery(""); input.current?.focus(); }}>×</button>}
+        {rawQuery && <button type="button" className="search-clear" aria-label="Clear search" onClick={() => { setQuery(""); input.current?.focus(); }}><CloseIcon /></button>}
       </form>
       <SearchControls value={filters} onChange={updateFilters} onDone={showResults}
         options={catalogOptions} optionsLoading={optionsLoading} optionsError={optionsError} onRetryOptions={retryOptions}

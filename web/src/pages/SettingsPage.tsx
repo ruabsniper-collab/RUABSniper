@@ -8,7 +8,7 @@ import { showToast } from "../lib/toast";
 import { APP_VERSION } from "../lib/appVersion";
 import { PageHeader } from "../components/PageHeader";
 import { Sheet } from "../components/Sheet";
-import { CheckIcon } from "../components/icons";
+import { CheckIcon, ChevronRightIcon } from "../components/icons";
 import "./settings.css";
 
 const copies: Record<PushStatus, [string, string]> = {
@@ -222,7 +222,7 @@ export function SettingsPage() {
             {activeExtra && <span className="theme-swatch-dot" aria-hidden="true"
               style={{ background: `linear-gradient(135deg, ${activeExtra.card} 48%, ${activeExtra.accent} 48%)` }} />}
             <span>{activeExtra ? activeExtra.label : `${extraThemes.length} themes`}</span>
-            <span className="theme-gallery-chevron" aria-hidden="true">›</span>
+            <span className="theme-gallery-chevron" aria-hidden="true"><ChevronRightIcon /></span>
           </span>
         </button>
         <p className="hint">{themeHints[theme] ?? "System uses Light or OLED based on your device setting."}</p>

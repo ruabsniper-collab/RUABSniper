@@ -3,6 +3,7 @@ import { useLocation } from "react-router-dom";
 import { enablePush, optedOutOfPush } from "../lib/push";
 import { usePushStatus } from "../lib/usePushStatus";
 import { Link } from "react-router-dom";
+import { CloseIcon } from "./icons";
 
 const DISMISS_KEY = "ruabsniper:notifPromptDismissed";
 
@@ -20,7 +21,7 @@ export function NotificationPrompt() {
   const reconnect = status === "repair";
   if (connected && status === "subscribed") return <div className="alert-help">
     <p role="status">Seat alerts enabled. <Link to="/settings" onClick={() => setConnected(false)}>Test on this device</Link></p>
-    <button type="button" aria-label="Dismiss confirmation" onClick={() => setConnected(false)}>×</button>
+    <button type="button" aria-label="Dismiss confirmation" onClick={() => setConnected(false)}><CloseIcon /></button>
   </div>;
   if (hidden || !status || status === "subscribed" || optedOutOfPush()) return null;
   const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
@@ -51,7 +52,7 @@ export function NotificationPrompt() {
           <li>Choose Allow, then send a test from Settings.</li>
         </ol> : <p>{status === "denied" ? "Allow notifications for RUAB in your browser and device settings." : "Open RUAB in a browser that supports notifications."} <Link to="/settings">Check alert settings</Link></p>}
       </details>
-      <button type="button" aria-label="Dismiss alert help" onClick={handleDismiss}>×</button>
+      <button type="button" aria-label="Dismiss alert help" onClick={handleDismiss}><CloseIcon /></button>
     </div>;
   }
   return (

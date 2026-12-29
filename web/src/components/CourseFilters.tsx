@@ -5,7 +5,7 @@ import { DAY_LABELS, formatMilitaryTime, parseTimeToMilitary } from "../lib/time
 import type { CatalogOptions } from "../lib/catalogOptions";
 import type { ScheduleSet } from "../lib/schedule";
 import type { AvailabilityFilter } from "../lib/availability";
-import { SettingsIcon, StarIcon } from "./icons";
+import { ChevronDownIcon, CloseIcon, SettingsIcon, StarIcon } from "./icons";
 
 export type CourseFilterValues = {
   availability: AvailabilityFilter;
@@ -89,7 +89,7 @@ export function CourseFilters({ value: v, onChange, onDone, options, optionsLoad
     </fieldset>
     </div>
     {collapsed && selected.length > 0 && <div className="applied-filters" role="group" aria-label="Applied filters">
-      {selected.map(({ label, remove }) => <button key={label} aria-label={`Remove ${label} filter`} onClick={() => onChange(remove)}><span>{label}</span> ×</button>)}
+      {selected.map(({ label, remove }) => <button key={label} aria-label={`Remove ${label} filter`} onClick={() => onChange(remove)}><span>{label}</span> <CloseIcon /></button>)}
     </div>}
     <div id="search-refinements" hidden={collapsed}>
     <div className="discovery-refinements">
@@ -111,7 +111,7 @@ export function CourseFilters({ value: v, onChange, onDone, options, optionsLoad
         </select>
       </label>
       <details className="core-disclosure">
-        <summary><span>Core requirements</span><small>{v.coreCodes.length ? v.coreCodes.join(", ") : "Any core"}</small><span className="disclosure-chevron" aria-hidden="true">⌄</span></summary>
+        <summary><span>Core requirements</span><small>{v.coreCodes.length ? v.coreCodes.join(", ") : "Any core"}</small><span className="disclosure-chevron" aria-hidden="true"><ChevronDownIcon /></span></summary>
         <fieldset className="core-picker"><legend className="visually-hidden">Choose core requirements</legend>
         {optionsLoading ? <div className="core-loading" role="status">Loading core codes…</div> :
           <div className="core-code-grid">{options.cores.map(core => <button key={core.code} className={`core-code ${core.code.length > 4 ? "core-code-long" : ""} ${v.coreCodes.includes(core.code) ? "selected" : ""}`}

@@ -16,6 +16,7 @@ import { byProfessor } from "../lib/courseDetail";
 import { GradeHistory } from "../components/GradeHistory";
 import { gradeCourseCode } from "../lib/gradeHistory";
 import { SeatHistory } from "../components/SeatHistory";
+import { ChevronLeftIcon } from "../components/icons";
 import { usingSavedCatalog } from "../lib/catalogSnapshot";
 import { PageHeader } from "../components/PageHeader";
 import { ArrowDownIcon, CheckIcon } from "../components/icons";
@@ -115,7 +116,7 @@ export function CourseDetailPage() {
 
   return (
     <div>
-      <Link className="back-link" to="/">← All courses</Link>
+      <Link className="back-link" to="/"><ChevronLeftIcon /> All courses</Link>
       {error && <p className="error-text" role="alert">Couldn’t refresh sections. <button className="filter-reset" onClick={refresh}>Retry</button></p>}
 
       {loading && sections.length === 0 && (
