@@ -33,6 +33,35 @@ const subjectAliases = new Map(Object.entries({
   ece: "332", mae: "650", bio: "119", psych: "830", stat: "960", stats: "960",
   iti: "547", fin: "390", bme: "125", bait: "136", hrm: "533"
 }));
+// Rutgers chemistry titles omit "I"/"II", so map student sequence nicknames to
+// the exact verified course numbers (primary lecture first, honors/engineering second).
+type SequenceTarget = { subject: string; number: string; tier: number };
+const ORGO_1: SequenceTarget[] = [{ subject: "160", number: "307", tier: 0 }, { subject: "160", number: "315", tier: 1 }];
+const ORGO_2: SequenceTarget[] = [{ subject: "160", number: "308", tier: 0 }, { subject: "160", number: "316", tier: 1 }];
+const GEN_CHEM_1: SequenceTarget[] = [
+  { subject: "160", number: "161", tier: 0 },
+  { subject: "160", number: "159", tier: 1 },
+  { subject: "160", number: "163", tier: 1 },
+];
+const GEN_CHEM_2: SequenceTarget[] = [
+  { subject: "160", number: "162", tier: 0 },
+  { subject: "160", number: "160", tier: 1 },
+  { subject: "160", number: "164", tier: 1 },
+];
+const sequenceAliases = new Map<string, SequenceTarget[]>([
+  ["organic 1", ORGO_1],
+  ["organic chemistry 1", ORGO_1],
+  ["organic 2", ORGO_2],
+  ["organic chemistry 2", ORGO_2],
+  ["general chemistry 1", GEN_CHEM_1],
+  ["chemistry 1", GEN_CHEM_1],
+  ["general chemistry 2", GEN_CHEM_2],
+  ["chemistry 2", GEN_CHEM_2],
+]);
+function sequenceTargets(query: string): SequenceTarget[] | undefined {
+  const key = words(query).join(" ");
+  return sequenceAliases.get(key);
+}
 function courseNumberParts(query: string) {
   const numeric = query.match(/^(?:(\d{2})[\s:-]+)?(\d{3})[\s:-]+(\d{3})$/);
   if (numeric) {
@@ -79,6 +108,13 @@ export function createCourseSearch(query: string, scope: SearchScope = "all", al
       const { unit, subject, number } = parts;
       return course => unit ? course.course_string === `${unit}:${subject}:${number}`
         : course.subject_code === subject && course.course_number === number;
+    }
+    const seq = sequenceTargets(query);
+    if (seq) {
+      const match = (course: Course) => seq.some(t => course.subject_code === t.subject && course.course_number === t.number);
+      if (recent.size >= 10) recent.delete(recent.keys().next().value!);
+      recent.set(key, match);
+      return match;
     }
   }
   const broaden=canBroadenCourseSearch(query,scope);
@@ -191,7 +227,8 @@ export function filterCourseSearch<T extends {courses:Course; instructors?: stri
   // Aliases like mgmt → management can change the leading characters.
   const index = /^[a-z]{2}/i.test(query.trim()) && !/\d/.test(query) &&
     words(query)[0]?.startsWith(prefix) ? localPrefixes.get(rows) : null;
-  const candidates = index ? (index.get(prefix) ?? []) as T[] : rows;
+  const seq = scope === "all" ? sequenceTargets(query) : undefined;
+  const candidates = !seq && index ? (index.get(prefix) ?? []) as T[] : rows;
   const exact=candidates.filter(row=>strict(row.courses) || (scope === "all" && row.instructors?.some(professor)));
   if(exact.length || !canBroadenCourseSearch(query,scope))return exact;
   const tolerant=createCourseSearch(query,scope);
@@ -225,6 +262,11 @@ export function courseSearchTier(course: Course, query: string): number {
   const q = query.trim().toLowerCase();
   const qWords = words(query);
   if (!q || !qWords.length) return 0;
+  const seq = sequenceTargets(query);
+  if (seq) {
+    const hit = seq.find(t => course.subject_code === t.subject && course.course_number === t.number);
+    if (hit) return hit.tier;
+  }
   const tWords = courseTitleWords(course);
   if (tWords.length === qWords.length && qWords.every((w, i) => tWords[i] === w)) return 0;
   if (tWords.length > qWords.length && qWords.every((w, i) => tWords[i] === w)) return 1;
@@ -278,6 +320,8 @@ export function courseSearchFilter(query: string, scope: SearchScope): string {
   if (scope === "core") return core;
   const parts = courseNumberParts(q.toLowerCase());
   if (parts) return `and(subject_code.eq.${parts.subject},course_number.eq.${parts.number})`;
+  const seq = sequenceTargets(q);
+  if (seq) return seq.map(t => `and(subject_code.eq.${t.subject},course_number.eq.${t.number})`).join(",");
   if (/^\d{1,3}$/.test(q)) return `${subject},course_number.eq.${q}`;
   return `title.ilike.${pattern},subject_description.ilike.${pattern},raw->>listing_titles.ilike.${pattern},${core}`;
 }
