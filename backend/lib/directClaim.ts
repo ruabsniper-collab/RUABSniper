@@ -54,6 +54,8 @@ type PoolClientLike = {
   release(destroy?: boolean | Error): void;
 };
 
+const CLAIM_POOL_SIZE = 4;
+
 export function createDirectClaim(
   config: PoolConfig,
   makePool: (settings: PoolConfig) => PoolLike = settings => new Pool(settings) as unknown as PoolLike,
@@ -61,7 +63,7 @@ export function createDirectClaim(
   const pool = makePool({
     ...config,
     application_name: "ruab-alert-claim",
-    max: 4,
+    max: CLAIM_POOL_SIZE,
     // Keep idle TLS connections open so openings don't pay cold handshakes.
     idleTimeoutMillis: 0,
     keepAlive: true,
@@ -76,24 +78,53 @@ export function createDirectClaim(
   let claims = 0;
   let reusedCount = 0;
   let failures = 0;
+  let activeClaims = 0;
+  let warming: Promise<void> | undefined;
   let closed = false;
 
   const warm = async () => {
-    if (closed) return;
-    let client: PoolClientLike | undefined;
-    try {
-      client = await pool.connect();
-      await client.query("select 1");
-      seenClients.add(client);
-      client.release();
-    } catch {
-      client?.release(true);
-    }
+    if (closed || activeClaims > 0) return;
+    if (warming) return warming;
+    // Acquire all slots before releasing so pg.Pool opens distinct connections
+    // instead of handing back the first connection four times.
+    warming = (async () => {
+      const acquired: { client: PoolClientLike; ok: boolean }[] = [];
+      try {
+        const results = await Promise.allSettled(
+          Array.from({ length: CLAIM_POOL_SIZE }, async () => {
+            const client = await pool.connect();
+            if (closed) {
+              client.release(true);
+              return;
+            }
+            const item = { client, ok: false };
+            acquired.push(item);
+            try {
+              await client.query("select 1");
+              if (!closed) {
+                seenClients.add(client);
+                item.ok = true;
+              }
+            } catch {
+              // Destroy broken sockets in finally so the next attempt reconnects cleanly.
+            }
+          }),
+        );
+        void results;
+      } finally {
+        for (const { client, ok } of acquired) {
+          client.release(ok && !closed ? undefined : true);
+        }
+        warming = undefined;
+      }
+    })();
+    return warming;
   };
 
   const claim = async (watch: WatchRow, claimedAt: string): Promise<DirectClaimResult> => {
     if (closed) throw new Error("Direct claim pool closed");
     claims++;
+    activeClaims++;
     let client: PoolClientLike | undefined;
     let queryError: unknown;
     try {
@@ -124,6 +155,8 @@ export function createDirectClaim(
         client = undefined;
       }
       throw queryError;
+    } finally {
+      activeClaims--;
     }
   };
 
