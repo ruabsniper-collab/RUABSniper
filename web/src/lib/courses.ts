@@ -6,7 +6,7 @@ import { checkConflict, type ScheduleBlock } from "./schedule";
 import { militaryToMinutes } from "./time";
 import { listWatches } from "./watches";
 import { applyAvailability, filterByAvailability, getAvailability, verifyAvailability, type AvailabilityFilter } from "./availability";
-import { byCatalogOrder, courseSearchFilter, matchesCatalogFilters, filterCourseSearch, canBroadenCourseSearch, matchesProfessorFilters, sortSectionsByRating, type SearchScope } from "./courseSearch";
+import { byCatalogOrder, courseSearchFilter, matchesCatalogFilters, filterCourseSearch, rankBySearchRelevance, canBroadenCourseSearch, matchesProfessorFilters, sortSectionsByRating, type SearchScope } from "./courseSearch";
 import { filterAndSortByGpa, loadGradeSummaries } from "./gradeSummaries";
 import { loadProfessorRatings } from "./professorRatings";
 import { cachedIndex, cachedBrowseOrder, cachedSectionSnapshot, cachedCourseSnapshot, warmCatalogSnapshot, joinCatalogLoad } from "./catalogSnapshot";
@@ -313,6 +313,9 @@ async function matchSections(filters: SearchFilters, signal: AbortSignal, snapsh
     sections = sections.filter(section => matchesProfessorFilters(section, filters));
   if (filters.sortByRating || filters.sortByGpa) sections = sortSectionsByRating(sections);
   if (gradeSummaries && filters.sortByGpa) sections = filterAndSortByGpa(sections, gradeSummaries, undefined, true);
+  // Keep exact and stronger title matches ahead of research, honors, or subject-only
+  // listings while preserving RMP/GPA order within each relevance tier.
+  if (q && scope === "all" && !/^\d{4,6}$/.test(q)) sections = rankBySearchRelevance(sections, q);
 
   return sections;
 }

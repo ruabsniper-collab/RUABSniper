@@ -203,6 +203,51 @@ export function filterCourseSearch<T extends {courses:Course; instructors?: stri
   return rows.filter(row => row.instructors?.some(similarName));
 }
 
+const titleWordCache = new WeakMap<Course, string[]>();
+function courseTitleWords(course: Course): string[] {
+  let cached = titleWordCache.get(course);
+  if (!cached) {
+    cached = words(course.title);
+    titleWordCache.set(course, cached);
+  }
+  return cached;
+}
+
+/**
+ * Lower score = stronger match to the typed query:
+ * 0: exact title match (e.g. "GENETICS", "ORGANIC CHEMISTRY")
+ * 1: title starts with the query words (e.g. "ORGANIC CHEMISTRY I/LAB")
+ * 2: title contains all query words (e.g. "ENVIRONMENTAL ORGANIC CHEMISTRY", "HONORS IN GENETICS")
+ * 3: title contains query as a prefix/phrase (e.g. "GENETIC COUNSELING")
+ * 4: subject-only, fuzzy typo, or instructor match
+ */
+export function courseSearchTier(course: Course, query: string): number {
+  const q = query.trim().toLowerCase();
+  const qWords = words(query);
+  if (!q || !qWords.length) return 0;
+  const tWords = courseTitleWords(course);
+  if (tWords.length === qWords.length && qWords.every((w, i) => tWords[i] === w)) return 0;
+  if (tWords.length > qWords.length && qWords.every((w, i) => tWords[i] === w)) return 1;
+  if (qWords.every(qw => tWords.includes(qw))) return 2;
+  if (phraseAtWord(course.title.toLowerCase(), q) || qWords.every(qw => tWords.some(tw => tw.startsWith(qw) || (qw.length >= 5 && tw.length >= 5 && qw.startsWith(tw))))) return 3;
+  return 4;
+}
+
+/** Stable sort by match relevance while preserving rating/GPA order within each tier. */
+export function rankBySearchRelevance<T extends { courses: Course }>(rows: T[], query: string): T[] {
+  if (rows.length < 2 || !query.trim()) return rows;
+  const tiers = new Map<Course, number>();
+  const getTier = (course: Course) => {
+    let tier = tiers.get(course);
+    if (tier === undefined) {
+      tier = courseSearchTier(course, query);
+      tiers.set(course, tier);
+    }
+    return tier;
+  };
+  return [...rows].sort((a, b) => getTier(a.courses) - getTier(b.courses));
+}
+
 export function sortSectionsByRating(sections: SectionWithCourse[], tieBreak?: (a: SectionWithCourse, b: SectionWithCourse) => number): SectionWithCourse[] {
   const score = (section: SectionWithCourse) => {
     const rating = section.professorRating;
