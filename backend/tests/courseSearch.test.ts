@@ -121,6 +121,42 @@ test("relevance ranking puts exact core courses ahead of higher-rated electives 
   );
 });
 
+test("Rutgers chemistry sequence nicknames resolve to exact course numbers", () => {
+  const chem = (course_number: string, title: string, avg = 3.5) => ({
+    id: `160:${course_number}`, course_id: `160:${course_number}`, section_number: "01", instructors: ["Prof"],
+    courses: { ...course, subject_code: "160", subject_description: "Chemistry", course_number, title },
+    professorRating: rating(20, avg),
+  }) as SectionWithCourse;
+  const rows = [
+    chem("159", "GEN CHEM FOR ENGRS", 4.9),
+    chem("160", "GEN CHEM FOR ENGRS", 4.9),
+    chem("161", "GENERAL CHEMISTRY", 3.5),
+    chem("162", "GENERAL CHEMISTRY", 3.4),
+    chem("163", "HONORS GENERAL CHEM", 4.8),
+    chem("164", "HONORS GENERAL CHEM", 4.8),
+    chem("307", "ORGANIC CHEMISTRY", 3.2),
+    chem("308", "ORGANIC CHEMISTRY", 3.1),
+    chem("315", "HONORS ORGANIC CHEM", 4.7),
+    chem("316", "HONORS ORGANIC CHEM", 4.7),
+    chem("309", "ORGANIC CHEM LAB", 4.0),
+  ];
+
+  for (const q of ["orgo chem 1", "orgo 1", "orgo1", "organic chem i", "organic chemistry 1"]) {
+    assert.deepEqual(rankBySearchRelevance(filterCourseSearch(rows, q), q).map(r => r.id), ["160:307", "160:315"], q);
+  }
+  for (const q of ["orgo chem 2", "orgo 2", "orgo2", "organic chem ii", "organic chemistry 2"]) {
+    assert.deepEqual(rankBySearchRelevance(filterCourseSearch(rows, q), q).map(r => r.id), ["160:308", "160:316"], q);
+  }
+  for (const q of ["gen chem 1", "gen chem i", "general chemistry 1", "chem 1"]) {
+    assert.deepEqual(rankBySearchRelevance(filterCourseSearch(rows, q), q).map(r => r.id), ["160:161", "160:159", "160:163"], q);
+  }
+  for (const q of ["gen chem 2", "gen chem ii", "general chemistry 2", "chem 2"]) {
+    assert.deepEqual(rankBySearchRelevance(filterCourseSearch(rows, q), q).map(r => r.id), ["160:162", "160:160", "160:164"], q);
+  }
+
+  assert.equal(courseSearchFilter("orgo chem 2", "all"), "and(subject_code.eq.160,course_number.eq.308),and(subject_code.eq.160,course_number.eq.316)");
+});
+
 test("best-rated order keeps unrated and uncertain profiles last and does not mutate the original list", () => {
   const row = (id: string, match: ProfessorRmpMatch | null) => ({ id, professorRating: match }) as SectionWithCourse;
   const input = [row("unrated", null), row("good", rating(50, 4)), row("uncertain", rating(20, 5, 0.4)),
