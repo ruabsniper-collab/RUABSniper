@@ -22,6 +22,7 @@ import { SectionLabelCache, type SectionLabelEntry } from "./sectionLabels.js";
 import { readWatchPages } from "../../web/server/watchPages.js";
 import type { DeliveryPool } from "./deliveryPool.js";
 import type { DirectClaim } from "./directClaim.js";
+import type { OptimisticPushState } from "./optimisticPush.js";
 
 const closeConfirmations = new CloseConfirmationState();
 
@@ -104,6 +105,7 @@ export type PollResult = {
 
 export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: SectionLabelCache; deliveryPool?: DeliveryPool;
   directClaim?: DirectClaim;
+  optimisticPush?: OptimisticPushState;
   onOpening?: (deviceId: string) => void;
   onOpeningBatch?: (deviceIds: string[]) => void;
   suppliedFeed?: { term: Term; openSet: Set<string>; feedMs: number }; warmLabels?: boolean;
@@ -190,6 +192,7 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
         // Open + null notified_at means a previous delivery failed. Back off
         // that device without slowing feed checks or other devices' alerts.
         if (w.last_status && !canRetryPush(w.device_id)) return;
+        if (options.optimisticPush?.wasRecentlySent(w.id)) return;
         const timing = new AlertTiming(detectedAt);
         const cachedLabel = options.labelCache?.get({ year: w.term_year, code: w.term_code, index: w.index_number });
         // closed -> open: notify just this watch's device, right away.
@@ -220,6 +223,109 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
           claim = w.notified_at === null ? claim.is("notified_at", null) : claim.eq("notified_at", w.notified_at);
           return measureSupabaseConnection(() => claim.select("id").abortSignal(AbortSignal.timeout(10_000)));
         };
+
+        // Only overlap push with the DB claim when the primary standby lease is
+        // confirmed fresh, it is a brand-new closed->open flip, the label is
+        // cached, and we hold a fresh in-memory subscription for this device.
+        const optimisticSub = options.optimisticPush && !w.last_status && cachedLabel !== undefined &&
+          options.optimisticPush.isPrimaryReady() && canRetryPush(w.device_id)
+          ? options.optimisticPush.getSubscription(w.device_id)
+          : null;
+        if (optimisticSub && cachedLabel !== undefined) {
+          const payload = {
+            title: "A seat opened up!",
+            body: cachedLabel,
+            url: `/register?index=${w.index_number}&label=${encodeURIComponent(cachedLabel)}&year=${w.term_year}&code=${w.term_code}`,
+          };
+          let pushDoneMs: number | undefined;
+          const runClaim = async () => {
+            if (options.directClaim) {
+              const direct = await timing.measure("claim", () => options.directClaim!.claim(w, claimedAt).then(
+                value => ({ ok: true as const, value }),
+                error => ({ ok: false as const, error }),
+              ));
+              if (direct.ok) {
+                const sub = direct.value.subscription;
+                if (sub) {
+                  rememberPushOrigin(w.device_id, sub.data?.endpoint);
+                  options.optimisticPush?.updateSubscription(w.device_id, sub.data ?? null);
+                }
+                return {
+                  claimed: direct.value.claimed ? [{ id: w.id }] : [],
+                  claimErr: null as unknown,
+                  claimConnection: { reused: direct.value.reused, transport: "database" as const },
+                };
+              }
+            }
+            const rest = await timing.measure("claim", runRestClaim);
+            return {
+              claimed: rest.value.data,
+              claimErr: rest.value.error,
+              claimConnection: rest.connection ? { ...rest.connection, transport: "rest" as const } : { reused: false, transport: "rest" as const },
+            };
+          };
+          const [claimOutcome, delivery] = await Promise.all([
+            runClaim().catch(error => ({ claimed: null as { id: string }[] | null, claimErr: error as unknown, claimConnection: undefined })),
+            timing.measure("push", async () => {
+              const res = await sendPushToDevice(w.device_id, payload, { data: optimisticSub, error: null });
+              pushDoneMs = Math.max(0, Math.round(performance.now() - detectedAt));
+              return res;
+            }),
+          ]);
+          const { claimed, claimErr, claimConnection } = claimOutcome;
+          const logParallel = (outcome: Parameters<AlertTiming["summary"]>[0], extra: Record<string, unknown> = {}) =>
+            console.log(`[alert-timing] ${JSON.stringify({ runtime: "worker", year: w.term_year, term: w.term_code, index: w.index_number, labelCached: true, subscriptionPrefetched: true, parallelPush: true, ...(pushDoneMs !== undefined ? { pushDoneMs } : {}), ...(claimConnection ? { claimConnection } : {}), ...extra, ...timing.summary(outcome) })}`);
+          if (delivery === "skipped") {
+            options.optimisticPush?.updateSubscription(w.device_id, null);
+          }
+          if (claimErr) {
+            if (delivery === "sent") {
+              // Suppress local re-sends immediately, then best-effort persist
+              // the claim via REST so no later poll cycle can send a duplicate.
+              options.optimisticPush?.markSent(w.id);
+              options.watchSource?.put({ ...w, last_status: true, notified_at: claimedAt });
+              opened++;
+              openedLabels.push(`${cachedLabel} (device ${w.device_id})`);
+              if (options.deliveryPool) console.log(`[poll-worker] OPENED: ${cachedLabel} (device ${w.device_id})`);
+              let claimRecovered = false;
+              try {
+                const retry = await runRestClaim();
+                claimRecovered = !retry.value.error;
+              } catch { claimRecovered = false; }
+              logParallel("accepted", { claimRecovered });
+              return;
+            }
+            options.watchSource?.invalidate();
+            logParallel("claim-error");
+            throw claimErr;
+          }
+          if (claimed && claimed.length > 0) {
+            options.watchSource?.put({ ...w, last_status: true, notified_at: claimedAt });
+            opened++;
+            openedLabels.push(`${cachedLabel} (device ${w.device_id})`);
+            if (options.deliveryPool) console.log(`[poll-worker] OPENED: ${cachedLabel} (device ${w.device_id})`);
+            logParallel(delivery === "sent" ? "accepted" : delivery);
+            if (delivery === "retry") {
+              const { data: released, error } = await supabaseAdmin.from("watches")
+                .update({ notified_at: null })
+                .eq("id", w.id).eq("last_status", true).eq("notified_at", claimedAt).select("id").abortSignal(AbortSignal.timeout(10_000));
+              if (error) { options.watchSource?.invalidate(); throw error; }
+              if (released?.length) options.watchSource?.put({ ...w, last_status: true, notified_at: null });
+              else options.watchSource?.invalidate();
+            }
+          } else {
+            options.watchSource?.invalidate();
+            if (delivery === "sent") {
+              options.optimisticPush?.markSent(w.id);
+              console.warn(`[poll-worker] optimistic push accepted without claim for watch ${w.id} (device ${w.device_id})`);
+              logParallel("accepted", { claimWon: false });
+            } else {
+              logParallel(delivery);
+            }
+          }
+          return;
+        }
+
         let claimed: { id: string }[] | null = null;
         let claimErr: unknown = null;
         let claimConnection: { reused: boolean; transport?: "database" | "rest" } | undefined;
@@ -296,7 +402,10 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
         const { data: closed, error } = await closing.select("id").abortSignal(AbortSignal.timeout(10_000));
         if (error) { options.watchSource?.invalidate(); throw error; }
         closedAgain += closed?.length ?? 0;
-        if (closed?.length) options.watchSource?.put({ ...w, last_status: false, notified_at: null });
+        if (closed?.length) {
+          options.optimisticPush?.forgetSent(w.id);
+          options.watchSource?.put({ ...w, last_status: false, notified_at: null });
+        }
         else options.watchSource?.invalidate();
       }
     }
