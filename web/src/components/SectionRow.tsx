@@ -1,3 +1,4 @@
+import { sectionProfessors } from "../lib/sectionProfessors";
 import { PreviewContext } from "../lib/preview";
 import { useContext, useRef, useState } from "react";
 import { showToast } from "../lib/toast";
@@ -42,6 +43,7 @@ export function SectionRow({
   const watchLabel = isWatched === undefined ? "Checking snipes…" : isWatched ? <><CheckIcon /> Sniped</> : "Notify me";
   const open = useVerifiedOpen(section);
   const credits = creditsLabel(section.courses.credits);
+  const professors = sectionProfessors(section);
   const webRegUrl = buildWebRegUrl(section.index_number, { year: section.term_year, code: section.term_code });
 
   return (
@@ -71,9 +73,9 @@ export function SectionRow({
       <div className="section-score-grid">
         <GradeBadge section={section} />
         <div className="section-rmp-grid">
-          {section.instructors.length ? section.instructors.map((name, i) => (
-            <RatingBadge key={`${name}-${i}`} tile unavailable={section.ratingsUnavailable}
-              name={name} rating={section.professorRatings?.[i] ?? null} />
+          {professors.length ? professors.map(({ name, rating }) => (
+            <RatingBadge key={name} tile unavailable={section.ratingsUnavailable}
+              name={name} rating={rating} />
           )) : <span className="section-rmp-tile"><span className="section-score-label">Instructor</span><strong>Staff</strong></span>}
         </div>
       </div>

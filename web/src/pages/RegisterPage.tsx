@@ -1,3 +1,4 @@
+import { sectionProfessors } from "../lib/sectionProfessors";
 import { useEffect, useState } from "react";
 import { useVerifiedOpen } from "../lib/useVerifiedOpen";
 import { Link, useSearchParams } from "react-router-dom";
@@ -96,6 +97,7 @@ export function RegisterPage() {
   const webRegUrl = buildWebRegUrl(indexNumber, requestedTerm) ??
     buildWebRegUrl(indexNumber, section ? { year: section.term_year, code: section.term_code } : null);
 
+  const professors = section ? sectionProfessors(section) : [];
   return (
     <div className="register-page">
       <Link className="back-link" to="/watches"><ChevronLeftIcon /> Your snipes</Link>
@@ -134,9 +136,9 @@ export function RegisterPage() {
           <div className="section-score-grid">
             <GradeBadge section={section} />
             <div className="section-rmp-grid">
-              {section.instructors.length ? section.instructors.map((name, i) => (
-                <RatingBadge key={`${name}-${i}`} tile unavailable={section.ratingsUnavailable}
-                  name={name} rating={section.professorRatings?.[i] ?? null} />
+              {professors.length ? professors.map(({ name, rating }) => (
+                <RatingBadge key={name} tile unavailable={section.ratingsUnavailable}
+                  name={name} rating={rating} />
               )) : <span className="section-rmp-tile"><span className="section-score-label">Instructor</span><strong>Staff</strong></span>}
             </div>
           </div>
