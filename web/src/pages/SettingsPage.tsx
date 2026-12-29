@@ -166,7 +166,7 @@ function AlertsPanel({ active }: { active: boolean }) {
     <details className="settings-help">
       <summary>Missing or silent alerts?</summary>
       <p className="hint"><strong>iPhone</strong> · Open RUAB from the Home Screen. In Settings → Notifications → RUAB Sniper, check Lock Screen, Banners and Sounds.</p>
-      <p className="hint"><strong>Android</strong> · Allow notifications for your browser in phone settings and for this site in the browser.</p>
+      <p className="hint"><strong>Android</strong> · Allow notifications for your browser in phone settings and for this site in the browser. For pop-up banners while unlocked, long-press the first RUAB alert → Settings and turn on <strong>Pop on screen</strong> (Pixel) or <strong>Show as pop-up</strong> (Samsung).</p>
       <p className="hint">Also check Focus or Do Not Disturb, then send another test.</p>
     </details>
   </section>;
