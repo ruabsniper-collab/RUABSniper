@@ -157,6 +157,49 @@ test("Rutgers chemistry sequence nicknames resolve to exact course numbers", () 
   assert.equal(courseSearchFilter("orgo chem 2", "all"), "and(subject_code.eq.160,course_number.eq.308),and(subject_code.eq.160,course_number.eq.316)");
 });
 
+test("Rutgers physics, biochem, bio, calc, econ, stats, and language sequence nicknames resolve accurately", () => {
+  const mk = (subject_code: string, course_number: string, title: string, avg = 3.5) => ({
+    id: `${subject_code}:${course_number}`, course_id: `${subject_code}:${course_number}`, section_number: "01", instructors: ["Prof"],
+    courses: { ...course, subject_code, subject_description: subject_code, course_number, title },
+    professorRating: rating(20, avg),
+  }) as SectionWithCourse;
+  const rows = [
+    mk("750", "123", "ANALYTICAL PHYSICS I"), mk("750", "124", "ANALYTICAL PHYSICS I"),
+    mk("750", "193", "PHYSICS FOR SCIENCES", 4.4), mk("750", "194", "PHYSICS FOR SCIENCES", 4.4),
+    mk("750", "203", "GENERAL PHYSICS", 3.1), mk("750", "204", "GENERAL PHYSICS", 3.1),
+    mk("750", "205", "GENERAL PHYSICS LAB", 3.0), mk("750", "206", "GENERAL PHYSICS LAB", 3.0),
+    mk("750", "227", "ANALYT PHYSICS II"), mk("750", "228", "ANALYT PHYSICS II"),
+    mk("750", "271", "HONORS PHYSICS I", 4.8), mk("750", "272", "HONORS PHYSICS II", 4.8),
+    mk("750", "275", "CLASSICAL PHYS LAB I", 4.5), mk("750", "276", "CLASSICL PHYS LAB II", 4.5),
+    mk("115", "403", "GENERAL BIOCHEMISTRY"), mk("115", "404", "GENERAL BIOCHEMISTRY"),
+    mk("119", "115", "GENERAL BIOLOGY I"), mk("119", "116", "GENERAL BIOLOGY II"),
+    mk("640", "135", "CALC I LIFE&SOC SCI"), mk("640", "151", "CALC I MATH/PHYS"),
+    mk("640", "152", "CALC II FOR MATH"), mk("640", "251", "MULTIVARIABLE CALC"),
+    mk("960", "211", "STATISTICS I"), mk("960", "212", "STATISTICS II"),
+    mk("220", "102", "INTRO TO MICROECONOM"), mk("220", "103", "INTRO TO MACROECON"),
+    mk("940", "101", "ELEMENTARY SPANISH"), mk("940", "102", "ELEMENTARY SPANISH"),
+    mk("420", "132", "INTERMEDIATE FRENCH"),
+  ];
+  const hit = (q: string) => rankBySearchRelevance(filterCourseSearch(rows, q), q).map(r => r.id);
+
+  assert.deepEqual(hit("physics 1").slice(0, 3), ["750:203", "750:193", "750:271"]);
+  assert.ok(hit("physics 1").includes("750:123") && hit("physics 1").includes("750:124"));
+  assert.deepEqual(hit("gen phys 2").slice(0, 3), ["750:204", "750:194", "750:272"]);
+  assert.deepEqual(hit("physics 1 lab").slice(0, 2), ["750:205", "750:275"]);
+  assert.deepEqual(hit("gen phys lab 2").slice(0, 2), ["750:206", "750:276"]);
+  assert.deepEqual(hit("analytical physics 1a"), ["750:123"]);
+  assert.deepEqual(hit("physics 2b"), ["750:228"]);
+  assert.deepEqual(hit("biochem 1"), ["115:403"]);
+  assert.deepEqual(hit("biochem 2"), ["115:404"]);
+  assert.deepEqual(hit("bio 2"), ["119:116"]);
+  assert.deepEqual(hit("calc 1").slice(0, 2), ["640:135", "640:151"]);
+  assert.deepEqual(hit("calc 3"), ["640:251"]);
+  assert.deepEqual(hit("stats 2"), ["960:212"]);
+  assert.deepEqual(hit("macro"), ["220:103"]);
+  assert.deepEqual(hit("spanish 2"), ["940:102"]);
+  assert.deepEqual(hit("intermediate french 2"), ["420:132"]);
+});
+
 test("best-rated order keeps unrated and uncertain profiles last and does not mutate the original list", () => {
   const row = (id: string, match: ProfessorRmpMatch | null) => ({ id, professorRating: match }) as SectionWithCourse;
   const input = [row("unrated", null), row("good", rating(50, 4)), row("uncertain", rating(20, 5, 0.4)),

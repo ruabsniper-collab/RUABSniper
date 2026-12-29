@@ -22,6 +22,7 @@ export function exactCourses(rows: SectionWithCourse[], query: string) {
 
 const aliases = new Map(Object.entries({ calc: "calculus", chem: "chemistry", orgo: "organic", phys: "physics",
   psych: "psychology", acct: "accounting", mgmt: "management", engg: "engineering", sci: "science", lab: "laboratory", bio: "biology",
+  biochem: "biochemistry", stat: "statistics", stats: "statistics", analyt: "analytical", elem: "elementary",
   intro: "introduction", gen: "general", i: "1", ii: "2", iii: "3", iv: "4" }));
 const normalize = (text: string) => text.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
   .replace(/([a-z])(\d)/g,"$1 $2").replace(/(\d)([a-z])/g,"$1 $2").replace(/[^a-z0-9]+/g, " ").trim();
@@ -33,30 +34,88 @@ const subjectAliases = new Map(Object.entries({
   ece: "332", mae: "650", bio: "119", psych: "830", stat: "960", stats: "960",
   iti: "547", fin: "390", bme: "125", bait: "136", hrm: "533"
 }));
-// Rutgers chemistry titles omit "I"/"II", so map student sequence nicknames to
-// the exact verified course numbers (primary lecture first, honors/engineering second).
+// Rutgers omits "I"/"II"/"III" from many major sequence titles (chem, physics,
+// biochem, languages, calc 3), so map student nicknames to exact verified course numbers.
 type SequenceTarget = { subject: string; number: string; tier: number };
-const ORGO_1: SequenceTarget[] = [{ subject: "160", number: "307", tier: 0 }, { subject: "160", number: "315", tier: 1 }];
-const ORGO_2: SequenceTarget[] = [{ subject: "160", number: "308", tier: 0 }, { subject: "160", number: "316", tier: 1 }];
-const GEN_CHEM_1: SequenceTarget[] = [
-  { subject: "160", number: "161", tier: 0 },
-  { subject: "160", number: "159", tier: 1 },
-  { subject: "160", number: "163", tier: 1 },
-];
-const GEN_CHEM_2: SequenceTarget[] = [
-  { subject: "160", number: "162", tier: 0 },
-  { subject: "160", number: "160", tier: 1 },
-  { subject: "160", number: "164", tier: 1 },
-];
+const primary = (subject: string, number: string): SequenceTarget => ({ subject, number, tier: 0 });
+const secondary = (subject: string, number: string): SequenceTarget => ({ subject, number, tier: 1 });
+const ORGO_1 = [primary("160", "307"), secondary("160", "315")];
+const ORGO_2 = [primary("160", "308"), secondary("160", "316")];
+const GEN_CHEM_1 = [primary("160", "161"), secondary("160", "159"), secondary("160", "163")];
+const GEN_CHEM_2 = [primary("160", "162"), secondary("160", "160"), secondary("160", "164")];
+const GEN_PHYS_1 = [primary("750", "203"), secondary("750", "193"), secondary("750", "271")];
+const GEN_PHYS_2 = [primary("750", "204"), secondary("750", "194"), secondary("750", "272")];
+const GEN_PHYS_LAB_1 = [primary("750", "205"), secondary("750", "275")];
+const GEN_PHYS_LAB_2 = [primary("750", "206"), secondary("750", "276")];
+const ANALYT_PHYS_1A = [primary("750", "123")];
+const ANALYT_PHYS_1B = [primary("750", "124")];
+const ANALYT_PHYS_2A = [primary("750", "227")];
+const ANALYT_PHYS_2B = [primary("750", "228")];
+const ANALYT_PHYS_2A_LAB = [primary("750", "229")];
+const ANALYT_PHYS_2B_LAB = [primary("750", "230")];
+const ASTRO_1 = [primary("750", "109")];
+const ASTRO_2 = [primary("750", "110")];
+const BIO_1 = [primary("119", "115")];
+const BIO_2 = [primary("119", "116")];
+const BIOCHEM_1 = [primary("115", "403")];
+const BIOCHEM_2 = [primary("115", "404")];
+const CALC_1 = [primary("640", "135"), primary("640", "151")];
+const CALC_2 = [primary("640", "136"), primary("640", "152")];
+const CALC_3 = [primary("640", "251")];
+const PRECALC_1 = [primary("640", "111")];
+const PRECALC_2 = [primary("640", "112")];
+const STATS_1 = [primary("960", "211")];
+const STATS_2 = [primary("960", "212")];
+const MICRO = [primary("220", "102")];
+const MACRO = [primary("220", "103")];
 const sequenceAliases = new Map<string, SequenceTarget[]>([
-  ["organic 1", ORGO_1],
-  ["organic chemistry 1", ORGO_1],
-  ["organic 2", ORGO_2],
-  ["organic chemistry 2", ORGO_2],
-  ["general chemistry 1", GEN_CHEM_1],
-  ["chemistry 1", GEN_CHEM_1],
-  ["general chemistry 2", GEN_CHEM_2],
-  ["chemistry 2", GEN_CHEM_2],
+  ["organic 1", ORGO_1], ["organic chemistry 1", ORGO_1],
+  ["organic 2", ORGO_2], ["organic chemistry 2", ORGO_2],
+  ["general chemistry 1", GEN_CHEM_1], ["chemistry 1", GEN_CHEM_1],
+  ["general chemistry 2", GEN_CHEM_2], ["chemistry 2", GEN_CHEM_2],
+  ["general physics 1", GEN_PHYS_1], ["physics 1", GEN_PHYS_1],
+  ["general physics 2", GEN_PHYS_2], ["physics 2", GEN_PHYS_2],
+  ["general physics laboratory 1", GEN_PHYS_LAB_1], ["general physics 1 laboratory", GEN_PHYS_LAB_1],
+  ["physics laboratory 1", GEN_PHYS_LAB_1], ["physics 1 laboratory", GEN_PHYS_LAB_1],
+  ["general physics laboratory 2", GEN_PHYS_LAB_2], ["general physics 2 laboratory", GEN_PHYS_LAB_2],
+  ["physics laboratory 2", GEN_PHYS_LAB_2], ["physics 2 laboratory", GEN_PHYS_LAB_2],
+  ["analytical physics 1", [primary("750", "123"), primary("750", "124")]],
+  ["analytical physics 1 a", ANALYT_PHYS_1A], ["physics 1 a", ANALYT_PHYS_1A],
+  ["analytical physics 1 b", ANALYT_PHYS_1B], ["physics 1 b", ANALYT_PHYS_1B],
+  ["analytical physics 2", [primary("750", "227"), primary("750", "228")]],
+  ["analytical physics 2 a", ANALYT_PHYS_2A], ["physics 2 a", ANALYT_PHYS_2A],
+  ["analytical physics 2 b", ANALYT_PHYS_2B], ["physics 2 b", ANALYT_PHYS_2B],
+  ["analytical physics 2 a laboratory", ANALYT_PHYS_2A_LAB], ["physics 2 a laboratory", ANALYT_PHYS_2A_LAB],
+  ["analytical physics 2 b laboratory", ANALYT_PHYS_2B_LAB], ["physics 2 b laboratory", ANALYT_PHYS_2B_LAB],
+  ["astronomy 1", ASTRO_1], ["astronomy 2", ASTRO_2],
+  ["biology 1", BIO_1], ["general biology 1", BIO_1],
+  ["biology 2", BIO_2], ["general biology 2", BIO_2],
+  ["biochemistry 1", BIOCHEM_1], ["general biochemistry 1", BIOCHEM_1],
+  ["biochemistry 2", BIOCHEM_2], ["general biochemistry 2", BIOCHEM_2],
+  ["calculus 1", CALC_1], ["calculus 2", CALC_2], ["calculus 3", CALC_3],
+  ["precalc 1", PRECALC_1], ["precalculus 1", PRECALC_1],
+  ["precalc 2", PRECALC_2], ["precalculus 2", PRECALC_2],
+  ["statistics 1", STATS_1], ["statistics 2", STATS_2],
+  ["micro", MICRO], ["microeconomics", MICRO], ["introduction microeconomics", MICRO],
+  ["macro", MACRO], ["macroeconomics", MACRO], ["introduction macroeconomics", MACRO],
+  // Elementary / Intermediate language sequences (titles omit "I" / "II").
+  ["spanish 1", [primary("940", "101")]], ["elementary spanish 1", [primary("940", "101")]],
+  ["spanish 2", [primary("940", "102")]], ["elementary spanish 2", [primary("940", "102")]],
+  ["intermediate spanish 1", [primary("940", "131")]], ["intermediate spanish 2", [primary("940", "132")]],
+  ["french 1", [primary("420", "101")]], ["elementary french 1", [primary("420", "101")]],
+  ["french 2", [primary("420", "102")]], ["elementary french 2", [primary("420", "102")]],
+  ["intermediate french 1", [primary("420", "131")]], ["intermediate french 2", [primary("420", "132")]],
+  ["italian 1", [primary("560", "101")]], ["elementary italian 1", [primary("560", "101")]],
+  ["italian 2", [primary("560", "102")]], ["elementary italian 2", [primary("560", "102")]],
+  ["intermediate italian 1", [primary("560", "131")]], ["intermediate italian 2", [primary("560", "132")]],
+  ["chinese 1", [primary("165", "101")]], ["elementary chinese 1", [primary("165", "101")]],
+  ["chinese 2", [primary("165", "102")]], ["elementary chinese 2", [primary("165", "102")]],
+  ["german 1", [primary("470", "101")]], ["elementary german 1", [primary("470", "101")]],
+  ["german 2", [primary("470", "102")]], ["elementary german 2", [primary("470", "102")]],
+  ["japanese 1", [primary("565", "101")]], ["elementary japanese 1", [primary("565", "101")]],
+  ["japanese 2", [primary("565", "102")]], ["elementary japanese 2", [primary("565", "102")]],
+  ["korean 1", [primary("574", "101")]], ["elementary korean 1", [primary("574", "101")]],
+  ["korean 2", [primary("574", "102")]], ["elementary korean 2", [primary("574", "102")]],
 ]);
 function sequenceTargets(query: string): SequenceTarget[] | undefined {
   const key = words(query).join(" ");
@@ -111,10 +170,18 @@ export function createCourseSearch(query: string, scope: SearchScope = "all", al
     }
     const seq = sequenceTargets(query);
     if (seq) {
-      const match = (course: Course) => seq.some(t => course.subject_code === t.subject && course.course_number === t.number);
+      const seqHit = (course: Course) => seq.some(t => course.subject_code === t.subject && course.course_number === t.number);
+      const broadenSeq = canBroadenCourseSearch(query, scope);
+      const matcher = (course: Course) => {
+        if (seqHit(course)) return true;
+        if (phraseAtWord(course.title.toLowerCase(), q) || course.course_number === q || course.course_string?.toLowerCase() === q) return true;
+        if (!broadenSeq) return false;
+        const tWords = courseTitleWords(course);
+        return tokens.every(token => tWords.some(word => word === token || (token.length >= 2 && word.startsWith(token))));
+      };
       if (recent.size >= 10) recent.delete(recent.keys().next().value!);
-      recent.set(key, match);
-      return match;
+      recent.set(key, matcher);
+      return matcher;
     }
   }
   const broaden=canBroadenCourseSearch(query,scope);
