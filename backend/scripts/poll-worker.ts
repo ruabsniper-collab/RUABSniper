@@ -48,7 +48,7 @@ import type { WatchRow } from "../lib/pollOnce.js";
 import { createWorkerWatches } from "../lib/workerWatches.js";
 import { SemesterPoller } from "../lib/semesterPoller.js";
 import { fetchOpenIndexes } from "../lib/soc.js";
-import { closePushTransport, preconnectPush, preconnectPushBatch, rememberPushOrigin, warmPushConnections } from "../lib/webPush.js";
+import { closePushTransport, preconnectPush, preconnectPushBatch, syncPushOrigins, WARM_REFRESH_INTERVAL_MS, warmPushConnections } from "../lib/webPush.js";
 import { databaseRevisionConfig } from "../lib/databaseRevision.js";
 import { createDirectClaim, type DirectClaim } from "../lib/directClaim.js";
 import { createOptimisticPush } from "../lib/optimisticPush.js";
@@ -119,18 +119,21 @@ async function main() {
           .abortSignal(AbortSignal.timeout(5000));
         if (!error && Array.isArray(data)) {
           optimisticPush.setSubscriptions(data);
-          for (const row of data) rememberPushOrigin(row.device_id, row.endpoint);
+          syncPushOrigins(data);
+          warmPushConnections();
         }
       } catch { /* Keep previous valid entries until TTL expires. */ }
     }
-    warmPushConnections();
   };
   warmPushConnections();
+  // Keep push TLS sockets replenished independently of heartbeat hiccups or standby mode.
+  const warmTimer = setInterval(warmPushConnections, WARM_REFRESH_INTERVAL_MS);
+  warmTimer.unref();
   let standbyBooted = false;
   // Independent of seat history and notification delivery. Never block the feed.
   const standby = process.env.POLL_STANDBY === "true" ? setInterval(() => {
     void refreshStandby();
-  }, 45_000) : undefined;
+  }, WARM_REFRESH_INTERVAL_MS) : undefined;
   if (optimisticPush) console.log("[poll-worker] guarded parallel push enabled (45s standby lease + fresh subscription cache)");
   if (ping) console.log("[health] external monitoring enabled");
   const history = process.env.SEAT_HISTORY_ENABLED === "true" ? new SeatObservations(async batch => {
@@ -235,6 +238,7 @@ async function main() {
 
   stopMonitor?.();
   if (standby) clearInterval(standby);
+  clearInterval(warmTimer);
   clearInterval(historyTimer);
   clearInterval(pruneTimer);
   if (claimKeepAlive) clearInterval(claimKeepAlive);

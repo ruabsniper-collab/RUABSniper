@@ -513,8 +513,8 @@
   --glass-rim: rgb(255 255 255 / .96);
   --glow-scarlet: rgb(255 228 142 / .36);
   --glow-violet: rgb(255 182 210 / .28);
-  --green-bg: #dcebff;
-  --green: #0852ab;
+  --green-bg: #d1f2dd;
+  --green: #146c38;
   --green-contrast: #fff;
   --red-bg: #fce0e5;
   --red: #9f1b3a;
@@ -545,18 +545,18 @@
 }
 
 :root[data-theme="spring"] .pill-open {
-  background: #0852ab;
+  background: var(--green);
   color: #fff;
 }
 
 :root[data-theme="spring"] .section-row-open {
   border-left-width: 4px;
-  border-left-color: #0852ab;
+  border-left-color: var(--green);
 }
 
 :root[data-theme="spring"] .settings-push-state[data-status="subscribed"],
 :root[data-theme="spring"] .settings-test-sent {
-  background: #0852ab;
+  background: var(--green);
   color: #fff;
 }
 

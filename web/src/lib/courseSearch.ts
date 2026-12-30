@@ -24,9 +24,24 @@ const aliases = new Map(Object.entries({ calc: "calculus", chem: "chemistry", or
   psych: "psychology", acct: "accounting", mgmt: "management", engg: "engineering", sci: "science", lab: "laboratory", bio: "biology",
   biochem: "biochemistry", stat: "statistics", stats: "statistics", analyt: "analytical", elem: "elementary",
   intro: "introduction", gen: "general", i: "1", ii: "2", iii: "3", iv: "4" }));
+const reverseAliases = new Map<string, string[]>();
+for (const [abbr, full] of aliases) {
+  const list = reverseAliases.get(full) ?? [full];
+  if (!list.includes(abbr)) list.push(abbr);
+  reverseAliases.set(full, list);
+}
+// Natural-language glue words users often type (or omit) relative to Rutgers'
+// abbreviated catalog titles (e.g. "INTRO TO MICROECONOM").
+// Keep "a" so sequence letters like "physics 1a" stay distinct from "1b".
+const STOP_WORDS = new Set(["to", "of", "the", "and", "in", "for", "an"]);
 const normalize = (text: string) => text.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
   .replace(/([a-z])(\d)/g,"$1 $2").replace(/(\d)([a-z])/g,"$1 $2").replace(/[^a-z0-9]+/g, " ").trim();
-const words = (text: string) => normalize(text).split(/\s+/).filter(Boolean).map(word => aliases.get(word) ?? word);
+const rawWords = (text: string) => normalize(text).split(/\s+/).filter(Boolean).map(word => aliases.get(word) ?? word);
+const words = (text: string) => {
+  const all = rawWords(text);
+  const meaningful = all.filter(word => !STOP_WORDS.has(word));
+  return meaningful.length ? meaningful : all;
+};
 // A bare code like "CS" can be a core. Only interpret abbreviations followed
 // by a course number, and never fuzzy-match a different course or school.
 const subjectAliases = new Map(Object.entries({
@@ -290,9 +305,11 @@ export function indexLocalCourses(rows: SearchRow[], current: () => boolean) {
 export function filterCourseSearch<T extends {courses:Course; instructors?: string[]}>(rows:T[],query:string,scope:SearchScope="all"):T[]{
   const strict=createCourseSearch(query,scope,false);
   const professor = instructorSearch(query);
-  const prefix = query.trim().toLowerCase().slice(0,2);
-  // Aliases like mgmt → management can change the leading characters.
-  const index = /^[a-z]{2}/i.test(query.trim()) && !/\d/.test(query) &&
+  const trimmed = query.trim().toLowerCase();
+  const prefix = trimmed.slice(0,2);
+  // Aliases (mgmt -> management) or leading stop words ("the genetics") can
+  // change the leading characters compared to the indexed course title.
+  const index = /^[a-z]{2}/i.test(trimmed) && !/\d/.test(query) &&
     words(query)[0]?.startsWith(prefix) ? localPrefixes.get(rows) : null;
   const seq = scope === "all" ? sequenceTargets(query) : undefined;
   const candidates = !seq && index ? (index.get(prefix) ?? []) as T[] : rows;
@@ -372,11 +389,34 @@ export function matchesCatalogFilters(course: Course, filters: { subjectCode?: s
   return !filters.coreCodes?.length || filters.coreCodes.some(code => course.core_codes.some(actual => actual.toLowerCase() === code.toLowerCase()));
 }
 
+const ilikePattern = (value: string) => JSON.stringify(`%${value.replace(/[\\%_]/g, "\\$&")}%`);
+const escapeRegex = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const ROMAN_NUMERALS = new Set(["i", "ii", "iii", "iv"]);
+function fieldTokenClause(field: "title" | "raw->>listing_titles", token: string): string {
+  const variants = reverseAliases.get(token) ?? [token];
+  const parts = variants.map(variant => {
+    if (/^\d+$/.test(variant)) {
+      return `${field}.imatch.${JSON.stringify(`(^|[^0-9])${escapeRegex(variant)}([^0-9]|$)`)}`;
+    }
+    if (ROMAN_NUMERALS.has(variant)) {
+      return `${field}.imatch.${JSON.stringify(`(^|[^a-z0-9])${escapeRegex(variant)}([^a-z0-9]|$)`)}`;
+    }
+    if (variant.length === 1) {
+      return `${field}.imatch.${JSON.stringify(`(^|[^a-z])${escapeRegex(variant)}([^a-z]|$)`)}`;
+    }
+    return `${field}.ilike.${ilikePattern(variant)}`;
+  });
+  return parts.length === 1 ? parts[0] : `or(${parts.join(",")})`;
+}
+function tokenAllClause(field: "title" | "raw->>listing_titles", tokens: string[]): string {
+  return tokens.length === 1 ? fieldTokenClause(field, tokens[0]) : `and(${tokens.map(t => fieldTokenClause(field, t)).join(",")})`;
+}
+
 // Quote PostgREST values so punctuation in a course/subject name cannot
 // change the structure of the OR filter. Treat wildcard characters literally.
 export function courseSearchFilter(query: string, scope: SearchScope): string {
   const q = query.trim();
-  const pattern = JSON.stringify(`%${q.replace(/[\\%_]/g, "\\$&")}%`);
+  const pattern = ilikePattern(q);
   const subject = /^\d{1,3}$/.test(q)
     ? `subject_code.eq.${q.padStart(3, "0")}`
     : `subject_description.ilike.${pattern}`;
@@ -388,9 +428,25 @@ export function courseSearchFilter(query: string, scope: SearchScope): string {
   const parts = courseNumberParts(q.toLowerCase());
   if (parts) return `and(subject_code.eq.${parts.subject},course_number.eq.${parts.number})`;
   const seq = sequenceTargets(q);
-  if (seq) return seq.map(t => `and(subject_code.eq.${t.subject},course_number.eq.${t.number})`).join(",");
+  if (seq) {
+    const clauses = seq.map(t => `and(subject_code.eq.${t.subject},course_number.eq.${t.number})`);
+    // Mirror createCourseSearch's literal and token fallback so DB and local searches agree
+    // (e.g. "Physics 1" includes both 750:203/193/271 and "ANALYTICAL PHYSICS I").
+    clauses.push(`title.ilike.${pattern}`, `raw->>listing_titles.ilike.${pattern}`);
+    if (canBroadenCourseSearch(q, scope)) {
+      const tokens = words(q);
+      clauses.push(tokenAllClause("title", tokens), tokenAllClause("raw->>listing_titles", tokens));
+    }
+    return clauses.join(",");
+  }
   if (/^\d{1,3}$/.test(q)) return `${subject},course_number.eq.${q}`;
-  return `title.ilike.${pattern},subject_description.ilike.${pattern},raw->>listing_titles.ilike.${pattern},${core}`;
+  const base = `title.ilike.${pattern},subject_description.ilike.${pattern},raw->>listing_titles.ilike.${pattern},${core}`;
+  const hasStopWord = rawWords(q).some(word => STOP_WORDS.has(word));
+  if (hasStopWord && canBroadenCourseSearch(q, scope)) {
+    const tokens = words(q);
+    return `${base},${tokenAllClause("title", tokens)},${tokenAllClause("raw->>listing_titles", tokens)}`;
+  }
+  return base;
 }
 
 export function matchesCourseSearch(course: Course, query: string, scope: SearchScope): boolean {
