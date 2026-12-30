@@ -15,7 +15,7 @@ const copies: Record<PushStatus, [string, string]> = {
   unsupported: ["Unavailable", "This browser can’t receive push alerts. On iPhone, use Share → Add to Home Screen, then open RUAB from its icon."],
   denied: ["Blocked", "Allow notifications in this site’s browser settings or your device’s notification settings. Return here to check again."],
   unsubscribed: ["Off", "Enable alerts on this device to hear when a sniped section opens."],
-  subscribed: ["Enabled", "Send a test to check that alerts reach this device."],
+  subscribed: ["Enabled", "Tap a seat alert to open WebReg."],
   repair: ["Reconnect", "Reconnect this browser to resume alerts. Your snipes will stay saved."],
 };
 
@@ -67,7 +67,7 @@ const extraThemes: {
   {
     value: "spring", label: "Spring", desc: "Meadow & floral cards",
     sky: "linear-gradient(160deg, #cbe9d6, #f4fbf0)", card: "rgb(252 255 251 / .9)", border: "#99c9a8",
-    accent: "#1c7c42", open: "#0852ab", closed: "#9f1b3a", art: "/themes/spring-bg-thumb.jpg", ink: "#12281b",
+    accent: "#1c7c42", open: "#146c38", closed: "#9f1b3a", art: "/themes/spring-bg-thumb.jpg", ink: "#12281b",
   },
 ];
 

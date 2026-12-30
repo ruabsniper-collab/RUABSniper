@@ -158,7 +158,7 @@ export function CourseFilters({ value: v, onChange, onDone, options, optionsLoad
       </fieldset>
 
       <fieldset className="filter-section"><legend>Your schedule</legend>
-        <label className="filter-switch"><span>Hide schedule conflicts<small>{scheduleName || "My Schedule"} · {scheduleBlocks} blocks</small></span><input type="checkbox" checked={v.hideConflicts} onChange={e => onChange({ hideConflicts: e.target.checked })} /></label>
+        <label className="filter-switch"><span>Hide conflicting sections<small>{scheduleName || "My Schedule"} · {scheduleBlocks} {scheduleBlocks === 1 ? "meeting" : "meetings"}</small></span><input type="checkbox" role="switch" checked={v.hideConflicts} onChange={e => onChange({ hideConflicts: e.target.checked })} /></label>
         {v.hideConflicts && <div className="filter-control-grid">
           {schedules.length > 1 && <label><span>Check against</span><select className="input" aria-label="Schedule to check" value={activeScheduleId} onChange={e => onScheduleChange(e.target.value)}>{schedules.map(schedule => <option key={schedule.id} value={schedule.id}>{schedule.name}</option>)}</select></label>}
           <label><span>Cross-campus travel</span><select className="input" aria-label="Cross-campus travel" value={v.travelBuffer} onChange={e => onChange({ travelBuffer: Number(e.target.value) })}>

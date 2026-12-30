@@ -8,7 +8,7 @@ import { showToast } from "../lib/toast";
 import { haptic } from "../lib/haptics";
 
 import { SmartSnipe } from "./SmartSnipe";
-import { CheckIcon } from "./icons";
+import { CheckIcon, SettingsIcon } from "./icons";
 
 export function BulkSnipes({ sections, existing, term, firstWatch, refresh, disabled }: {
   sections: SectionWithCourse[]; existing: ReadonlyMap<string, string>; term: Term;
@@ -43,10 +43,10 @@ export function BulkSnipes({ sections, existing, term, firstWatch, refresh, disa
     const done = !remaining.length;
     return <div key={key} className="bulk-actions"><button type="button" className="btn snipe-all" key={key} data-done={done}
       disabled={disabled || saving !== null || done} onClick={() => save(key, remaining)}>
-      {saving === key ? "Saving…" : done ? <><CheckIcon /> Sniping all sections</> : "Snipe all"}
+      {saving === key ? "Saving…" : done ? <><CheckIcon /> Sniping all sections</> : remaining.length === 1 ? "Snipe 1 section" : `Snipe all ${remaining.length}`}
       {groups.length > 1 && " · " + first.courses.title}
     </button>
-    {!done && <button type="button" disabled={disabled || !!saving} className="plan-link" onClick={()=>setSmart(key)}>Smart snipe</button>}
+    {!done && <button type="button" disabled={disabled || !!saving} className="plan-link" aria-haspopup="dialog" onClick={()=>setSmart(key)}><SettingsIcon /> Filter &amp; snipe</button>}
     {smart===key && !done && <SmartSnipe rows={remaining} busy={!!saving} disabled={disabled} close={()=>setSmart(null)} save={items=>save(key,items)} />}
     </div>;
   })}</>;
