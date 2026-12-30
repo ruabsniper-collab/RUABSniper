@@ -1167,9 +1167,24 @@ h3 {
 .filter-time-controls input[type="time"][data-empty="true"]:focus { color: var(--text); }
 .filter-time-controls input[type="time"]:focus + .time-empty-label { display: none; }
 .time-empty-label { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 14px; pointer-events: none; }
-.filter-switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; margin-top: 12px; font-size: 12px; }
-.filter-switch small { display: block; margin-top: 4px; color: var(--muted); font-size: 11px; }
-.filter-switch input { flex: 0 0 auto; width: 19px; height: 19px; accent-color: var(--accent); }
+.filter-switch { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; margin-top: 12px; font-size: 14px; cursor: pointer; }
+.filter-switch small { display: block; margin-top: 4px; color: var(--muted); font-size: 12px; }
+.filter-switch input { flex: 0 0 auto; width: 19px; height: 19px; accent-color: var(--accent); cursor: pointer; }
+@media (forced-colors: none) {
+  .filter-switch input[role="switch"] {
+    appearance: none; width: 44px; height: 26px; border: 0; padding: 3px; margin: 0;
+    border-radius: 99px; background: color-mix(in srgb, var(--muted) 48%, var(--card-bg));
+  }
+  .filter-switch input[role="switch"]::before {
+    content: ""; display: block; width: 20px; height: 20px; border-radius: 50%; background: white;
+    box-shadow: 0 1px 3px #0003;
+  }
+  .filter-switch input[role="switch"]:checked { background: var(--green); }
+  .filter-switch input[role="switch"]:checked::before { transform: translateX(18px); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .filter-switch input[role="switch"]::before { transition: transform 160ms ease-out; }
+}
 .filter-footnote { color: var(--muted); font-size: 11px; line-height: 1.5; margin: 12px 0 0; }
 .filter-done { width: 100%; margin-top: 20px; min-height: 46px; border-radius: 13px; }
 .filter-summary { display: flex; align-items: start; gap: 12px; padding: 12px 3px 0; }

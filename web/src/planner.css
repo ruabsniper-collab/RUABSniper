@@ -124,6 +124,12 @@
   font:inherit; font-size:14px; font-weight:600; border-radius:14px; padding:10px 14px;
 }
 .plan-link,.plan-tags button { min-height:44px; cursor:pointer }
+.plan-link { flex:0 0 auto; white-space:nowrap; display:inline-flex; align-items:center; justify-content:center; gap:6px }
+.plan-link svg { flex:none; width:16px; height:16px; color:var(--accent-ink) }
+@media (max-width: 374px) {
+  .bulk-actions .btn.snipe-all { flex-basis: 114px; padding-inline: 6px }
+  .bulk-actions .plan-link { padding-inline: 9px; gap: 4px }
+}
 .plan-launch { display:flex; align-items:center; justify-content:space-between; gap:8px; width:100%; margin:12px 0 }
 .plan-launch span,.plan-tags button[aria-pressed=true] { color:var(--accent-ink) }
 .plan-launch span { font-size:12px }

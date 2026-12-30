@@ -88,7 +88,7 @@ export function SeatHistory({sections, term}: {sections:SectionWithCourse[]; ter
   return <details className="seat-history">
     <summary>
       <span className="seat-history-icon" aria-hidden="true"><ClockIcon /></span>
-      <span className="seat-history-title">{total.toLocaleString()} past seat {total === 1 ? "opening" : "openings"}</span>
+      <span className="seat-history-title">{total.toLocaleString()} seat {total === 1 ? "opening" : "openings"}</span>
       <span className="seat-history-window">Last {days} days</span>
       <span className="seat-history-chevron" aria-hidden="true" />
     </summary>

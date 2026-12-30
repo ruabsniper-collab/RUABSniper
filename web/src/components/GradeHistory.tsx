@@ -38,7 +38,7 @@ export function GradeHistory({ courseCode, roster, semester }: { courseCode: str
   const summary = summarizeGrades(selectedTerms);
   const outsideRelease = Boolean(courseCode && !GRADE_SOURCE.units.includes(courseCode.slice(0, 2)));
   return <section className="grade-history" aria-label={`Grade history${courseCode ? ` for ${courseCode}` : ""}`} aria-busy={loading}>
-    <div className="grade-history-heading"><div><h2>Grade history</h2><p>{courseCode ? `${courseCode} · ` : ""}{instructor || "All instructors"}</p></div>
+    <div className="grade-history-heading"><div><h2>Grade history</h2>{courseCode && <p>{courseCode}</p>}</div>
       {history && <span className="grade-history-badge">{selectedTerms.length === 1 ? gradeRecordLabel(selectedTerms[0]) : includesCombinedHistory ? "All available history" : `${selectedTerms.length} semesters`}</span>}
     </div>
     {loading ? <p className="hint" role="status">Loading past grades…</p> : failed ? <p className="hint" role="status">Couldn't load past grades. <button className="filter-reset" onClick={() => setAttempt(value => value + 1)}>Try again</button></p> : !history ?
@@ -48,11 +48,11 @@ export function GradeHistory({ courseCode, roster, semester }: { courseCode: str
       <div className="grade-pickers">
       {names.length > 0 && <div className="grade-term-picker">
         <div className="grade-roster-label">
-          <label htmlFor={id}>Instructor{!expanded && ` · ${semester}`}</label>
-          {matches.length < names.length && <button type="button" aria-controls={id} aria-expanded={expanded} onClick={() => {
+          <label htmlFor={id}>Grades by instructor</label>
+          {matches.length < names.length && <button type="button" aria-controls={id} aria-expanded={expanded} aria-label={expanded ? `Show only ${semester} instructors` : "Show instructors from all years"} onClick={() => {
             if (expanded && instructor && !matches.includes(instructor)) { setInstructor(""); setSelection("all"); }
             setExpanded(!expanded);
-          }}>{expanded ? "This term" : "Show all"}</button>}
+          }}>{expanded ? "This term" : "All years"}</button>}
         </div>
         <select id={id} className="input" value={instructor} onChange={e => { setInstructor(e.target.value); setSelection("all"); }}>
           <option value="">All instructors</option>

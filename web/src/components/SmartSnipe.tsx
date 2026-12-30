@@ -42,7 +42,7 @@ export function SmartSnipe({rows,busy,disabled,save,close}:{
   const tags = (sections: Section[]) => <div className="plan-tags">{sections.map(s=>
     <span key={s.index_number}>Sec {s.section_number}{fullyAsync(s) && " · Async"}</span>
   )}</div>;
-  return <Sheet title="Smart snipe" subtitle={rows[0]?.courses.title} busy={busy} onClose={close}
+  return <Sheet title="Filter & snipe" subtitle={`${matches.length} of ${rows.length} ${rows.length === 1 ? "section" : "sections"} ${matches.length === 1 ? "matches" : "match"}`} busy={busy} onClose={close}
     actions={<button className="btn" disabled={busy || disabled || !matches.length} onClick={()=>save(matches)}>
       {busy ? "Saving…" : matches.length ? "Snipe "+matches.length+(matches.length===1?" section":" sections") : "No matching sections"}
     </button>}>

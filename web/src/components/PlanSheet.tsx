@@ -33,7 +33,7 @@ export default function PlanSheet(props:Props) {
     }).catch(()=>{if(active) setStatus("failed")});
     return ()=>{active=false};
   },[attempt]);
-  if (!rows.length) return <Sheet title="Plan my week" onClose={props.close}>
+  if (!rows.length) return <Sheet title="Build a schedule" onClose={props.close}>
     <p role="status">{status === "empty" ? <>Tap <strong>Notify me</strong> on each section you’d consider in Search. Then come back here to build a schedule from your snipes.</>
       : status === "missing" ? "Course details are unavailable."
       : status === "failed" ? "Couldn’t load snipes." : "Loading snipes…"}</p>
@@ -111,7 +111,7 @@ function Planner({rows,missing,schedules,close}:Props & {rows:Section[];missing:
   </Sheet>;
 
   const blocked = chosen.filter(g=>!g.rows.some(available));
-  return <Sheet title="Plan my week" subtitle="Choose up to eight courses from your sniped sections." onClose={close}
+  return <Sheet title="Build a schedule" subtitle="Choose up to eight courses from your sniped sections." onClose={close}
     actions={<button className="btn" disabled={!chosen.length || !!blocked.length} onClick={()=>{
       setPick(0);
       setResult(optimize(chosen.map(g=>g.rows.filter(available)),keep,goal,buffer));

@@ -158,12 +158,12 @@ export function MySchedulePage() {
             <span className="schedule-action-icon" aria-hidden="true"><CalendarIcon /></span>Week view
           </button>}
           <button type="button" aria-haspopup="dialog" onClick={() => setPlanning(true)}>
-            <span className="schedule-action-icon" aria-hidden="true"><SettingsIcon /></span>Plan my week
+            <span className="schedule-action-icon" aria-hidden="true"><SettingsIcon /></span>Build a schedule
           </button>
         </div>
       </section>
       <div className={count ? "agenda-layout" : "agenda-start"}>
-        {planning && pathname === "/schedule" && <Suspense fallback={<Sheet title="Plan my week" onClose={() => setPlanning(false)}>
+        {planning && pathname === "/schedule" && <Suspense fallback={<Sheet title="Build a schedule" onClose={() => setPlanning(false)}>
           <p role="status">Loading planner…</p>
         </Sheet>}>
           <PlanSheet schedules={schedules} close={()=>{setPlanning(false);refresh();}} />
