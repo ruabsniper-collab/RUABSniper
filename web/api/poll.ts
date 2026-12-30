@@ -47,7 +47,7 @@ type VercelRequest = { method?: string; query: Record<string, string | string[] 
 type VercelResponse = { status: (code: number) => { json: (body: unknown) => void } };
 
 const REQUEST_TIMEOUT_MS = 20_000;
-const SOC_BASE = "https://sis.rutgers.edu/soc/api";
+const SOC_BASE = "https://classes.rutgers.edu/soc/api";
 const TERM_CODES = { WINTER: 0, SPRING: 1, SUMMER: 7, FALL: 9 } as const;
 
 type Term = { year: number; code: number };

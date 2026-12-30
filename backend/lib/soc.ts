@@ -17,7 +17,8 @@ export class SocFeedError extends Error {
   }
 }
 
-const BASE = "https://sis.rutgers.edu/soc/api";
+// Canonical Rutgers host — avoids a 302 redirect from sis.rutgers.edu on every poll.
+const BASE = "https://classes.rutgers.edu/soc/api";
 
 export type SocMeetingTime = {
   meetingDay?: string; // M/T/W/H/F/S/U
