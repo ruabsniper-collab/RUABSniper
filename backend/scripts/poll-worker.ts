@@ -48,7 +48,7 @@ import type { WatchRow } from "../lib/pollOnce.js";
 import { createWorkerWatches } from "../lib/workerWatches.js";
 import { SemesterPoller } from "../lib/semesterPoller.js";
 import { fetchOpenIndexes } from "../lib/soc.js";
-import { closePushTransport, preconnectPush, preconnectPushBatch, rememberPushOrigin } from "../lib/webPush.js";
+import { closePushTransport, preconnectPush, preconnectPushBatch, rememberPushOrigin, warmPushConnections } from "../lib/webPush.js";
 import { databaseRevisionConfig } from "../lib/databaseRevision.js";
 import { createDirectClaim, type DirectClaim } from "../lib/directClaim.js";
 import { createOptimisticPush } from "../lib/optimisticPush.js";
@@ -123,7 +123,9 @@ async function main() {
         }
       } catch { /* Keep previous valid entries until TTL expires. */ }
     }
+    warmPushConnections();
   };
+  warmPushConnections();
   let standbyBooted = false;
   // Independent of seat history and notification delivery. Never block the feed.
   const standby = process.env.POLL_STANDBY === "true" ? setInterval(() => {

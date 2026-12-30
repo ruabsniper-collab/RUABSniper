@@ -52,7 +52,7 @@ export class PushTransport extends Agent {
   }
 
   /** Start verified TLS handshakes ahead of sends (never sends HTTP data or probes). */
-  preconnect(originOrUrl: string, desiredSockets = 1): boolean {
+  preconnect(originOrUrl: string, desiredSockets = 1, ttlMs = PRECONNECT_TTL_MS): boolean {
     let parsed: URL;
     try { parsed = new URL(originOrUrl); } catch { return false; }
     if (parsed.protocol !== "https:" || !parsed.hostname) return false;
@@ -66,6 +66,7 @@ export class PushTransport extends Agent {
     const toOpen = target - existing;
     if (toOpen <= 0) return false;
 
+    const lifetime = Number.isFinite(ttlMs) && ttlMs > 0 ? ttlMs : PRECONNECT_TTL_MS;
     for (let i = 0; i < toOpen; i++) {
       const started = performance.now();
       const socket = tlsConnect({
@@ -89,6 +90,7 @@ export class PushTransport extends Agent {
         const current = this.preconnected.get(key);
         if (current && current.includes(entry)) entry.ready = true;
       };
+      const onEnd = () => drop();
       const onError = () => drop();
       const onClose = () => {
         const current = this.preconnected.get(key);
@@ -97,18 +99,20 @@ export class PushTransport extends Agent {
           entry.cleanup();
         }
       };
-      const timer = setTimeout(drop, PRECONNECT_TTL_MS);
+      const timer = setTimeout(drop, lifetime);
       timer.unref();
 
       const cleanup = () => {
         clearTimeout(timer);
         socket.removeListener("secureConnect", onSecure);
+        socket.removeListener("end", onEnd);
         socket.removeListener("error", onError);
         socket.removeListener("close", onClose);
       };
 
       entry = { socket, started, ready: false, timer, cleanup };
       socket.once("secureConnect", onSecure);
+      socket.once("end", onEnd);
       socket.once("error", onError);
       socket.once("close", onClose);
       list.push(entry);
@@ -128,16 +132,17 @@ export class PushTransport extends Agent {
     const list = this.preconnected.get(key);
     if (!list || list.length === 0) return undefined;
     while (list.length > 0) {
-      // Prefer a socket whose TLS handshake has already completed; otherwise take the oldest in-flight one.
-      const readyIndex = list.findIndex(e => e.ready && !e.socket.destroyed);
+      // Prefer a healthy socket whose TLS handshake has already completed; otherwise take the oldest in-flight one.
+      const readyIndex = list.findIndex(e => e.ready && !e.socket.destroyed && e.socket.readable && e.socket.writable);
       const index = readyIndex !== -1 ? readyIndex : 0;
       const [entry] = list.splice(index, 1);
       if (list.length === 0) this.preconnected.delete(key);
       entry.cleanup();
-      if (!entry.socket.destroyed) {
+      if (!entry.socket.destroyed && entry.socket.readable && entry.socket.writable) {
         entry.socket.ref();
         return entry;
       }
+      if (!entry.socket.destroyed) entry.socket.destroy();
     }
     return undefined;
   }

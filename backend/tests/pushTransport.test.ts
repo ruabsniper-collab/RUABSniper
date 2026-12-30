@@ -163,3 +163,18 @@ test("burst preconnect warms one TLS socket per queued device without over-openi
     assert.equal(pool.preconnect(local.endpoint, 3), false, "Counts free keep-alive sockets before opening more");
   } finally { pool.destroy(); await close(local.server); }
 });
+
+test("half-closed idle preconnected sockets are evicted immediately instead of failing a send", async () => {
+  const local = await listen(), pool = new PushTransport(ca); const before = received.length;
+  try {
+    assert.equal(pool.preconnect(local.endpoint, 1, 110_000), true);
+    await new Promise(resolve => setTimeout(resolve, 60));
+    local.server.closeAllConnections();
+    await new Promise(resolve => setTimeout(resolve, 50));
+    const next = await pool.measure(agent => send(local.endpoint, agent));
+    assert.equal(next.value.statusCode, 201);
+    assert.equal(next.connection.preconnected, undefined, "Dead preconnected socket was evicted");
+    assert.equal(next.connection.reused, false);
+    assert.equal(received.length - before, 1);
+  } finally { pool.destroy(); await close(local.server); }
+});
