@@ -47,7 +47,7 @@ import { DeliveryPool } from "../lib/deliveryPool.js";
 import type { WatchRow } from "../lib/pollOnce.js";
 import { createWorkerWatches } from "../lib/workerWatches.js";
 import { SemesterPoller } from "../lib/semesterPoller.js";
-import { fetchOpenIndexes } from "../lib/soc.js";
+import { fetchOpenIndexes, OpenFeedDecoder } from "../lib/soc.js";
 import { closePushTransport, preconnectPush, preconnectPushBatch, syncPushOrigins, WARM_REFRESH_INTERVAL_MS, warmPushConnections } from "../lib/webPush.js";
 import { databaseRevisionConfig } from "../lib/databaseRevision.js";
 import { createDirectClaim, type DirectClaim } from "../lib/directClaim.js";
@@ -160,8 +160,9 @@ async function main() {
     } catch { console.warn("[history] expiration failed, will retry tomorrow"); }
   }, 86_400_000) : undefined;
   console.log("[poll-worker] public course-label preloading enabled");
+  const decoder = new OpenFeedDecoder();
   const feeds = new SemesterPoller(
-    (term, signal, timeoutMs) => fetchOpenIndexes(term, "NB", signal, timeoutMs),
+    (term, signal, timeoutMs) => fetchOpenIndexes(term, "NB", signal, timeoutMs, decoder),
     async (term, openSet, feedMs) => {
       const observedAt = Date.now();
       // Use the current shared snapshot; this callback performs no watch-list/revision read.

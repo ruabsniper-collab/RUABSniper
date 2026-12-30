@@ -108,15 +108,15 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
   optimisticPush?: OptimisticPushState;
   onOpening?: (deviceId: string) => void;
   onOpeningBatch?: (deviceIds: string[]) => void;
-  suppliedFeed?: { term: Term; openSet: Set<string>; feedMs: number }; warmLabels?: boolean;
+  suppliedFeed?: { term: Term; openSet: ReadonlySet<string>; feedMs: number }; warmLabels?: boolean;
   watchHints?: WatchRow[]; onWatches?: (watches: WatchRow[]) => void;
   watchSource?: { read(): Promise<WatchRow[]>; put(row: WatchRow): void; invalidate(): void } } = {}): Promise<PollResult> {
   const labelLookup = createCycleLookup<string>();
   const subscriptionLookup = createSubscriptionLookup(preparePushSubscriptions);
   const earlySubscriptions = new Map<string, Promise<PushSubscriptionLookup>>();
   const preflightReads: Promise<unknown>[] = [];
-  let dispatchHint: ((watch: WatchRow, openSet: Set<string>, detectedAt: number) => Promise<void>) | undefined;
-  type Feed = ({ ok: true; openSet: Set<string> } | { ok: false; error: unknown }) & { feedMs: number };
+  let dispatchHint: ((watch: WatchRow, openSet: ReadonlySet<string>, detectedAt: number) => Promise<void>) | undefined;
+  type Feed = ({ ok: true; openSet: ReadonlySet<string> } | { ok: false; error: unknown }) & { feedMs: number };
   const feeds = new Map<string, Promise<Feed>>();
   const fetchFeed = (term: Term) => {
     const key = termKey(term);
@@ -184,7 +184,7 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
     for (const w of watches.filter(w => !options.suppliedFeed || w.term_year === options.suppliedFeed.term.year && w.term_code === options.suppliedFeed.term.code))
       termsToCheck.set(termKey({ year: w.term_year, code: w.term_code }), { year: w.term_year, code: w.term_code });
 
-    async function processWatch(w: WatchRow, openSet: Set<string>, detectedAt: number, observedClosed?: boolean) {
+    async function processWatch(w: WatchRow, openSet: ReadonlySet<string>, detectedAt: number, observedClosed?: boolean) {
       const isOpenNow = openSet.has(w.index_number);
       const confirmedClosed = observedClosed ?? closeConfirmations.observe(w.id, isOpenNow, w.last_status, w.notified_at);
 
@@ -415,7 +415,7 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
     }
 
     await forEachConcurrent([...termsToCheck.values()], async term => {
-      let openSet: Set<string>;
+      let openSet: ReadonlySet<string>;
       let feedMs = 0;
       try {
         const feed = await fetchFeed(term);
