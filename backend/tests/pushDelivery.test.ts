@@ -1160,3 +1160,89 @@ test("parallel push starts before directClaim finishes and prevents duplicate re
     globalThis.fetch = originalFetch;
   }
 });
+
+test("warm pool timing prevents any gap between TLS TTL expiration and replenishment cadence", async () => {
+  const { WARM_PRECONNECT_TTL_MS, WARM_REFRESH_INTERVAL_MS, WARM_MIN_REMAINING_MS } = await import("../lib/webPush.js");
+  assert.ok(WARM_PRECONNECT_TTL_MS - WARM_REFRESH_INTERVAL_MS < WARM_MIN_REMAINING_MS,
+    "Every refresh tick must trigger replacement before sockets approach expiration");
+  // Even if one entire refresh tick fails or is delayed, the previous batch stays alive past the next tick.
+  assert.ok(WARM_PRECONNECT_TTL_MS > WARM_REFRESH_INTERVAL_MS * 2,
+    "Warm TTL spans more than two refresh intervals");
+});
+
+test("stale push origins are removed on missing, deleted, or disappeared subscriptions but kept on in-flight renewal", async () => {
+  const {
+    rememberPushOrigin,
+    forgetPushOrigin,
+    getPushOrigin,
+    syncPushOrigins,
+    sendPushToDevice,
+  } = await import("../lib/webPush.js");
+
+  rememberPushOrigin("dev-a", "https://fcm.googleapis.com/fcm/send/secret-a");
+  rememberPushOrigin("dev-b", "https://web.push.apple.com/secret-b");
+  assert.equal(getPushOrigin("dev-a"), "https://fcm.googleapis.com");
+  assert.equal(getPushOrigin("dev-b"), "https://web.push.apple.com");
+
+  // Authoritative snapshot drops dev-a and ignores invalid/http endpoints.
+  syncPushOrigins([
+    { device_id: "dev-b", endpoint: "https://web.push.apple.com/renewed-b" },
+    { device_id: "dev-http", endpoint: "http://insecure.example.test/x" },
+  ]);
+  assert.equal(getPushOrigin("dev-a"), undefined);
+  assert.equal(getPushOrigin("dev-b"), "https://web.push.apple.com");
+  assert.equal(getPushOrigin("dev-http"), undefined);
+
+  // Explicit missing subscription (!data) in sendPushToDevice clears the cached origin.
+  setup("origin-missing");
+  const missingDev = watches[0].device_id;
+  rememberPushOrigin(missingDev, "https://fcm.googleapis.com/fcm/send/old");
+  subscriptions.delete(missingDev);
+  const skipped = await sendPushToDevice(missingDev, { title: "t", body: "b", url: "/register?index=13913&year=2027&code=1" }, { data: null, error: null });
+  assert.equal(skipped, "skipped");
+  assert.equal(getPushOrigin(missingDev), undefined);
+
+  // Confirmed 410 deletion removes the stale origin.
+  setup("origin-expired");
+  const expiredDev = watches[0].device_id;
+  rememberPushOrigin(expiredDev, "https://fcm.googleapis.com/fcm/send/old");
+  expired.add(expiredDev);
+  const expiredRes = await sendPushToDevice(expiredDev, { title: "t", body: "b", url: `/register?index=${watches[0].index_number}&year=2027&code=1` });
+  assert.equal(expiredRes, "skipped");
+  assert.equal(getPushOrigin(expiredDev), undefined);
+
+  // In-flight renewal during 410 (delete matches 0 rows) must NOT wipe the origin hint.
+  setup("origin-renewed");
+  const renewedDev = watches[0].device_id;
+  const oldSub = { endpoint: `https://push.example.test/${renewedDev}`, p256dh: "old", auth: "old", app_origin: "https://ruab-sniper.vercel.app" };
+  subscriptionOverrides.set(renewedDev, oldSub);
+  rememberPushOrigin(renewedDev, oldSub.endpoint);
+  expired.add(renewedDev);
+  onSend = () => {
+    subscriptionOverrides.set(renewedDev, { endpoint: `https://fcm.googleapis.com/fcm/send/${renewedDev}-new`, p256dh: "new", auth: "new", app_origin: "https://ruab-sniper.vercel.app" });
+  };
+  const renewedRes = await sendPushToDevice(renewedDev, { title: "t", body: "b", url: `/register?index=${watches[0].index_number}&year=2027&code=1` }, { data: oldSub, error: null });
+  assert.equal(renewedRes, "retry");
+  assert.equal(getPushOrigin(renewedDev), "https://push.example.test");
+  onSend = undefined;
+
+  // directClaim returning { data: null, error: null } clears the origin hint immediately.
+  setup("origin-direct-missing");
+  const directDev = watches[0].device_id;
+  rememberPushOrigin(directDev, "https://fcm.googleapis.com/fcm/send/stale");
+  await pollOnce({
+    suppliedFeed: { term: { year: 2027, code: 1 }, openSet: new Set([watches[0].index_number]), feedMs: 1 },
+    warmLabels: false,
+    directClaim: {
+      warm: async () => {},
+      stats: () => ({ claims: 1, reused: 1, failures: 0 }),
+      close: async () => {},
+      claim: async () => ({ claimed: true, reused: true, subscription: { data: null, error: null } }),
+    },
+  });
+  assert.equal(getPushOrigin(directDev), undefined);
+
+  // Clean up test hint.
+  forgetPushOrigin("dev-b");
+  assert.equal(getPushOrigin("dev-b"), undefined);
+});

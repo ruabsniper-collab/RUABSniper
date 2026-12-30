@@ -21,14 +21,36 @@ const transport = new PushTransport();
 const pushOrigins = new Map<string, string>();
 const DEFAULT_PUSH_ORIGIN = "https://web.push.apple.com";
 // Measured live against web.push.apple.com: idle TLSv1.3 sockets stay alive past 120s.
-const WARM_PRECONNECT_TTL_MS = 110_000;
+// Replenish every 45s whenever less than 70s remains so sockets overlap continuously
+// (110s - 45s = 65s <= 70s) and survive a full missed refresh cycle with zero gap.
+export const WARM_PRECONNECT_TTL_MS = 110_000;
+export const WARM_REFRESH_INTERVAL_MS = 45_000;
+export const WARM_MIN_REMAINING_MS = 70_000;
 const MAX_WARM_SOCKETS_PER_ORIGIN = 3;
-export const rememberPushOrigin = (deviceId: string, endpoint?: string | null): void => {
-  if (!endpoint) return;
+const parseHttpsOrigin = (endpoint?: string | null): string | undefined => {
+  if (!endpoint) return undefined;
   try {
     const parsed = new URL(endpoint);
-    if (parsed.protocol === "https:") pushOrigins.set(deviceId, parsed.origin);
-  } catch { /* Ignore malformed endpoints; send path handles validation. */ }
+    return parsed.protocol === "https:" ? parsed.origin : undefined;
+  } catch { return undefined; }
+};
+export const rememberPushOrigin = (deviceId: string, endpoint?: string | null): void => {
+  const origin = parseHttpsOrigin(endpoint);
+  if (origin) pushOrigins.set(deviceId, origin);
+};
+export const forgetPushOrigin = (deviceId: string): void => {
+  pushOrigins.delete(deviceId);
+};
+export const getPushOrigin = (deviceId: string): string | undefined => pushOrigins.get(deviceId);
+/** Replace cached origin hints from an authoritative full subscription snapshot. */
+export const syncPushOrigins = (rows: { device_id: string; endpoint?: string | null }[]): void => {
+  const next = new Map<string, string>();
+  for (const row of rows) {
+    const origin = parseHttpsOrigin(row.endpoint);
+    if (origin) next.set(row.device_id, origin);
+  }
+  pushOrigins.clear();
+  for (const [deviceId, origin] of next) pushOrigins.set(deviceId, origin);
 };
 export const preconnectPush = (deviceId: string): void => {
   transport.preconnect(pushOrigins.get(deviceId) ?? DEFAULT_PUSH_ORIGIN, 1);
@@ -50,7 +72,7 @@ export const warmPushConnections = (): void => {
     counts.set(origin, Math.min((counts.get(origin) ?? 0) + 1, MAX_WARM_SOCKETS_PER_ORIGIN));
   }
   for (const [origin, count] of counts) {
-    transport.preconnect(origin, count, WARM_PRECONNECT_TTL_MS);
+    transport.preconnect(origin, count, WARM_PRECONNECT_TTL_MS, WARM_MIN_REMAINING_MS);
   }
 };
 export const closePushTransport = () => transport.destroy();
@@ -108,6 +130,7 @@ export async function sendPushToDevice(deviceId: string, payload: PushPayload, p
     }
     if (!data) {
       console.log(`[webPush] no push subscription for device ${deviceId} — skipping: ${payload.body}`);
+      forgetPushOrigin(deviceId);
       retries.reset(deviceId);
       return "skipped";
     }
@@ -138,6 +161,7 @@ export async function sendPushToDevice(deviceId: string, payload: PushPayload, p
           .eq("endpoint", attempted.endpoint).eq("p256dh", attempted.p256dh).eq("auth", attempted.auth)
           .select("device_id").abortSignal(AbortSignal.timeout(10_000));
         if (error || !removed?.length) return retries.failed(deviceId);
+        forgetPushOrigin(deviceId);
       }
       retries.reset(deviceId);
       return "skipped";

@@ -11,7 +11,7 @@
 
 import { measureSupabaseConnection, supabaseAdmin } from "./supabaseAdmin.js";
 import { fetchOpenIndexes, SocFeedError } from "./soc.js";
-import { canRetryPush, preparePushSubscriptions, rememberPushOrigin, sendPushToDevice, type PushSubscriptionLookup } from "./webPush.js";
+import { canRetryPush, forgetPushOrigin, preparePushSubscriptions, rememberPushOrigin, sendPushToDevice, type PushSubscriptionLookup } from "./webPush.js";
 import { termKey, type Term } from "./term.js";
 import { CloseConfirmationState } from "../../web/server/closeConfirmation.js";
 import { forEachConcurrent } from "../../web/server/concurrent.js";
@@ -246,8 +246,9 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
               ));
               if (direct.ok) {
                 const sub = direct.value.subscription;
-                if (sub) {
-                  rememberPushOrigin(w.device_id, sub.data?.endpoint);
+                if (sub && !sub.error) {
+                  if (sub.data?.endpoint) rememberPushOrigin(w.device_id, sub.data.endpoint);
+                  else forgetPushOrigin(w.device_id);
                   options.optimisticPush?.updateSubscription(w.device_id, sub.data ?? null);
                 }
                 return {
@@ -345,7 +346,10 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
             usedDirectClaim = true;
             claimed = directResult.value.claimed ? [{ id: w.id }] : [];
             subscription = directResult.value.subscription;
-            rememberPushOrigin(w.device_id, subscription?.data?.endpoint);
+            if (subscription && !subscription.error) {
+              if (subscription.data?.endpoint) rememberPushOrigin(w.device_id, subscription.data.endpoint);
+              else forgetPushOrigin(w.device_id);
+            }
             claimConnection = { reused: directResult.value.reused, transport: "database" };
           }
         }

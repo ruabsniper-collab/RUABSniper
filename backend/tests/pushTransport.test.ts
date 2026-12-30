@@ -178,3 +178,41 @@ test("half-closed idle preconnected sockets are evicted immediately instead of f
     assert.equal(received.length - before, 1);
   } finally { pool.destroy(); await close(local.server); }
 });
+
+test("warm pool renews expiring TLS sockets proactively with zero cold gap across expiry", async () => {
+  const local = await listen(), pool = new PushTransport(ca); const before = received.length;
+  try {
+    // Scaled mirror of 110s TTL / 45s refresh / 70s minRemaining:
+    // at t=110ms, ~150ms remains (<= 170ms), so replacements open before the old batch dies at t=260ms.
+    assert.equal(pool.preconnect(local.endpoint, 3, 260, 170), true);
+    await new Promise(resolve => setTimeout(resolve, 60));
+    assert.equal(pool.preconnect(local.endpoint, 3, 260, 170), false, "Still above minRemaining threshold");
+
+    await new Promise(resolve => setTimeout(resolve, 60));
+    assert.equal(pool.preconnect(local.endpoint, 3, 260, 170), true, "Proactively opens fresh replacements before expiry");
+
+    // During the replacement handshake or right after rotation, all 3 sends reuse preconnected TLS.
+    await new Promise(resolve => setTimeout(resolve, 180)); // past original 260ms expiry!
+    const results = await Promise.all([1, 2, 3].map(() => pool.measure(agent => send(local.endpoint, agent))));
+    assert.ok(results.every(r => r.value.statusCode === 201 && r.connection.preconnected === true && r.connection.reused === true && r.connection.setupMs === undefined));
+    assert.equal(received.length - before, 3, "Renewal sends zero HTTP probes");
+    assert.equal(local.connections(), 6, "3 initial + 3 seamless replacements");
+    assert.deepEqual(pool.stats(), { created: 6, reused: 3 });
+  } finally { pool.destroy(); await close(local.server); }
+});
+
+test("expiring warm socket remains usable while replacements are still handshaking", async () => {
+  const local = await listen(), pool = new PushTransport(ca); const before = received.length;
+  try {
+    assert.equal(pool.preconnect(local.endpoint, 1, 260, 170), true);
+    await new Promise(resolve => setTimeout(resolve, 120));
+    // Trigger replacement and immediately send before waiting for replacement handshake to complete.
+    assert.equal(pool.preconnect(local.endpoint, 1, 260, 170), true);
+    const result = await pool.measure(agent => send(local.endpoint, agent));
+    assert.equal(result.value.statusCode, 201);
+    assert.equal(result.connection.preconnected, true);
+    assert.equal(result.connection.reused, true, "Uses the still-healthy expiring socket immediately");
+    assert.equal(result.connection.setupMs, undefined);
+    assert.equal(received.length - before, 1);
+  } finally { pool.destroy(); await close(local.server); }
+});

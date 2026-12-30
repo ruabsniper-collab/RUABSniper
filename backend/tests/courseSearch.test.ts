@@ -154,7 +154,145 @@ test("Rutgers chemistry sequence nicknames resolve to exact course numbers", () 
     assert.deepEqual(rankBySearchRelevance(filterCourseSearch(rows, q), q).map(r => r.id), ["160:162", "160:160", "160:164"], q);
   }
 
-  assert.equal(courseSearchFilter("orgo chem 2", "all"), "and(subject_code.eq.160,course_number.eq.308),and(subject_code.eq.160,course_number.eq.316)");
+  assert.ok(courseSearchFilter("orgo chem 2", "all").includes("and(subject_code.eq.160,course_number.eq.308),and(subject_code.eq.160,course_number.eq.316)"));
+  assert.ok(courseSearchFilter("orgo chem 2", "all").includes("title.ilike."));
+});
+
+/** Small PostgREST filter evaluator for testing DB/local search parity without a live database. */
+function evalPostgrest(expr: string, row: { subject_code: string; subject_description: string; course_number: string; title: string; listing_titles: string[]; core_codes?: string[] }): boolean {
+  const splitTop = (input: string): string[] => {
+    const parts: string[] = [];
+    let depth = 0, inQuote = false, esc = false, start = 0;
+    for (let i = 0; i < input.length; i++) {
+      const ch = input[i];
+      if (esc) { esc = false; continue; }
+      if (ch === "\\" && inQuote) { esc = true; continue; }
+      if (ch === '"') { inQuote = !inQuote; continue; }
+      if (!inQuote) {
+        if (ch === "(") depth++;
+        else if (ch === ")") depth--;
+        else if (ch === "," && depth === 0) { parts.push(input.slice(start, i)); start = i + 1; }
+      }
+    }
+    parts.push(input.slice(start));
+    return parts;
+  };
+  const unquote = (raw: string) => raw.startsWith('"') && raw.endsWith('"') ? JSON.parse(raw) as string : raw;
+  const fieldVal = (field: string): string => {
+    if (field === "subject_code") return row.subject_code;
+    if (field === "course_number") return row.course_number;
+    if (field === "subject_description") return row.subject_description;
+    if (field === "title") return row.title;
+    if (field === "raw->>listing_titles") return JSON.stringify(row.listing_titles);
+    if (field === "raw->>coreCodes") return JSON.stringify(row.core_codes ?? []);
+    if (field === "raw->>section_listings") return "";
+    throw new Error(`Unsupported test field: ${field}`);
+  };
+  const trimmed = expr.trim();
+  if (trimmed.startsWith("and(") && trimmed.endsWith(")")) {
+    return splitTop(trimmed.slice(4, -1)).every(part => evalPostgrest(part, row));
+  }
+  if (trimmed.startsWith("or(") && trimmed.endsWith(")")) {
+    return splitTop(trimmed.slice(3, -1)).some(part => evalPostgrest(part, row));
+  }
+  const m = trimmed.match(/^([a-zA-Z0-9_>-]+)\.(eq|ilike|imatch)\.([\s\S]+)$/);
+  if (!m) throw new Error(`Unsupported PostgREST expression: ${trimmed}`);
+  const [, field, op, rawVal] = m;
+  const actual = fieldVal(field);
+  const val = unquote(rawVal);
+  if (op === "eq") return actual === val;
+  if (op === "ilike") {
+    const pattern = val.replace(/\\(.)/g, (_, c: string) => `\0${c}`).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+      .replace(/%/g, ".*").replace(/_/g, ".").replace(/\0(.)/g, (_, c: string) => c.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+    return new RegExp(`^${pattern}$`, "i").test(actual);
+  }
+  return new RegExp(val, "i").test(actual);
+}
+
+test("local and database searches return identical results for course aliases and natural-language queries", () => {
+  type Fixture = { subject_code: string; subject_description: string; course_number: string; title: string; listing_titles?: string[]; avg?: number };
+  const catalog: Fixture[] = [
+    { subject_code: "750", subject_description: "Physics", course_number: "106", title: "CONCEPTS OF PHYSICS" },
+    { subject_code: "750", subject_description: "Physics", course_number: "123", title: "ANALYTICAL PHYSICS I" },
+    { subject_code: "750", subject_description: "Physics", course_number: "124", title: "ANALYTICAL PHYSICS I" },
+    { subject_code: "750", subject_description: "Physics", course_number: "193", title: "PHYSICS FOR SCI LAB", listing_titles: ["PHYSICS FOR SCI LAB", "PHYSICS FOR SCIENCES"] },
+    { subject_code: "750", subject_description: "Physics", course_number: "203", title: "GENERAL PHYSICS" },
+    { subject_code: "750", subject_description: "Physics", course_number: "204", title: "GENERAL PHYSICS" },
+    { subject_code: "750", subject_description: "Physics", course_number: "205", title: "GENERAL PHYSICS LAB" },
+    { subject_code: "750", subject_description: "Physics", course_number: "227", title: "ANALYT PHYSICS II" },
+    { subject_code: "750", subject_description: "Physics", course_number: "271", title: "HONORS PHYSICS I" },
+    { subject_code: "750", subject_description: "Physics", course_number: "301", title: "PHYSICS OF SOUND" },
+    { subject_code: "750", subject_description: "Physics", course_number: "351", title: "THERMAL PHYSICS" },
+    { subject_code: "460", subject_description: "Geological Sciences", course_number: "555", title: "GEOPHYSICS I" },
+    { subject_code: "640", subject_description: "Mathematics", course_number: "151", title: "CALC I MATH/PHYS" },
+    { subject_code: "640", subject_description: "Mathematics", course_number: "152", title: "CALC II FOR MATH" },
+    { subject_code: "640", subject_description: "Mathematics", course_number: "251", title: "MULTIVARIABLE CALC" },
+    { subject_code: "160", subject_description: "Chemistry", course_number: "307", title: "ORGANIC CHEMISTRY" },
+    { subject_code: "160", subject_description: "Chemistry", course_number: "308", title: "ORGANIC CHEMISTRY" },
+    { subject_code: "160", subject_description: "Chemistry", course_number: "316", title: "HONORS ORGANIC CHEM" },
+    { subject_code: "999", subject_description: "Chemistry", course_number: "999", title: "ORGANIC CHEMISTRY II" },
+    { subject_code: "220", subject_description: "Economics", course_number: "102", title: "INTRO TO MICROECONOM" },
+    { subject_code: "220", subject_description: "Economics", course_number: "103", title: "INTRO TO MACROECON" },
+    { subject_code: "119", subject_description: "Biological Sciences", course_number: "115", title: "GENERAL BIOLOGY I" },
+    { subject_code: "119", subject_description: "Biological Sciences", course_number: "116", title: "GENERAL BIOLOGY II" },
+    { subject_code: "447", subject_description: "Genetics", course_number: "380", title: "GENETICS" },
+    { subject_code: "447", subject_description: "Genetics", course_number: "381", title: "HONORS IN GENETICS" },
+  ];
+  const rows = catalog.map(item => ({
+    id: `${item.subject_code}:${item.course_number}`,
+    course_id: `${item.subject_code}:${item.course_number}`,
+    section_number: "01",
+    instructors: ["Prof"],
+    courses: { ...course, subject_code: item.subject_code, subject_description: item.subject_description, course_number: item.course_number, title: item.title, core_codes: [] },
+    listing_titles: item.listing_titles ?? [item.title],
+    professorRating: rating(20, item.avg ?? 3.5),
+  })) as (SectionWithCourse & { listing_titles: string[] })[];
+
+  const localIds = (q: string) => rankBySearchRelevance(filterCourseSearch(rows, q), q).map(r => r.id);
+  const dbIds = (q: string) => {
+    const filter = `or(${courseSearchFilter(q, "all")})`;
+    const dbCandidates = rows.filter(r => evalPostgrest(filter, {
+      subject_code: r.courses.subject_code,
+      subject_description: r.courses.subject_description ?? "",
+      course_number: r.courses.course_number,
+      title: r.courses.title,
+      listing_titles: r.listing_titles,
+    }));
+    return rankBySearchRelevance(filterCourseSearch(dbCandidates, q), q).map(r => r.id);
+  };
+
+  for (const q of [
+    "Physics 1",
+    "orgo chem 2",
+    "calc 2",
+    "bio 1",
+    "intro microeconomics",
+    "intro to microeconomics",
+    "intro macroeconomics",
+    "intro to macroeconomics",
+    "the genetics",
+    "concepts of physics",
+    "physics of sound",
+    "the physics of sound",
+    "honors in genetics",
+    "analytical physics 1a",
+  ]) {
+    assert.deepEqual(dbIds(q), localIds(q), `DB vs local mismatch for "${q}"`);
+  }
+
+  // Specific regressions flagged in review:
+  const physics1 = localIds("Physics 1");
+  assert.ok(physics1.includes("750:203") && physics1.includes("750:193") && physics1.includes("750:124"),
+    "Physics 1 includes both sequence targets and ANALYTICAL PHYSICS I on local and DB search");
+  assert.ok(localIds("orgo chem 2").includes("999:999"), "orgo chem 2 retains literal ORGANIC CHEMISTRY II matches on both paths");
+  assert.deepEqual(localIds("intro to microeconomics"), ["220:102"]);
+  assert.deepEqual(localIds("intro to macroeconomics"), ["220:103"]);
+  assert.deepEqual(localIds("the genetics").slice(0, 1), ["447:380"]);
+  assert.deepEqual(localIds("the physics of sound"), ["750:301"]);
+  assert.deepEqual(localIds("concepts of physics"), ["750:106"]);
+  assert.deepEqual(localIds("analytical physics 1a"), ["750:123"]);
+  assert.deepEqual(localIds("the"), ["750:351"], "A lone stop word keeps normal word-start matching (THERMAL) instead of matching the whole catalog");
+  assert.deepEqual(localIds("of"), ["750:106", "750:301"], "A lone stop word matches only titles containing that word (OF)");
 });
 
 test("Rutgers physics, biochem, bio, calc, econ, stats, and language sequence nicknames resolve accurately", () => {

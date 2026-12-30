@@ -9,11 +9,14 @@ export type PushConnectionTiming = { reused: boolean; preconnected?: boolean; se
 type PreconnectedEntry = {
   socket: TLSSocket;
   started: number;
+  expiresAt: number;
   ready: boolean;
+  warmOnly: boolean;
   timer: NodeJS.Timeout;
   cleanup: () => void;
 };
 
+const AGENT_IDLE_TIMEOUT_MS = 90_000;
 const PRECONNECT_TTL_MS = 10_000;
 const MAX_PRECONNECT_PER_HOST = 16;
 
@@ -21,23 +24,36 @@ const MAX_PRECONNECT_PER_HOST = 16;
 export class PushTransport extends Agent {
   private attempts = new AsyncLocalStorage<PushConnectionTiming>();
   private preconnected = new Map<string, PreconnectedEntry[]>();
+  private freeSocketSince = new WeakMap<Duplex, number>();
   private ca?: string;
   private created = 0;
   private reused = 0;
 
   constructor(ca?: string) {
-    super({ keepAlive: true, scheduling: "lifo", timeout: 90_000, maxFreeSockets: 32,
+    super({ keepAlive: true, scheduling: "lifo", timeout: AGENT_IDLE_TIMEOUT_MS, maxFreeSockets: 32,
       // Delivery concurrency is already bounded by the caller. Do not introduce an agent queue.
       maxSockets: Infinity, maxTotalSockets: Infinity, maxCachedSessions: 100,
       rejectUnauthorized: true, ...(ca ? { ca } : {}) });
     this.ca = ca;
   }
 
-  private freeSocketCount(host: string, port: number): number {
+  override keepSocketAlive(socket: Duplex): void {
+    // @types/node types this as void, though Node's Agent uses the returned boolean.
+    this.freeSocketSince.set(socket, performance.now());
+    return super.keepSocketAlive(socket);
+  }
+
+  private freeSocketCount(host: string, port: number, minRemainingMs = 0, now = performance.now()): number {
     const prefix = `${host}:${port}:`;
     let count = 0;
     for (const [name, sockets] of Object.entries(this.freeSockets)) {
-      if (name.startsWith(prefix) && sockets) count += sockets.length;
+      if (!name.startsWith(prefix) || !sockets) continue;
+      for (const socket of sockets) {
+        if (minRemainingMs <= 0) { count++; continue; }
+        if (socket.destroyed || !socket.readable || !socket.writable) continue;
+        const since = this.freeSocketSince.get(socket);
+        if (since !== undefined && AGENT_IDLE_TIMEOUT_MS - (now - since) > minRemainingMs) count++;
+      }
     }
     return count;
   }
@@ -51,8 +67,12 @@ export class PushTransport extends Agent {
     if (list.length === 0) this.preconnected.delete(key);
   }
 
-  /** Start verified TLS handshakes ahead of sends (never sends HTTP data or probes). */
-  preconnect(originOrUrl: string, desiredSockets = 1, ttlMs = PRECONNECT_TTL_MS): boolean {
+  /**
+   * Start verified TLS handshakes ahead of sends (never sends HTTP data or probes).
+   * When `minRemainingMs > 0`, entries expiring within that window are replaced
+   * proactively while staying usable until the fresh replacements finish handshaking.
+   */
+  preconnect(originOrUrl: string, desiredSockets = 1, ttlMs = PRECONNECT_TTL_MS, minRemainingMs = 0): boolean {
     let parsed: URL;
     try { parsed = new URL(originOrUrl); } catch { return false; }
     if (parsed.protocol !== "https:" || !parsed.hostname) return false;
@@ -62,11 +82,17 @@ export class PushTransport extends Agent {
     const key = `${host}:${port}`;
     const target = Math.min(Math.max(1, Math.floor(desiredSockets || 1)), MAX_PRECONNECT_PER_HOST);
     const list = this.preconnected.get(key) ?? [];
-    const existing = this.freeSocketCount(host, port) + list.length;
-    const toOpen = target - existing;
+    const now = performance.now();
+    const lifetime = Number.isFinite(ttlMs) && ttlMs > 0 ? ttlMs : PRECONNECT_TTL_MS;
+    const minRemaining = Number.isFinite(minRemainingMs) && minRemainingMs > 0 ? Math.min(minRemainingMs, Math.max(0, lifetime - 1)) : 0;
+    const durablePreconnected = minRemaining > 0
+      ? list.filter(e => !e.socket.destroyed && e.socket.readable && e.socket.writable && e.expiresAt - now > minRemaining).length
+      : list.length;
+    const existing = this.freeSocketCount(host, port, minRemaining, now) + durablePreconnected;
+    const toOpen = Math.min(target - existing, MAX_PRECONNECT_PER_HOST - list.length);
     if (toOpen <= 0) return false;
 
-    const lifetime = Number.isFinite(ttlMs) && ttlMs > 0 ? ttlMs : PRECONNECT_TTL_MS;
+    const warmOnly = minRemaining > 0;
     for (let i = 0; i < toOpen; i++) {
       const started = performance.now();
       const socket = tlsConnect({
@@ -88,7 +114,23 @@ export class PushTransport extends Agent {
       };
       const onSecure = () => {
         const current = this.preconnected.get(key);
-        if (current && current.includes(entry)) entry.ready = true;
+        if (!current || !current.includes(entry)) return;
+        entry.ready = true;
+        if (warmOnly) {
+          const at = performance.now();
+          const durableReady = current.filter(e => e.ready && !e.socket.destroyed && e.socket.readable && e.socket.writable && e.expiresAt - at > minRemaining).length;
+          if (durableReady + this.freeSocketCount(host, port, minRemaining, at) >= target) {
+            // Retire soon-to-expire warm sockets only after enough fresh replacements are ready.
+            for (let j = current.length - 1; j >= 0; j--) {
+              const old = current[j];
+              if (old !== entry && old.warmOnly && old.expiresAt - at <= minRemaining) {
+                this.removeEntry(key, old);
+                old.cleanup();
+                if (!old.socket.destroyed) old.socket.destroy();
+              }
+            }
+          }
+        }
       };
       const onEnd = () => drop();
       const onError = () => drop();
@@ -110,7 +152,7 @@ export class PushTransport extends Agent {
         socket.removeListener("close", onClose);
       };
 
-      entry = { socket, started, ready: false, timer, cleanup };
+      entry = { socket, started, expiresAt: started + lifetime, ready: false, warmOnly, timer, cleanup };
       socket.once("secureConnect", onSecure);
       socket.once("end", onEnd);
       socket.once("error", onError);
@@ -132,8 +174,16 @@ export class PushTransport extends Agent {
     const list = this.preconnected.get(key);
     if (!list || list.length === 0) return undefined;
     while (list.length > 0) {
-      // Prefer a healthy socket whose TLS handshake has already completed; otherwise take the oldest in-flight one.
-      const readyIndex = list.findIndex(e => e.ready && !e.socket.destroyed && e.socket.readable && e.socket.writable);
+      // Prefer the freshest healthy socket whose TLS handshake has completed; otherwise take the oldest in-flight one.
+      let readyIndex = -1;
+      let bestExpiresAt = -Infinity;
+      for (let i = 0; i < list.length; i++) {
+        const e = list[i];
+        if (e.ready && !e.socket.destroyed && e.socket.readable && e.socket.writable && e.expiresAt > bestExpiresAt) {
+          readyIndex = i;
+          bestExpiresAt = e.expiresAt;
+        }
+      }
       const index = readyIndex !== -1 ? readyIndex : 0;
       const [entry] = list.splice(index, 1);
       if (list.length === 0) this.preconnected.delete(key);
