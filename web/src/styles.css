@@ -1329,7 +1329,7 @@ button:focus-visible {
 
 .section-row .section-title {
   margin: 3px 0 0;
-  font-size: 17px;
+  font-size: 18px;
   line-height: 1.3;
   letter-spacing: -0.025em;
   overflow-wrap: anywhere;
@@ -1363,8 +1363,8 @@ button:focus-visible {
 .section-code {
   margin: 0;
   color: var(--muted);
-  font-size: 11px;
-  font-weight: 700;
+  font-size: 12px;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1378,8 +1378,8 @@ button:focus-visible {
 .section-identifiers {
   padding: 4px 0;
   color: var(--muted);
-  font-size: 11px;
-  font-weight: 600;
+  font-size: 12px;
+  font-weight: 500;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1941,6 +1941,9 @@ button:focus-visible {
   .section-list:not(:empty) { animation: reveal-results 165ms ease-out; }
   @keyframes progress-appear { from { opacity: 0; } }
   .page-surface, .course-filter-panel, #search-refinements { animation: reveal-surface 215ms cubic-bezier(.16,.84,.36,1); }
+  .page-surface.stack-page { animation: enter-detail 240ms cubic-bezier(.2,.78,.25,1); }
+  .course-search .applied-filters button { animation: reveal-surface 170ms ease-out; }
+  .course-search :is(.core-code, .filter-choice, .filter-days button),
   .refinement-fold, .discovery-filter-toggle { transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, transform 110ms ease; }
   .refinement-fold:active, .discovery-filter-toggle:active { transform: scale(0.96); }
   .refinement-fold svg { transition: transform 220ms cubic-bezier(.23, 1.27, .48, 1); }
@@ -1948,8 +1951,12 @@ button:focus-visible {
   .grade-history[aria-busy="false"] { animation: reveal-results 160ms ease-out; }
   .grade-track > span { transition: width 230ms ease-out; }
 }
+@keyframes enter-detail {
+  from { opacity: .55; transform: translateX(12px); }
+  to { opacity: 1; transform: none; }
+}
 @keyframes reveal-surface {
-  from { opacity: .35; transform: translate3d(0,7px,0); }
+  from { opacity: .6; transform: translate3d(0,5px,0); }
   to { opacity: 1; transform: translateY(0); }
 }
 @keyframes reveal-results { from { opacity: .6; } to { opacity: 1; } }
@@ -2042,6 +2049,15 @@ button:focus-visible {
 /* Keep compact labels readable in both themes. */
 .page-header h1 { letter-spacing:-.035em }
 .input::placeholder,.search-input::placeholder { color:var(--muted); opacity:1 }
+/* Keep status and campus stripes independent of the neutral frame. */
+.app-main :is(.section-row, .snipe-group, .agenda-entry, .grade-history, .seat-history, .search-quick-panel, .card, .agenda-review, .agenda-overview) {
+  --frame: color-mix(in srgb, var(--border) 72%, var(--card-bg));
+  border-block-color: var(--frame);
+  border-right-color: var(--frame);
+}
+.app-main :is(.card, .grade-history, .seat-history, .search-quick-panel, .agenda-review, .agenda-overview) {
+  border-left-color: var(--frame);
+}
 .section-row .section-title { letter-spacing:-.012em; text-wrap:pretty }
 .section-row, .card, .grade-history { border-radius:18px }
 .grade-history-badge,.grade-summary span,.grade-count { font-size:12px }
@@ -2134,7 +2150,7 @@ button:focus-visible {
 @media(max-width:480px) {
   .course-overview .page-header { padding-bottom:8px }
   .app-main .page-header h1 { line-height:1.18 }
-  .section-row .section-title { font-size:16px }
+  .section-row .section-title { font-size:17px }
   .grade-pickers { gap:10px; margin:14px 0 }
 }
 
@@ -2208,7 +2224,7 @@ button:focus-visible {
   gap: 3px;
   min-width: 0;
   padding: 8px 10px;
-  border: 1px solid color-mix(in srgb, var(--score-color, var(--muted)) 38%, transparent);
+  border: 1px solid color-mix(in srgb, var(--score-color, var(--muted)) 27%, transparent);
   border-radius: 12px;
   background: var(--score-bg, var(--bg));
   color: var(--muted);
@@ -2228,9 +2244,9 @@ button:focus-visible {
   gap: 4px;
   width: 100%;
   color: var(--muted);
-  font: 650 10px/1.2 var(--font-display);
+  font: 650 11px/1.2 var(--font-display);
   text-transform: uppercase;
-  letter-spacing: .06em;
+  letter-spacing: .05em;
 }
 .section-score-grid .section-score {
   color: var(--score-color, var(--text));

@@ -109,7 +109,7 @@ export default function App() {
         ))}
         {onStackPage && (
           <Suspense fallback={<TabSkeleton />}>
-            <div className="page-surface" key={pathname}><PageBoundary><Routes>
+            <div className="page-surface stack-page" key={pathname}><PageBoundary><Routes>
               <Route path="/course/:courseId" element={<CourseDetailPage />} />
               <Route path="/register" element={<RegisterPage key={search} />} />
               <Route path="/watches/open" element={<OpenSnipesPage />} />

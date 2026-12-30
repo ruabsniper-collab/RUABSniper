@@ -46,7 +46,7 @@
   gap: 12px;
   margin: 0 0 2px;
   color: var(--text);
-  font: 700 15px/1.4 var(--font-display);
+  font: 700 17px/1.4 var(--font-display);
 }
 .agenda-day h2::after { content: ""; flex: 1; height: 1px; background: var(--border); }
 .agenda-entry {
@@ -61,7 +61,7 @@
 .agenda-meeting { display: flex; align-items: center; }
 .agenda-meeting-edit { flex: 1; min-width: 0; text-align: left; gap: 12px; padding: 12px 0; }
 .agenda-info { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.agenda-info strong, .agenda-review strong { font: 650 15px/1.35 var(--font-display); }
+.agenda-info strong, .agenda-review strong { font: 650 16px/1.35 var(--font-display); }
 .agenda-meta, .agenda-review summary span { display: flex; gap: 2px 8px; flex-wrap: wrap; font-size: 12px; line-height: 1.5; color: var(--muted); margin-top: 4px; font-variant-numeric: tabular-nums; }
 .agenda-meta span + span { color: var(--text); }
 .agenda-info .agenda-collision, .agenda-review summary .agenda-collision { color: var(--red); font-size: 12px; font-weight: 600; }
