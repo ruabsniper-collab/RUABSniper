@@ -84,7 +84,7 @@ export async function fetchCourses(term: Term, campus = "NB"): Promise<SocCourse
  * Lighter-weight endpoint that returns only sections with open seats.
  * Used by the poller instead of the full courses.json to keep each run fast.
  */
-export async function fetchOpenIndexes(term: Term, campus = "NB", signal?: AbortSignal, timeoutMs = 10_000): Promise<Set<string>> {
+export async function fetchOpenIndexes(term: Term, campus = "NB", signal?: AbortSignal, timeoutMs = 10_000, decoder?: OpenFeedDecoder): Promise<ReadonlySet<string>> {
   const url = `${BASE}/openSections.json?year=${term.year}&term=${term.code}&campus=${campus}`;
   const res = await fetch(url, {
     headers: { "User-Agent": "ruabsniper/0.1 (personal course tracker)" },
@@ -93,7 +93,11 @@ export async function fetchOpenIndexes(term: Term, campus = "NB", signal?: Abort
   if (!res.ok) {
     throw new SocFeedError(`SOC openSections.json ${res.status} ${res.statusText} (${url})`, res.headers.get("retry-after"));
   }
-  const data = (await res.json()) as unknown;
+  if (decoder) return decoder.decode(url, await res.text());
+  return validatedIndexes(await res.json());
+}
+
+function validatedIndexes(data: unknown): Set<string> {
   // openSections.json returns a flat array of index-number strings/numbers.
   if (!Array.isArray(data)) {
     throw new Error("Invalid Rutgers open-seat response");
@@ -107,4 +111,46 @@ export async function fetchOpenIndexes(term: Term, campus = "NB", signal?: Abort
     open.add(index);
   }
   return open;
+}
+
+// Recognize only compact arrays of 1–6 decimal digits. Any other syntax
+// uses the original JSON decoder and validation, including escaped digits.
+function compactIndexes(text: string): Set<string> | undefined {
+  const end = text.length - 1;
+  if (text[0] !== "[" || text[end] !== "]") return;
+  const open = new Set<string>();
+  let i = 1;
+  while (i < end) {
+    const quoted = text[i] === '"';
+    if (quoted) i++;
+    const start = i;
+    while (i < end) {
+      const digit = text.charCodeAt(i) - 48;
+      if (digit < 0 || digit > 9) break;
+      if (++i - start > 6) return;
+    }
+    if (start === i || (!quoted && text[start] === "0" && i - start > 1)) return;
+    open.add(text.slice(start, i));
+    if (quoted && text[i++] !== '"') return;
+    if (i === end) break;
+    if (text[i++] !== "," || i >= end) return;
+  }
+  return open;
+}
+
+// Only share successfully validated snapshots. Every poll still fetches
+// Rutgers and dispatches all watches, including new watches and retries.
+export class OpenFeedDecoder {
+  private last = new Map<string, { text: string; open: ReadonlySet<string> }>();
+
+  decode(url: string, text: string): ReadonlySet<string> {
+    const previous = this.last.get(url);
+    if (previous?.text === text) return previous.open;
+    const open = compactIndexes(text) ?? validatedIndexes(JSON.parse(text));
+    if (text.length <= 1_000_000) {
+      if (!previous && this.last.size >= 4) this.last.delete(this.last.keys().next().value!);
+      this.last.set(url, { text, open });
+    }
+    return open;
+  }
 }
