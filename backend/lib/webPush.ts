@@ -20,6 +20,9 @@ const transport = new PushTransport();
 // worker can overlap TLS setup with the atomic database claim.
 const pushOrigins = new Map<string, string>();
 const DEFAULT_PUSH_ORIGIN = "https://web.push.apple.com";
+// Measured live against web.push.apple.com: idle TLSv1.3 sockets stay alive past 120s.
+const WARM_PRECONNECT_TTL_MS = 110_000;
+const MAX_WARM_SOCKETS_PER_ORIGIN = 3;
 export const rememberPushOrigin = (deviceId: string, endpoint?: string | null): void => {
   if (!endpoint) return;
   try {
@@ -38,6 +41,16 @@ export const preconnectPushBatch = (deviceIds: string[]): void => {
   }
   for (const [origin, count] of counts) {
     transport.preconnect(origin, count);
+  }
+};
+/** Keep up to 3 idle TLS sockets warm per active push host (no HTTP probes or sends). */
+export const warmPushConnections = (): void => {
+  const counts = new Map<string, number>([[DEFAULT_PUSH_ORIGIN, MAX_WARM_SOCKETS_PER_ORIGIN]]);
+  for (const origin of pushOrigins.values()) {
+    counts.set(origin, Math.min((counts.get(origin) ?? 0) + 1, MAX_WARM_SOCKETS_PER_ORIGIN));
+  }
+  for (const [origin, count] of counts) {
+    transport.preconnect(origin, count, WARM_PRECONNECT_TTL_MS);
   }
 };
 export const closePushTransport = () => transport.destroy();
