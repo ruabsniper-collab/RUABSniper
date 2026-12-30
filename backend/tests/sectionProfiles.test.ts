@@ -1,9 +1,26 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { sectionRating, refreshProfiles } from "../../web/src/lib/sectionProfiles.js";
+import { sectionProfessors } from "../../web/src/lib/sectionProfessors.js";
 import { courseInstructors } from "../../web/src/lib/courseInstructors.js";
 import type { Section } from "../../web/src/types/db.js";
 import profiles from "../../web/src/data/section-profiles.json";
+
+test("only trusted profile IDs merge aliases or take priority for a repeated instructor", () => {
+  const good = sectionRating(2027, 1, "37:533:355", "RODRIGUEZ")!;
+  const instructors = ["RODRIGUEZ", "OTHER"];
+  for (const weak of [{ ...good, confidence: 0.71 }, { ...good, match_method: "none" as const }]) {
+    for (const professorRatings of [[weak, good], [good, weak], [weak, weak]]) {
+      const cards = sectionProfessors({ instructors, professorRatings });
+      assert.deepEqual(cards.map(c => c.name), instructors);
+      assert.ok(cards.every(c => c.rating !== weak));
+    }
+    const repeated = sectionProfessors({ instructors: ["RODRIGUEZ", "Rodriguez"], professorRatings: [weak, good] });
+    assert.equal(repeated.length, 1);
+    assert.equal(repeated[0].rating, good);
+  }
+  assert.equal(sectionProfessors({ instructors: ["RODRIGUEZ", "RODRIGUEZ, TATIANA"], professorRatings: [good, good] }).length, 1);
+});
 
 test("each reviewed course profile resolves to its pinned refresh ID", () => {
   for (const [code, key, , , id] of profiles) {

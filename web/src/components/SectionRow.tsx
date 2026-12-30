@@ -41,7 +41,7 @@ export function SectionRow({
   const preview = useContext(PreviewContext);
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
-  const watchLabel = isWatched === undefined ? "Checking snipes…" : isWatched ? <><CheckIcon /> Sniped</> : "Notify me";
+  const watchLabel = isWatched === undefined ? "Checking snipes…" : isWatched ? "Sniped" : "Notify me";
   const open = useVerifiedOpen(section);
   const credits = creditsLabel(section.courses.credits);
   const professors = sectionProfessors(section);
@@ -118,7 +118,7 @@ export function SectionRow({
                 finally { busy.current = false; setSaving(false); }
               }}
             >
-              {saving ? "Saving…" : watchLabel}
+              {saving ? "Saving…" : isWatched ? <><CheckIcon /> {watchLabel}</> : watchLabel}
             </button>
           )}
           {open && webRegUrl && <WebRegLink key={webRegUrl} url={webRegUrl} card/>}

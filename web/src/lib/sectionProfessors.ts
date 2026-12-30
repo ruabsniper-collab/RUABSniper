@@ -7,7 +7,10 @@ export function sectionProfessors({ instructors, professorRatings }: Pick<Sectio
     const name = rawName.trim();
     if (!name) return;
     const key = name.toLowerCase().replace(/\s*,\s*/g, ", ").replace(/\s+/g, " ");
-    const rating = professorRatings?.[index] ?? null;
+    // An unverified identity must never replace or hide another instructor.
+    const candidate = professorRatings?.[index];
+    const rating = candidate?.rmp_legacy_id && candidate.match_method !== "none" && candidate.confidence >= 0.72
+      ? candidate : null;
     const previous = byName.get(key);
     if (!previous) {
       byName.set(key, { name, rating });

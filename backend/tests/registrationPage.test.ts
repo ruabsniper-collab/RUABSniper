@@ -195,6 +195,9 @@ test("exact-section controls render before course/seat data or unrelated tabs lo
     assert.doesNotMatch(card, /href="\/register|Copy index/, "Course cards skip the intermediary registration screen");
     const preview = { index_number: "00286", term_year: 2027, term_code: 1, section_number: "01", open: null,
       availabilityCheckedAt: null, instructors: [], meeting_times: [], courses: { subject_code: "015", course_number: "112", title: "Academic Mentoring", credits: 1 } };
+    const watched = renderSection(preview, { isWatched: true, onToggleWatch: () => {} });
+    assert.match(watched, /aria-label="Sniped · Academic Mentoring, section 01, index 00286"/);
+    assert.doesNotMatch(watched, /\[object Object\]/);
     const checking = renderSection(preview, { checkingSeats: true });
     assert.doesNotMatch(checking, /section-details-link/, "Course details should not link back to themselves");
     const linked = renderSection(preview, { courseHref: "/course/abc?year=2027&code=1" });
