@@ -196,6 +196,10 @@ test("exact-section controls render before course/seat data or unrelated tabs lo
     const preview = { index_number: "00286", term_year: 2027, term_code: 1, section_number: "01", open: null,
       availabilityCheckedAt: null, instructors: [], meeting_times: [], courses: { subject_code: "015", course_number: "112", title: "Academic Mentoring", credits: 1 } };
     const checking = renderSection(preview, { checkingSeats: true });
+    assert.doesNotMatch(checking, /section-details-link/, "Course details should not link back to themselves");
+    const linked = renderSection(preview, { courseHref: "/course/abc?year=2027&code=1" });
+    assert.match(linked, /href="\/course\/abc\?year=2027&amp;code=1"/);
+    assert.match(linked, /aria-label="Grades &amp; sections for Academic Mentoring, section 01"/);
     assert.match(checking, /CHECKING|Checking live seats/);
     assert.doesNotMatch(checking, /Open in WebReg|>OPEN</, "Preview cards never invent an open seat or expose a registration action");
     const expired = renderSection({ ...preview, open: true, availabilityCheckedAt: new Date(Date.now() - 46_000).toISOString() }, { checkingSeats: true });

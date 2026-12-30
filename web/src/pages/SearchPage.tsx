@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react";
 import { useSeatRefresh } from "../lib/useSeatRefresh";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 import { useSectionWindow } from "../lib/useSectionWindow";
 import { browseSections, searchCourses } from "../lib/courses";
 import { guessCurrentTerm, loadTermPreference, saveTermPreference, termKey, termLabel, termOptions, type Term } from "../lib/term";
@@ -46,10 +46,9 @@ type RowOptions = {
 // Extending the list should only mount the new cards and grade badges.
 const SearchCard = memo(function SearchCard({ item, watched, checking, travelBuffer, toggleWatch }:
   Pick<RowOptions, "checking" | "travelBuffer" | "toggleWatch"> & { item: SectionWithCourse; watched?: boolean }) {
-  const navigate = useNavigate();
   return <SectionRow section={item} isWatched={watched}
     travelBuffer={travelBuffer} checkingSeats={checking} onToggleWatch={toggleWatch ? () => toggleWatch(item) : undefined}
-    onClick={() => navigate(`/course/${item.course_id}?year=${item.term_year}&code=${item.term_code}`)} />;
+    courseHref={`/course/${item.course_id}?year=${item.term_year}&code=${item.term_code}`} />;
 });
 
 const SearchRows = memo(function SearchRows({ results, visibleCount, watches, ...options }: RowOptions) {

@@ -5,8 +5,8 @@ import { showToast } from "../lib/toast";
 import { useVerifiedOpen } from "../lib/useVerifiedOpen";
 import type { SectionWithCourse } from "../types/db";
 import { RatingBadge } from "./RatingBadge";
-import { CheckIcon } from "./icons";
-import { CalendarIcon, ClockIcon } from "./icons";
+import { Link, useNavigate } from "react-router-dom";
+import { CalendarIcon, CheckIcon, ChevronRightIcon, ClockIcon } from "./icons";
 import { creditsLabel, meetingLines } from "../lib/meetingDisplay";
 import { WebRegLink } from "./WebRegLink";
 import { buildWebRegUrl } from "../lib/webReg";
@@ -16,7 +16,7 @@ export { creditsLabel } from "../lib/meetingDisplay";
 
 export function SectionRow({
   section,
-  onClick,
+  courseHref,
   onToggleWatch,
   isWatched,
   justOpened,
@@ -25,7 +25,7 @@ export function SectionRow({
   travelBuffer,
 }: {
   section: SectionWithCourse;
-  onClick?: () => void;
+  courseHref?: string;
   onToggleWatch?: () => void | Promise<void>;
   termName?: string;
   // Unknown until the first watch list arrives. Reserve the button space.
@@ -37,6 +37,7 @@ export function SectionRow({
   checkingSeats?: boolean;
   travelBuffer?: number;
 }) {
+  const navigate = useNavigate();
   const preview = useContext(PreviewContext);
   const [saving, setSaving] = useState(false);
   const busy = useRef(false);
@@ -49,7 +50,7 @@ export function SectionRow({
   return (
     <div
       className={`section-row ${open === true ? "section-row-open" : open === false ? "section-row-closed" : ""} ${justOpened ? "just-opened" : ""}`}
-      onClick={onClick}
+      onClick={courseHref ? () => navigate(courseHref) : undefined}
     >
       <div className="section-row-header">
         <p className="section-code">
@@ -58,12 +59,18 @@ export function SectionRow({
         <span className={`pill section-status ${open === null ? checkingSeats ? "pill-checking" : "pill-unknown" : open ? "pill-open" : "pill-closed"}`}>
           {open === null ? checkingSeats ? "CHECKING" : "UNVERIFIED" : open ? "OPEN" : "CLOSED"}
         </span>
-        {onClick ? <button className="section-title section-title-link"
-          onPointerDown={() => { void import("../pages/CourseDetailPage").catch(() => {}); }} aria-label={`View ${section.courses.title}, section ${section.section_number}`}>{section.courses.title}</button>
-          : <p className="section-title">{section.courses.title}</p>}
+        <p className="section-title">{section.courses.title}</p>
       </div>
       <div className="section-facts">
         <span className="section-identifiers">Index {section.index_number}{credits && ` · ${credits}`}</span>
+        {courseHref && (
+          <Link className="section-details-link" to={courseHref}
+            aria-label={`Grades & sections for ${section.courses.title}, section ${section.section_number}`}
+            onPointerDown={() => { void import("../pages/CourseDetailPage").catch(() => {}); }}
+            onClick={event => event.stopPropagation()}>
+            Grades &amp; sections <ChevronRightIcon />
+          </Link>
+        )}
       </div>
       {open === null && (
         <p className="meta section-seat-check">

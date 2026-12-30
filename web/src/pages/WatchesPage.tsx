@@ -60,12 +60,11 @@ const filters = [["all", "All"], ["open", "Open"], ["closed", "Closed"], ["unkno
 // Pull gestures, refresh controls and notification updates shouldn't re-render
 // every course card. The section objects change with each fresh seat read.
 const SnipeCard = memo(function SnipeCard({ row, opened }: { row: WatchedSection; opened: boolean }) {
-  const navigate = useNavigate();
   const { section, watch } = row;
   if (!section) return <MissingSection row={row} />;
   return <SectionRow section={section} isWatched termName={termLabel(watchTerm(row))}
     justOpened={opened} onToggleWatch={() => stopSniping(row)}
-    onClick={() => navigate(`/course/${section.course_id}?year=${watch.term_year}&code=${watch.term_code}`)} />;
+    courseHref={`/course/${section.course_id}?year=${watch.term_year}&code=${watch.term_code}`} />;
 });
 
 export function WatchesPage() {
