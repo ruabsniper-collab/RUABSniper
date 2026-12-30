@@ -14,7 +14,7 @@ export default async function handler(req: Request, res: Response) {
   }
   try {
     const response = await fetch(
-      `https://sis.rutgers.edu/soc/api/openSections.json?year=${year}&term=${term}&campus=NB`,
+      `https://classes.rutgers.edu/soc/api/openSections.json?year=${year}&term=${term}&campus=NB`,
       { signal: AbortSignal.timeout(10_000), cache: "no-store" },
     );
     if (!response.ok) throw new Error("Rutgers seat feed unavailable");

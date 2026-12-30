@@ -73,7 +73,7 @@ function matches(row: Watch | { device_id: string }, url: URL): boolean {
 globalThis.fetch = async (input, options = {}) => {
   const url = new URL(String(input));
   const json = (value: unknown) => new Response(JSON.stringify(value), { headers: { "content-type": "application/json" } });
-  if (url.hostname === "sis.rutgers.edu") {
+  if (url.hostname === "classes.rutgers.edu") {
     onFeed?.(Number(url.searchParams.get("term")));
     if (holdTerm?.code === Number(url.searchParams.get("term"))) await holdTerm.gate;
     if (failFeed) return new Response("Unavailable", { status: feedRetryAfter ? 429 : 503, headers: feedRetryAfter ? { "retry-after": feedRetryAfter } : undefined });
