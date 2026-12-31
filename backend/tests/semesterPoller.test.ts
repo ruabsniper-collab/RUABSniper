@@ -143,8 +143,8 @@ test("two warm stalls get bounded retries, then full deadlines and outage backof
     throw new DOMException("timeout", "TimeoutError");
   }, async () => {}, () => {}, clock);
   poller.reconcile([spring]);
-  await clock.advance(36900);
-  assert.deepEqual(starts.slice(10), [2500, 4200, 6900, 36900]);
+  await clock.advance(36700);
+  assert.deepEqual(starts.slice(10), [2500, 4100, 6700, 36700]);
   assert.deepEqual(deadlines, [1500,2500,10000,10000]);
   await poller.close();
 });
@@ -160,10 +160,32 @@ test("a brief success does not reset the recovery budget or delay an opening", a
     return n;
   }, async (_, n) => { if (n === 14) alerts.push(clock.time); }, () => {}, clock);
   poller.reconcile([spring]);
-  await clock.advance(7150);
+  await clock.advance(6950);
   assert.deepEqual(deadlines.slice(10), [1500,2500,2500,10000]);
-  assert.deepEqual(alerts,[7150]);
+  assert.deepEqual(alerts,[6950]);
   await poller.close();
+});
+
+test("only elapsed network deadlines get the shorter jittered rest", async () => {
+  for (const elapsed of [0, 1500]) {
+    const clock = new FakeClock(), starts: number[] = [];
+    clock.random = () => 0.5;
+    const poller = new SemesterPoller(async (_, signal) => {
+      starts.push(clock.time);
+      if (starts.length === 11) {
+        await clock.wait(elapsed, signal);
+        throw new DOMException("timeout", "TimeoutError");
+      }
+      return 1;
+    }, async () => {}, () => {}, clock);
+    poller.reconcile([spring]);
+    const expected = 3000 + elapsed + (elapsed ? 125 : 275);
+    await clock.advance(expected - 1);
+    assert.equal(starts.length, 11);
+    await clock.advance(1);
+    assert.equal(starts[11], expected);
+    await poller.close();
+  }
 });
 
 test("a slow successful recovery returns to full deadlines for a sluggish feed", async () => {
