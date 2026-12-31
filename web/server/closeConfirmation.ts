@@ -20,7 +20,7 @@ export class CloseConfirmationState {
     return this.now() - previous.since >= 6_000;
   }
 
-  retain(ids: Set<string>): void {
+  retain(ids: { has(id: string): boolean }): void {
     for (const id of this.pending.keys()) if (!ids.has(id)) this.pending.delete(id);
   }
 }

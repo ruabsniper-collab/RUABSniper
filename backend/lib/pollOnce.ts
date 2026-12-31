@@ -110,6 +110,7 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
   onOpeningBatch?: (deviceIds: string[]) => void;
   suppliedFeed?: { term: Term; openSet: ReadonlySet<string>; feedMs: number }; warmLabels?: boolean;
   watchHints?: WatchRow[]; onWatches?: (watches: WatchRow[]) => void;
+  watchPositions?: ReadonlyMap<string, number>;
   watchSource?: { read(): Promise<WatchRow[]>; put(row: WatchRow): void; invalidate(): void } } = {}): Promise<PollResult> {
   const labelLookup = createCycleLookup<string>();
   const subscriptionLookup = createSubscriptionLookup(preparePushSubscriptions);
@@ -174,15 +175,25 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
     const watches = await (options.watchSource?.read() ?? loadWatches());
     options.onWatches?.(watches.map(w => ({ ...w })));
     const watchReadMs = performance.now() - watchReadStarted;
-    closeConfirmations.retain(new Set(watches.map(w => w.id)));
+    closeConfirmations.retain(options.watchPositions ?? new Set(watches.map(w => w.id)));
     if (watches.length === 0) {
       if (options.warmLabels !== false) options.labelCache?.warm([]);
       return { watchReadMs, checked: 0, opened: 0, closedAgain: 0, openedLabels: [], termsChecked: [], termErrors: [] };
     }
 
     const termsToCheck = new Map<string, Term>();
-    for (const w of watches.filter(w => !options.suppliedFeed || w.term_year === options.suppliedFeed.term.year && w.term_code === options.suppliedFeed.term.code))
-      termsToCheck.set(termKey({ year: w.term_year, code: w.term_code }), { year: w.term_year, code: w.term_code });
+    // A supplied feed already identifies its semester. Avoid rebuilding the
+    // same term key for every watch before starting the first delivery.
+    if (options.suppliedFeed) {
+      const { term } = options.suppliedFeed;
+      if (watches.some(w => w.term_year === term.year && w.term_code === term.code))
+        termsToCheck.set(termKey(term), term);
+    } else {
+      for (const w of watches) {
+        const term = { year: w.term_year, code: w.term_code };
+        termsToCheck.set(termKey(term), term);
+      }
+    }
 
     async function processWatch(w: WatchRow, openSet: ReadonlySet<string>, detectedAt: number, observedClosed?: boolean) {
       const isOpenNow = openSet.has(w.index_number);

@@ -170,7 +170,7 @@ async function main() {
       const observedAt = Date.now();
       // Use the current shared snapshot; this callback performs no watch-list/revision read.
       // Every send and closure still needs its exact atomic database claim.
-      const result = await pollOnce({ suppliedFeed: { term, openSet, feedMs },
+      const result = await pollOnce({ suppliedFeed: { term, openSet, feedMs }, watchPositions,
         labelCache, warmLabels: false, deliveryPool, directClaim, optimisticPush, onOpening: preconnectPush, onOpeningBatch: preconnectPushBatch, watchHints,
         watchSource: {
           // Snapshot membership. Claims replace watch objects in the live array.
