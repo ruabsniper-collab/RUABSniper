@@ -13,6 +13,7 @@ import { PushRetryState, type PushDeliveryResult } from "../../web/server/pushRe
 import type { PushSubscriptionLookup, PushSubscriptionRow } from "../../web/server/subscriptionLookup.js";
 import { PushTransport } from "../../web/server/pushTransport.js";
 import { buildPushMessage } from "../../web/server/pushMessage.js";
+import { createWebPushVapidCache } from "./vapidCache.js";
 export type { PushSubscriptionLookup } from "../../web/server/subscriptionLookup.js";
 
 const retries = new PushRetryState();
@@ -75,6 +76,7 @@ export const warmPushConnections = (): void => {
   for (const [origin, count] of counts) {
     transport.preconnect(origin, count, WARM_PRECONNECT_TTL_MS, WARM_MIN_REMAINING_MS);
   }
+  if (vapidCache) vapidCache.warm(counts.keys());
 };
 export const closePushTransport = () => transport.destroy();
 export const canRetryPush = (deviceId: string): boolean => retries.canAttempt(deviceId);
@@ -84,6 +86,7 @@ const privateKey = process.env.VAPID_PRIVATE_KEY;
 const subject = process.env.VAPID_SUBJECT;
 
 let configured = false;
+let vapidCache: ReturnType<typeof createWebPushVapidCache> | undefined;
 function ensureConfigured(): boolean {
   if (configured) return true;
   if (!publicKey || !privateKey || !subject) {
@@ -93,6 +96,7 @@ function ensureConfigured(): boolean {
     return false;
   }
   webpush.setVapidDetails(subject, publicKey, privateKey);
+  vapidCache = createWebPushVapidCache(subject, publicKey, privateKey);
   configured = true;
   return true;
 }
@@ -106,6 +110,8 @@ export function warmPushPreparation(): boolean {
   if (warmed) return true;
   try {
     if (!ensureConfigured()) return false;
+    const origins = new Set([DEFAULT_PUSH_ORIGIN, ...pushOrigins.values()]);
+    vapidCache?.warm(origins);
     const receiver = webpush.generateVAPIDKeys();
     webpush.generateRequestDetails({
       endpoint: "https://push.invalid/warmup",
@@ -164,8 +170,16 @@ export async function sendPushToDevice(deviceId: string, payload: PushPayload, p
       keys: { p256dh: data.p256dh as string, auth: data.auth as string },
     };
 
+    const endpointOrigin = parseHttpsOrigin(data.endpoint);
+    const cachedAuth = endpointOrigin ? vapidCache?.get(endpointOrigin) : undefined;
     const { value: response, connection } = await transport.measure(agent =>
-      webpush.sendNotification(subscription, JSON.stringify(buildPushMessage(payload, data.app_origin ?? undefined)), { urgency: "high", timeout: 10_000, agent }));
+      webpush.sendNotification(
+        subscription,
+        JSON.stringify(buildPushMessage(payload, data.app_origin ?? undefined)),
+        cachedAuth
+          ? { urgency: "high", timeout: 10_000, agent, vapidDetails: null as unknown as undefined, headers: { Authorization: cachedAuth } }
+          : { urgency: "high", timeout: 10_000, agent },
+      ));
     retries.reset(deviceId);
     // Accepted by the push service is not a receipt from the phone.
     console.log(`[webPush] accepted (${response.statusCode}) for device ${deviceId}: ${payload.body}; connection ${JSON.stringify(connection)}`);

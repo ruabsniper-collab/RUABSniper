@@ -52,6 +52,7 @@ import { closePushTransport, preconnectPush, preconnectPushBatch, syncPushOrigin
 import { databaseRevisionConfig } from "../lib/databaseRevision.js";
 import { createDirectClaim, type DirectClaim } from "../lib/directClaim.js";
 import { createOptimisticPush } from "../lib/optimisticPush.js";
+import { createLoopHealth } from "../lib/loopHealth.js";
 
 const HEARTBEAT_EVERY = 60;
 
@@ -96,6 +97,7 @@ async function main() {
   const deliveryPool = new DeliveryPool();
   const watchSync = createWorkerWatches();
   const health = new WorkerHealth();
+  const loopHealth = createLoopHealth();
   const optimisticPush = process.env.POLL_STANDBY === "true" ? createOptimisticPush() : undefined;
   const ping = heartbeatUrl(process.env.WORKER_HEARTBEAT_URL);
   if (process.env.WORKER_HEARTBEAT_URL && !ping) console.warn("[health] invalid monitor URL, monitoring disabled");
@@ -221,9 +223,10 @@ async function main() {
       history?.retain(keys);
       if (watchHints.length === 0) labelCache.warm([]);
       if (iteration % HEARTBEAT_EVERY === 0) {
+        const loop = loopHealth.snapshot();
         console.log(`[poll-worker] alive — iteration ${iteration}, ${watchHints.length} watch(es) tracked, current watch cycle ${Math.round(performance.now() - startedAt)}ms, previous watch cycles avg ${Math.round(cycleTotalMs / Math.max(1, iteration - 1))}ms, max ${Math.round(longestCycleMs)}ms`);
         console.log(`[poll-worker] reads — watches ${Math.round(watchReadMs)}ms, latest feed ${Math.round(feeds.lastMs)}ms, maximum feed ${Math.round(feeds.maxMs)}ms; feeds ${feeds.active}/${feeds.limit} in flight, ${feeds.completed} completed, ${feeds.errors} failures`);
-        console.log(`[poll-worker] deliveries — ${deliveryPool.active}/${deliveryPool.limit} in flight, ${deliveryPool.failures} task failures${directClaim ? `; direct claims ${JSON.stringify(directClaim.stats())}` : ""}`);
+        console.log(`[poll-worker] deliveries — ${deliveryPool.active}/${deliveryPool.limit} in flight, ${deliveryPool.failures} task failures${directClaim ? `; direct claims ${JSON.stringify(directClaim.stats())}` : ""}; loop p99 ${loop.p99Ms}ms max ${loop.maxMs}ms${loop.gcCount ? `, gc ${loop.gcCount}x max ${loop.gcMaxMs}ms` : ""}`);
         console.log(`[poll-worker] watch bandwidth — ${JSON.stringify(watchSync.stats())}`);
       }
     } catch (err) {
@@ -241,6 +244,7 @@ async function main() {
   }
 
   stopMonitor?.();
+  loopHealth.close();
   if (standby) clearInterval(standby);
   clearInterval(warmTimer);
   clearInterval(historyTimer);
