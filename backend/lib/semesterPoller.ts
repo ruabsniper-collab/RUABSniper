@@ -81,7 +81,7 @@ export class SemesterPoller<T> {
     const warm = entry.healthy >= 10;
     const recovering = !warm && started < (entry.recoveryUntil ?? 0);
     const deadline = warm ? 1500 : recovering ? 2500 : 10000;
-    let received = false, quickRecovery = false;
+    let received = false, quickRecovery = false, spentDeadline = false;
     const job = Promise.resolve().then(() => this.fetch(entry.term, entry.abort!.signal, deadline)).then(async value => {
       received = true;
       if (!current()) return;
@@ -101,6 +101,9 @@ export class SemesterPoller<T> {
       const transient = !received && !retryAfterMs && transientNetworkFailure(error);
       const timedOut = transient && error instanceof Error && error.name === "TimeoutError";
       quickRecovery = (warm && transient) || (recovering && timedOut);
+      // A full timeout already cost several poll intervals. Keep the usual
+      // 100ms minimum rest plus jitter. Fast resets keep the longer cooldown.
+      spentDeadline = timedOut && this.clock.now() - started >= deadline - 1;
       entry.recoveryUntil = warm && timedOut ? this.clock.now() + 5000 : undefined;
       entry.healthy = 0;
       const phase = received ? "dispatch" : "feed";
@@ -108,7 +111,7 @@ export class SemesterPoller<T> {
       try { this.onError(entry.term, error, `${phase} ${cause} after ${Math.round(this.clock.now()-started)}ms, ${quickRecovery ? "quick recovery" : "backoff"}`); } catch { /* Logging must not stop scheduling. */ }
     }).finally(() => {
       this.jobs.delete(job); this.runningTerms.delete(termKey(entry.term)); entry.pending = undefined; entry.abort = undefined;
-      const delay = quickRecovery ? 200 + this.clock.random() * 150
+      const delay = quickRecovery ? (spentDeadline ? 100 + this.clock.random() * 50 : 200 + this.clock.random() * 150)
         : pollDelay(this.clock.now() - started, entry.failures, this.clock.random(), retryAfterMs);
       entry.due = this.clock.now() + delay;
       this.pump();
