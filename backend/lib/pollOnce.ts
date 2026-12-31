@@ -71,7 +71,7 @@ export function createWorkerLabelCache(): SectionLabelCache {
       const { data, error } = await supabaseAdmin.from("sections").select(LABEL_COLUMNS)
         .eq("term_year", batch.year).eq("term_code", batch.code).in("index_number", batch.indexes)
         .abortSignal(AbortSignal.timeout(2_000));
-      if (error) throw error;
+      if (error) return; // Keep successful batches and retry missing names on the next warm.
       for (const row of (data ?? []) as LabelRow[]) {
         const label = formatSectionLabel(row.index_number, row);
         if (label) labels.push({ year: batch.year, code: batch.code, index: row.index_number, label });
@@ -112,6 +112,8 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
   watchHints?: WatchRow[]; onWatches?: (watches: WatchRow[]) => void;
   watchPositions?: ReadonlyMap<string, number>;
   watchSource?: { read(): Promise<WatchRow[]>; put(row: WatchRow): void; invalidate(): void } } = {}): Promise<PollResult> {
+  // Include watch matching and connection preparation in live worker timings.
+  const suppliedAt = options.suppliedFeed ? performance.now() : undefined;
   const labelLookup = createCycleLookup<string>();
   const subscriptionLookup = createSubscriptionLookup(preparePushSubscriptions);
   const earlySubscriptions = new Map<string, Promise<PushSubscriptionLookup>>();
@@ -145,7 +147,7 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
         if (devices.length && options.deliveryPool && dispatchHint) {
           options.onOpeningBatch?.(devices);
           const selected = new Set(devices);
-          const detectedAt = performance.now();
+          const detectedAt = suppliedAt ?? performance.now();
           for (const w of openingHints) {
             if (selected.has(w.device_id)) {
               const dispatch = dispatchHint;
@@ -451,7 +453,7 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
         termErrors.push({ term, message: err instanceof Error ? err.message : String(err), retryAfterMs: err instanceof SocFeedError ? err.retryAfterMs : 0, feedMs });
         return;
       }
-      const detectedAt = performance.now();
+      const detectedAt = suppliedAt ?? performance.now();
       const termWatches = watches.filter(w => w.term_year === term.year && w.term_code === term.code);
       if (options.deliveryPool) {
         const pool = options.deliveryPool;

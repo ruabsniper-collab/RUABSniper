@@ -809,6 +809,28 @@ test("public label cache keeps semesters distinct, expires, throttles failed war
   cache.warm([]); assert.equal(cache.get(spring), undefined);
 });
 
+test("public names bridge only active refreshes and repeated feeds share one read", async () => {
+  let now = 0, reads = 0;
+  const key = { year: 2027, code: 1, index: "13913" };
+  const keys = [key];
+  const cache = new SectionLabelCache(async () => {
+    reads++;
+    return [{ ...key, label: "Name " + reads }];
+  }, () => now);
+  cache.warm(keys); await cache.idle();
+  now = 6000; cache.warm(keys);
+  now = 300000; cache.warm(keys);
+  assert.equal(cache.get(key), "Name 1");
+  cache.warm(keys); await cache.idle();
+  assert.equal(cache.get(key), "Name 2");
+  assert.equal(reads, 2);
+  now = 600000; cache.warm(keys);
+  now += 10001;
+  assert.equal(cache.get(key), undefined);
+  cache.warm([]); await cache.idle();
+  assert.equal(cache.get(key), undefined);
+});
+
 test("cached labels remove the opening's label read while preserving alternate titles and fresh subscription checks", async () => {
   setup("warm-label"); listingTitles = { "13913": "PHYSICS LECTURE" };
   const cache = createWorkerLabelCache();
