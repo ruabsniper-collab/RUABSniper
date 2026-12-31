@@ -132,19 +132,71 @@ test("slow healthy requests keep their original minimum rest and fast requests k
   }
 });
 
-test("warm feed gets one quick recovery after a stall, then normal outage backoff", async () => {
+test("two warm stalls get bounded retries, then full deadlines and outage backoff", async () => {
   const clock = new FakeClock();
-  const starts: number[] = [];
+  const starts: number[] = [], deadlines: number[] = [];
   const poller = new SemesterPoller(async (_, signal, deadline) => {
     starts.push(clock.time);
     if (starts.length <= 10) return 1;
-    assert.equal(deadline, starts.length === 11 ? 1500 : 10000);
+    deadlines.push(deadline);
     await clock.wait(deadline, signal);
     throw new DOMException("timeout", "TimeoutError");
   }, async () => {}, () => {}, clock);
   poller.reconcile([spring]);
-  await clock.advance(24200);
-  assert.deepEqual(starts.slice(10), [2500, 4200, 24200]);
+  await clock.advance(36900);
+  assert.deepEqual(starts.slice(10), [2500, 4200, 6900, 36900]);
+  assert.deepEqual(deadlines, [1500,2500,10000,10000]);
+  await poller.close();
+});
+
+test("a brief success does not reset the recovery budget or delay an opening", async () => {
+  const clock = new FakeClock(), deadlines: number[] = [], alerts: number[] = [];
+  const poller = new SemesterPoller(async (_, signal, deadline) => {
+    const n = deadlines.push(deadline);
+    if (n === 11 || n === 13) {
+      await clock.wait(deadline, signal);
+      throw new DOMException("timeout","TimeoutError");
+    }
+    return n;
+  }, async (_, n) => { if (n === 14) alerts.push(clock.time); }, () => {}, clock);
+  poller.reconcile([spring]);
+  await clock.advance(7150);
+  assert.deepEqual(deadlines.slice(10), [1500,2500,2500,10000]);
+  assert.deepEqual(alerts,[7150]);
+  await poller.close();
+});
+
+test("a slow successful recovery returns to full deadlines for a sluggish feed", async () => {
+  const clock = new FakeClock(), deadlines: number[] = [], received: number[] = [];
+  const poller = new SemesterPoller(async (_, signal, deadline) => {
+    const n = deadlines.push(deadline);
+    if (n === 11) throw new DOMException("timeout", "TimeoutError");
+    const latency = n === 12 ? 2300 : n === 13 ? 6000 : 0;
+    if (latency > deadline) throw new DOMException("timeout", "TimeoutError");
+    if (latency) await clock.wait(latency, signal);
+    return n;
+  }, async (_, n) => { received.push(n); }, () => {}, clock);
+  poller.reconcile([spring]);
+  await clock.advance(11100);
+  assert.deepEqual(deadlines.slice(10), [1500, 2500, 10000]);
+  assert.deepEqual(received.slice(10), [12, 13]);
+  assert.equal(poller.errors, 1);
+  await poller.close();
+});
+
+test("a server pause during timeout recovery still takes priority", async () => {
+  const clock = new FakeClock(), deadlines: number[] = [];
+  const poller = new SemesterPoller(async (_, __, deadline) => {
+    const n = deadlines.push(deadline);
+    if (n === 11) throw new DOMException("timeout","TimeoutError");
+    if (n === 12) throw Object.assign(new Error("busy"), {retryAfterMs: 15000});
+    return n;
+  }, async () => {}, () => {}, clock);
+  poller.reconcile([spring]);
+  await clock.advance(17699);
+  assert.equal(deadlines.length,12);
+  await clock.advance(1);
+  assert.deepEqual(deadlines.slice(10),[1500,2500,10000]);
   await poller.close();
 });
 

@@ -1,7 +1,7 @@
 import { pollDelay } from "./pollTiming.js";
 import { termKey, type Term } from "./term.js";
 
-type Entry = { term: Term; due: number; failures: number; healthy: number; pending?: Promise<void>; abort?: AbortController };
+type Entry = { term: Term; due: number; failures: number; healthy: number; recoveryUntil?: number; pending?: Promise<void>; abort?: AbortController };
 
 function transientNetworkFailure(error: unknown) {
   if (!(error instanceof Error) || "retryAfterMs" in error) return false;
@@ -76,17 +76,20 @@ export class SemesterPoller<T> {
     this.runningTerms.add(termKey(entry.term));
     const current = () => !this.stopped && this.entries.get(termKey(entry.term)) === entry;
     let retryAfterMs = 0;
-    // Only shorten the deadline on an established, responsive feed. Recovery
-    // gets the full deadline and still occupies the same single request slot.
+    // One bounded recovery window after a proven fast feed stalls. A second
+    // timeout spends the window even if a few good responses came in between.
     const warm = entry.healthy >= 10;
+    const recovering = !warm && started < (entry.recoveryUntil ?? 0);
+    const deadline = warm ? 1500 : recovering ? 2500 : 10000;
     let received = false, quickRecovery = false;
-    const job = Promise.resolve().then(() => this.fetch(entry.term, entry.abort!.signal, warm ? 1500 : 10000)).then(async value => {
+    const job = Promise.resolve().then(() => this.fetch(entry.term, entry.abort!.signal, deadline)).then(async value => {
       received = true;
       if (!current()) return;
       const elapsed = this.clock.now() - started;
       this.lastMs = elapsed; this.maxMs = Math.max(this.maxMs, elapsed);
       await this.receive(entry.term, value, elapsed);
       entry.healthy = elapsed < 1000 ? Math.min(10, entry.healthy + 1) : 0;
+      if (entry.healthy === 10 || elapsed >= 1000) entry.recoveryUntil = undefined;
       entry.failures = 0; this.completed++;
     }).catch(error => {
       if (!current()) return;
@@ -95,7 +98,10 @@ export class SemesterPoller<T> {
       retryAfterMs = typeof requested === "number" && Number.isFinite(requested) ? Math.max(0, requested) : 0;
       // A provider Retry-After can cover the IP, so preserve the global pause.
       this.pauseUntil = Math.max(this.pauseUntil, this.clock.now() + retryAfterMs);
-      quickRecovery = warm && !received && !retryAfterMs && transientNetworkFailure(error);
+      const transient = !received && !retryAfterMs && transientNetworkFailure(error);
+      const timedOut = transient && error instanceof Error && error.name === "TimeoutError";
+      quickRecovery = (warm && transient) || (recovering && timedOut);
+      entry.recoveryUntil = warm && timedOut ? this.clock.now() + 5000 : undefined;
       entry.healthy = 0;
       const phase = received ? "dispatch" : "feed";
       const cause = error instanceof Error ? (error.cause as {code?: string} | undefined)?.code ?? error.name : "unknown";
