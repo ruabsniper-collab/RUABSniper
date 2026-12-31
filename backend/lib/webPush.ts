@@ -7,6 +7,7 @@
 // device whose watch fired instead of one fixed address.
 
 import webpush from "web-push";
+import { randomBytes } from "node:crypto";
 import { supabaseAdmin } from "./supabaseAdmin.js";
 import { PushRetryState, type PushDeliveryResult } from "../../web/server/pushRetry.js";
 import type { PushSubscriptionLookup, PushSubscriptionRow } from "../../web/server/subscriptionLookup.js";
@@ -97,6 +98,27 @@ function ensureConfigured(): boolean {
 }
 
 export type PushPayload = { title: string; body: string; url?: string };
+
+// Exercise the library's lazy signing and encryption setup once, off the alert
+// path. No network call, real subscription or reusable encrypted message.
+let warmed = false;
+export function warmPushPreparation(): boolean {
+  if (warmed) return true;
+  try {
+    if (!ensureConfigured()) return false;
+    const receiver = webpush.generateVAPIDKeys();
+    webpush.generateRequestDetails({
+      endpoint: "https://push.invalid/warmup",
+      keys: { p256dh: receiver.publicKey, auth: randomBytes(16).toString("base64url") },
+    }, JSON.stringify(buildPushMessage({ title: "Warmup", body: "Warmup", url: "/register?index=00000" },
+      "https://ruabsniper.xyz")), { urgency: "high" });
+    warmed = true;
+    return true;
+  } catch {
+    // The normal send path can still retry configuration.
+    return false;
+  }
+}
 
 /** One fresh lookup for an opening's recipients; never cached across poll cycles. */
 export async function preparePushSubscriptions(deviceIds: string[]): Promise<Map<string, PushSubscriptionLookup>> {

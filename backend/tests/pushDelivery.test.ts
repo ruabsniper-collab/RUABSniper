@@ -1056,6 +1056,17 @@ test("both senders use the stored custom origin and preserve legacy subscription
   }
 });
 
+test("startup warms real request preparation once without sending a push", async t => {
+  setup("prepare-only");
+  const { warmPushPreparation } = await import("../lib/webPush.js");
+  const details = t.mock.method(webpush, "generateRequestDetails");
+  assert.equal(warmPushPreparation(), true);
+  assert.equal(warmPushPreparation(), true);
+  assert.equal(details.mock.calls.length, 1);
+  assert.equal(details.mock.calls[0].arguments[0].endpoint, "https://push.invalid/warmup");
+  assert.deepEqual(sends, []);
+});
+
 test("parallel push starts before directClaim finishes and prevents duplicate re-sends on claim error", async () => {
   const { createOptimisticPush } = await import("../lib/optimisticPush.js");
   setup("parallel-push");

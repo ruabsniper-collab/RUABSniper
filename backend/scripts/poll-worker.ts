@@ -48,7 +48,7 @@ import type { WatchRow } from "../lib/pollOnce.js";
 import { createWorkerWatches } from "../lib/workerWatches.js";
 import { SemesterPoller } from "../lib/semesterPoller.js";
 import { fetchOpenIndexes, OpenFeedDecoder } from "../lib/soc.js";
-import { closePushTransport, preconnectPush, preconnectPushBatch, syncPushOrigins, WARM_REFRESH_INTERVAL_MS, warmPushConnections } from "../lib/webPush.js";
+import { closePushTransport, preconnectPush, preconnectPushBatch, syncPushOrigins, WARM_REFRESH_INTERVAL_MS, warmPushConnections, warmPushPreparation } from "../lib/webPush.js";
 import { databaseRevisionConfig } from "../lib/databaseRevision.js";
 import { createDirectClaim, type DirectClaim } from "../lib/directClaim.js";
 import { createOptimisticPush } from "../lib/optimisticPush.js";
@@ -126,6 +126,9 @@ async function main() {
     }
   };
   warmPushConnections();
+  setImmediate(() => {
+    if (!stopping && !warmPushPreparation()) console.warn("[poll-worker] push preparation warmup unavailable");
+  });
   // Keep push TLS sockets replenished independently of heartbeat hiccups or standby mode.
   const warmTimer = setInterval(warmPushConnections, WARM_REFRESH_INTERVAL_MS);
   warmTimer.unref();
