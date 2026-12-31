@@ -194,6 +194,7 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
         if (w.last_status && !canRetryPush(w.device_id)) return;
         if (options.optimisticPush?.wasRecentlySent(w.id)) return;
         const timing = new AlertTiming(detectedAt);
+        const setupAt = performance.now();
         const cachedLabel = options.labelCache?.get({ year: w.term_year, code: w.term_code, index: w.index_number });
         // closed -> open: notify just this watch's device, right away.
         //
@@ -212,7 +213,9 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
         // Pending retries instead compare last_status=true AND notified_at
         // IS NULL; claiming sets a timestamp so concurrent retries also lose.
         const claimedAt = new Date().toISOString();
+        const connectAt = performance.now();
         options.onOpening?.(w.device_id);
+        const connectEnd = performance.now();
         const runRestClaim = () => {
           let claim = supabaseAdmin
             .from("watches")
@@ -265,17 +268,27 @@ export async function pollOnce(options: { prefetchTerms?: Term[]; labelCache?: S
               claimConnection: rest.connection ? { ...rest.connection, transport: "rest" as const } : { reused: false, transport: "rest" as const },
             };
           };
-          const [claimOutcome, delivery] = await Promise.all([
-            runClaim().catch(error => ({ claimed: null as { id: string }[] | null, claimErr: error as unknown, claimConnection: undefined })),
-            timing.measure("push", async () => {
-              const res = await sendPushToDevice(w.device_id, payload, { data: optimisticSub, error: null });
-              pushDoneMs = Math.max(0, Math.round(performance.now() - detectedAt));
-              return res;
-            }),
-          ]);
+          // Capture synchronous work separately. Stage durations overlap and
+          // cannot explain why another recipient waited for this JS turn.
+          const claimAt = performance.now();
+          const pendingClaim = runClaim().catch(error => ({ claimed: null as { id: string }[] | null, claimErr: error as unknown, claimConnection: undefined }));
+          const pushAt = performance.now();
+          const pendingPush = timing.measure("push", async () => {
+            const res = await sendPushToDevice(w.device_id, payload, { data: optimisticSub, error: null });
+            pushDoneMs = Math.max(0, Math.round(performance.now() - detectedAt));
+            return res;
+          });
+          const syncEnd = performance.now();
+          const [claimOutcome, delivery] = await Promise.all([pendingClaim, pendingPush]);
+          const syncMs = {
+            setup: Math.round(claimAt - setupAt),
+            preconnect: Math.round(connectEnd - connectAt),
+            claim: Math.round(pushAt - claimAt),
+            push: Math.round(syncEnd - pushAt),
+          };
           const { claimed, claimErr, claimConnection } = claimOutcome;
           const logParallel = (outcome: Parameters<AlertTiming["summary"]>[0], extra: Record<string, unknown> = {}) =>
-            console.log(`[alert-timing] ${JSON.stringify({ runtime: "worker", year: w.term_year, term: w.term_code, index: w.index_number, labelCached: true, subscriptionPrefetched: true, parallelPush: true, ...(pushDoneMs !== undefined ? { pushDoneMs } : {}), ...(claimConnection ? { claimConnection } : {}), ...extra, ...timing.summary(outcome) })}`);
+            console.log(`[alert-timing] ${JSON.stringify({ runtime: "worker", year: w.term_year, term: w.term_code, index: w.index_number, labelCached: true, subscriptionPrefetched: true, parallelPush: true, syncMs, ...(pushDoneMs !== undefined ? { pushDoneMs } : {}), ...(claimConnection ? { claimConnection } : {}), ...extra, ...timing.summary(outcome) })}`);
           if (delivery === "skipped") {
             options.optimisticPush?.updateSubscription(w.device_id, null);
           }
