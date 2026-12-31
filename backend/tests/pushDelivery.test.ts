@@ -501,6 +501,26 @@ test("a verified early opening can dispatch before the broad watch-list read ret
   assert.equal(sends.length,1,'The normal watch scan cannot send a duplicate after early delivery');
 });
 
+test("a supplied semester only dispatches matching watches across a large shared snapshot", async () => {
+  setup("mixed-feed", 5000);
+  for (const row of watches) row.term_code = 9;
+  const target = watches[watches.length - 1];
+  target.term_code = 1;
+  watches[0].index_number = target.index_number;
+  const pool = new DeliveryPool();
+  const watchPositions = new Map(watches.map((row,i) => [row.id,i]));
+  const check = (code: number) => pollOnce({
+    suppliedFeed: { term: { year: 2027, code }, openSet: new Set([target.index_number]), feedMs: 1 },
+    watchPositions, watchHints: watches, deliveryPool: pool,
+    watchSource: { read: async () => watches.slice(), put() {}, invalidate() {} },
+  });
+  assert.deepEqual((await check(7)).termsChecked, []);
+  const result = await check(1);
+  await pool.idle();
+  assert.equal(result.termsChecked.length, 1);
+  assert.deepEqual(sends, [target.device_id]);
+});
+
 test("early-dispatch claims still reject removed watches and race safely with fallback",async()=>{
   setup('early-claim-removed');const hints=watches.map(w=>({...w}));watches=[];const pool=new DeliveryPool();
   await pollOnce({watchHints:hints,prefetchTerms:[{year:2027,code:1}],deliveryPool:pool});await pool.idle();assert.equal(sends.length,0);
