@@ -67,7 +67,7 @@ export function MySchedulePage() {
 
   const active = schedules.find(s => s.id === activeId);
   if (storageError) return <div className="schedule-page">
-    <PageHeader title="My schedule" />
+    <PageHeader mark={<CalendarIcon />} title="My schedule" />
     <p role="alert">Your schedule couldn’t be saved or opened. Check browser storage, then try again.</p>
     <button className="btn" onClick={refresh}>Try again</button>
   </div>;
@@ -114,7 +114,7 @@ export function MySchedulePage() {
   const timedCount = count - online.length;
   return (
     <div className="schedule-page">
-      <PageHeader title="My schedule"
+      <PageHeader mark={<CalendarIcon />} title="My schedule"
         action={count > 0 && <button className="btn" onClick={() => {
           addRef.current?.focus({ preventScroll: true });
           addRef.current?.scrollIntoView({ block: "start" });

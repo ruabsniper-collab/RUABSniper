@@ -2055,33 +2055,27 @@ button:focus-visible {
 
 /* Page-level empty states (see components/EmptyState.tsx) */
 .empty-state {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
-  margin-top: 24px;
-  padding: 40px 24px;
-  border: 1px dashed var(--border);
-  border-radius: 24px;
-  background: var(--glass-fill);
-}
-
-.empty-state-icon {
-  display: grid;
-  place-items: center;
-  color: var(--accent-ink);
-  padding: 16px;
+  text-align: center;
+  margin: 24px auto 0;
+  padding: 22px 16px 26px;
+  border: 1px solid var(--border);
   border-radius: 22px;
-  background: var(--accent-bg);
+  background: var(--card-bg);
 }
-
-.empty-state-icon svg {
-  width: 40px;
-  height: 40px;
-}
-
+.empty-art { width: min(176px, 80%); color: var(--accent-ink); }
+.empty-detail { transform-box: fill-box; transform-origin: center; }
 .empty-state .empty-text {
-  margin-top: 0;
+  margin: 6px auto 0;
+  max-width: 32ch;
+  line-height: 1.55;
+  text-wrap: balance;
+}
+.empty-state .empty-text strong {
+  display: block;
+  margin-bottom: 5px;
+  font: 700 22px/1.25 var(--font-display);
+  color: var(--text);
+  letter-spacing: -.035em;
 }
 
 @keyframes just-opened-flash {
@@ -2434,4 +2428,59 @@ button:focus-visible {
   height: 1.04em;
   border-radius: 6px;
   background: var(--border);
+}
+
+/* Tab identity and depth. Leave the dock and the card geometry alone. */
+.app-main .page-header:has(.brand-mark) h1 {
+  font-weight: 700;
+  letter-spacing: -.045em;
+}
+.app-main .page-header .brand-mark {
+  position: relative;
+  isolation: isolate;
+}
+.page-header .brand-mark::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 1px 1px rgb(255 255 255 / .28), inset 0 -2px 4px rgb(0 0 0 / .11);
+}
+:is(.snipes-page, .settings-page, .schedule-page) .page-header-copy { flex: 1 1 auto; }
+.snipes-page .page-header .brand-mark { border-radius: 50%; }
+.schedule-page .page-header .brand-mark { border-radius: 11px; }
+.settings-page .page-header .brand-mark { border-radius: 14px; }
+.app-main :is(.settings-page, .schedule-page, .snipes-page) .page-header h1 {
+  font-size: clamp(24px, 6.6vw, 34px);
+  gap: 10px;
+}
+.app-main :is(.settings-grid, .agenda-overview, .schedule-add, .search-results) h2 {
+  letter-spacing: -.032em;
+  text-wrap: balance;
+}
+.app-main :is(.section-row, .snipe-group, .card, .agenda-day, .agenda-overview, .search-quick-panel, .empty-state) {
+  border-top-color: color-mix(in srgb, var(--text) 11%, var(--border));
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--text) 4%, transparent), var(--shadow-card);
+}
+.app-main :is(.search-quick-panel, .schedule-actions, .schedule-tabs) button[aria-pressed="true"],
+.app-main .schedule-tabs .mode-tab.active {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .2), 0 3px 8px rgb(0 0 0 / .09);
+}
+.app-main .section-code, .app-main .section-identifiers { font-variant-numeric: tabular-nums; }
+@media (prefers-reduced-motion: no-preference) {
+  .empty-detail { animation: settle-detail 440ms cubic-bezier(.2,.85,.25,1.25); }
+  .course-discovery button[aria-pressed], .schedule-actions button, .section-row .preview-week {
+    transition: scale 180ms ease, color 150ms ease, background-color 150ms ease, border-color 150ms ease, box-shadow 180ms ease;
+  }
+  :is(.course-discovery button[aria-pressed], .schedule-actions button, .section-row .preview-week):active {
+    scale: .96;
+    transition-duration: 70ms;
+  }
+  .section-row:has(button:active, a:active) { transform: none; }
+  .watch-btn.active .ui-icon-check path {
+    stroke-dasharray: 26;
+    animation: draw-snipe 280ms ease-out;
+  }
+  @keyframes draw-snipe { from { stroke-dashoffset: 26; } to { stroke-dashoffset: 0; } }
+  @keyframes settle-detail { from { transform: translate(5px, -5px) scale(.85); } to { transform: none; } }
 }

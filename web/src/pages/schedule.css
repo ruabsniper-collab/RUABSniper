@@ -108,6 +108,7 @@
 
 
 .schedule-actions {
+  container-type: inline-size;
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 130px), 1fr));
   gap: 10px;
@@ -138,6 +139,9 @@
   background: var(--accent-bg);
 }
 .schedule-actions svg { width: 16px; height: 16px; }
+@container (min-width: 270px) and (max-width: 355px) {
+  .schedule-actions button:not(:only-child) { flex-direction: column; gap: 5px; padding-block: 11px; }
+}
 .schedule-actions button:active { background: var(--accent-bg); }
 @media (hover: hover) {
   .schedule-actions button:hover { border-color: var(--accent); }

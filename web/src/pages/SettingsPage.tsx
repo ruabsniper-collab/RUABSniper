@@ -8,7 +8,7 @@ import { showToast } from "../lib/toast";
 import { APP_VERSION } from "../lib/appVersion";
 import { PageHeader } from "../components/PageHeader";
 import { Sheet } from "../components/Sheet";
-import { CheckIcon, ChevronRightIcon } from "../components/icons";
+import { SettingsIcon, CheckIcon, ChevronRightIcon } from "../components/icons";
 import "./settings.css";
 
 const copies: Record<PushStatus, [string, string]> = {
@@ -200,7 +200,7 @@ export function SettingsPage() {
   }
 
   return <div className="settings-page">
-    <PageHeader title="Settings" />
+    <PageHeader mark={<SettingsIcon />} title="Settings" />
     <div className="settings-grid">
       <AlertsPanel active={pathname === "/settings"} />
       <section className="card">
@@ -216,7 +216,11 @@ export function SettingsPage() {
           aria-expanded={themesOpen} aria-haspopup="dialog">
           <span className="theme-gallery-trigger-label">
             <strong>More themes</strong>
-            <small>{activeExtra ? activeExtra.desc : "Super OLED, Midnight, Paper & seasonal"}</small>
+            {activeExtra ? <small>{activeExtra.desc}</small> :
+              <span className="theme-palette" aria-hidden="true">
+                {extraThemes.map(t => <span key={t.value}
+                  style={{ background: `linear-gradient(135deg, ${t.card} 50%, ${t.accent} 50%)` }} />)}
+              </span>}
           </span>
           <span className="theme-gallery-trigger-value">
             {activeExtra && <span className="theme-swatch-dot" aria-hidden="true"
