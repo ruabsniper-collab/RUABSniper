@@ -300,10 +300,7 @@ export function SearchPage() {
     priorQuery.current = query;
     // Only debounce keystrokes. A filter tap, term change or newly available
     // local catalog can run right away, even when there is text in the box.
-    const previous = lastQuery.current;
-    const changedCriteria = previous.term === term &&
-      (previous.query !== query || previous.filters !== filters || previous.conflicts !== conflicts);
-    scheduled.current = setTimeout(() => void runSearch(changedCriteria), typing ? cachedCatalogSnapshot(term) ? 12 : 170 : 0);
+    scheduled.current = setTimeout(() => void runSearch(true), typing ? cachedCatalogSnapshot(term) ? 12 : 100 : 0);
     return () => {
       if (scheduled.current !== null) clearTimeout(scheduled.current);
       scheduled.current = null;
@@ -379,7 +376,7 @@ export function SearchPage() {
       <NotificationPrompt />
       <form role="search" className="search-field discovery-search" onSubmit={event => {
         event.preventDefault();
-        if (scheduled.current !== null) void runSearch();
+        if (scheduled.current !== null) void runSearch(true);
         showResults();
       }}>
         <span className="discovery-search-icon" aria-hidden="true"><SearchIcon /></span>

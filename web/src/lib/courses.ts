@@ -5,7 +5,7 @@ import type { Term } from "./term";
 import { checkConflict, type ScheduleBlock } from "./schedule";
 import { militaryToMinutes } from "./time";
 import { listWatches } from "./watches";
-import { applyAvailability, filterByAvailability, getAvailability, recentFilterSeats, verifyAvailability, type AvailabilityFilter } from "./availability";
+import { applyAvailability, filterByAvailability, getAvailability, getSearchAvailability, recentFilterSeats, verifyAvailability, type AvailabilityFilter } from "./availability";
 import { byCatalogOrder, courseSearchFilter, matchesCatalogFilters, filterCourseSearch, rankBySearchRelevance, canBroadenCourseSearch, matchesProfessorFilters, sortSectionsByRating, type SearchScope } from "./courseSearch";
 import { filterAndSortByGpa, loadGradeSummaries } from "./gradeSummaries";
 import { loadProfessorRatings } from "./professorRatings";
@@ -13,6 +13,7 @@ import { cachedIndex, cachedBrowseOrder, cachedSectionSnapshot, cachedCourseSnap
 import { sectionWithCourse } from "./sectionListings";
 
 const COURSE_COLUMNS = "id,term_year,term_code,campus,subject_code,subject_description,course_number,title,credits,core_codes,updated_at,course_string:raw->>courseString,section_listings:raw->section_listings";
+const SEARCH_SECTION_COLUMNS = "id,course_id,term_year,term_code,index_number,section_number,instructors,open,meeting_times,comments,updated_at";
 type CourseWithSections = Course & { sections: Section[] };
 const catalogCache = new Map<string, { expiresAt: number; courses: CourseWithSections[]; complete: boolean }>();
 
@@ -150,7 +151,7 @@ export async function searchCourses(filters: SearchFilters, signal: AbortSignal,
   signal.throwIfAborted();
   const { term, availability, mySchedule, ...criteria } = filters;
   const recentSeats = options?.reuseRecentSeats ? recentFilterSeats(term) : null;
-  const seats = recentSeats ? Promise.resolve(recentSeats) : getAvailability(term, signal).catch(() => null);
+  const seats = (options?.reuseRecentSeats ? getSearchAvailability(term, signal) : getAvailability(term, signal)).catch(() => null);
   if (!cachedSectionSnapshot(term) && !/^\d{4,6}$/.test(filters.query?.trim() ?? "")) {
     await joinCatalogLoad(term, signal);
   }
@@ -219,7 +220,7 @@ async function matchSections(filters: SearchFilters, signal: AbortSignal, snapsh
     sections = ((sectionRows ?? []) as (Section & { courses: Course })[]).map((row) => sectionWithCourse(row, row.courses));
   } else {
     const buildCourseQuery = () => {
-      let courseQuery = supabase.from("courses").select(`${COURSE_COLUMNS}, sections(*)`, gradeMode ? { count: "exact" } : undefined)
+      let courseQuery = supabase.from("courses").select(`${COURSE_COLUMNS}, sections(${SEARCH_SECTION_COLUMNS})`, gradeMode ? { count: "exact" } : undefined)
         .eq("term_year", term.year).eq("term_code", term.code);
       if (filters.credits != null) courseQuery = courseQuery.or(`credits.eq.${filters.credits},raw->listing_credits.cs.[${filters.credits}]`);
       if (filters.subjectCode) courseQuery = courseQuery.eq("subject_code", filters.subjectCode);
@@ -335,7 +336,7 @@ const rankedCatalogs = new WeakMap<SectionWithCourse[], SectionWithCourse[]>();
  */
 export async function browseSections(term: Term, signal: AbortSignal, sortByRating = false, availability: AvailabilityFilter = "all", onPreview?: (sections: SectionWithCourse[]) => void, onUsedSnapshot?: () => void, options?: { reuseRecentSeats: boolean }): Promise<SectionWithCourse[]> {
   const recentSeats = options?.reuseRecentSeats ? recentFilterSeats(term) : null;
-  const availabilityRequest = recentSeats ? Promise.resolve(recentSeats) : getAvailability(term, signal).catch(() => null);
+  const availabilityRequest = (options?.reuseRecentSeats ? getSearchAvailability(term, signal) : getAvailability(term, signal)).catch(() => null);
   if (!cachedSectionSnapshot(term)) await joinCatalogLoad(term, signal);
   // Break rating ties in catalog order without sorting the entire semester twice.
   const snapshot = sortByRating ? cachedSectionSnapshot(term) : cachedBrowseOrder(term);
