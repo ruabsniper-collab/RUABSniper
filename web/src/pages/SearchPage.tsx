@@ -219,7 +219,7 @@ export function SearchPage() {
 
   const searchRequest = useRef<AbortController | null>(null);
   const scheduled = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const runSearch = useCallback(async () => {
+  const runSearch = useCallback(async (reuseRecentSeats = false) => {
     if (scheduled.current !== null) clearTimeout(scheduled.current);
     scheduled.current = null;
     searchRequest.current?.abort();
@@ -250,7 +250,7 @@ export function SearchPage() {
         if (!request.signal.aborted) searchCatalog.current = cachedCatalogSnapshot(term);
       };
       const data = !hasSearchConstraints
-        ? await browseSections(term, request.signal, sortByRating, availability, preview, usedSnapshot)
+        ? await browseSections(term, request.signal, sortByRating, availability, preview, usedSnapshot, { reuseRecentSeats })
         : await searchCourses({
             term,
             availability,
@@ -274,7 +274,7 @@ export function SearchPage() {
             // Empty native time controls leave the corresponding bound open.
             earliestStart: parseTimeToMilitary(earliestStartText) ?? undefined,
             latestEnd: parseTimeToMilitary(latestEndText) ?? undefined,
-          }, request.signal, preview, usedSnapshot);
+          }, request.signal, preview, usedSnapshot, { reuseRecentSeats });
       if (!request.signal.aborted) {
         lastQuery.current = { query, filters, term, conflicts };
         setResults(data);
@@ -300,14 +300,18 @@ export function SearchPage() {
     priorQuery.current = query;
     // Only debounce keystrokes. A filter tap, term change or newly available
     // local catalog can run right away, even when there is text in the box.
-    scheduled.current = setTimeout(runSearch, typing ? cachedCatalogSnapshot(term) ? 12 : 170 : 0);
+    const previous = lastQuery.current;
+    const changedCriteria = previous.term === term &&
+      (previous.query !== query || previous.filters !== filters || previous.conflicts !== conflicts);
+    scheduled.current = setTimeout(() => void runSearch(changedCriteria), typing ? cachedCatalogSnapshot(term) ? 12 : 170 : 0);
     return () => {
       if (scheduled.current !== null) clearTimeout(scheduled.current);
       scheduled.current = null;
       searchRequest.current?.abort();
     };
-  }, [activeTab, query, runSearch, catalogVersion]);
-  useSeatRefresh(runSearch, activeTab);
+  }, [activeTab, query, filters, conflicts, term, runSearch, catalogVersion]);
+  const refreshSearch = useCallback(() => runSearch(), [runSearch]);
+  useSeatRefresh(refreshSearch, activeTab);
 
   const { pull, refreshing, threshold } = usePullToRefresh(
     () => Promise.all([runSearch(), refreshWatches()]).then(() => {}),
@@ -397,7 +401,7 @@ export function SearchPage() {
         {loading && (results.length === 0 ? (
           <SectionPlaceholders label="Loading courses" />
         ) : <div className="search-progress" role="status" aria-label="Searching" />)}
-        {error && <p role="alert" className="error-text">{error} <button className="filter-reset" onClick={runSearch}>Retry search</button></p>}
+        {error && <p role="alert" className="error-text">{error} <button className="filter-reset" onClick={refreshSearch}>Retry search</button></p>}
         {results.length > 0 && (
           <div className="search-results-header">
             <h2>{hasSearchConstraints ? "Search results" : availability === "open" ? "Open sections" : availability === "closed" ? "Closed sections" : "Browse sections"}</h2>

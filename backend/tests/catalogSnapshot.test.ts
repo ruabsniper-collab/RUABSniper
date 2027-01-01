@@ -309,10 +309,12 @@ test("matching cards render before a held seat feed, while availability filters 
   const originalFetch = globalThis.fetch;
   let release!: () => void;
   let gate = Promise.resolve();
+  let seatReads = 0;
   globalThis.fetch = async input => {
     const url = new URL(String(input), "https://example.test");
     if (url.pathname === "/api/catalog") return new Response(JSON.stringify(packCatalog(2027, 1, [course], [professor])));
     if (url.pathname === "/api/availability") {
+      seatReads++;
       await gate;
       return new Response(JSON.stringify({ openIndexes: ["12345"], checkedAt: new Date().toISOString() }));
     }
@@ -349,10 +351,28 @@ test("matching cards render before a held seat feed, while availability filters 
       assert.equal(previews, 0, "Availability-filtered results require fresh verification");
       assert.ok(sections.every((section: Section) => section.open === (availability === "open")));
     }
+    const previousReads = seatReads;
+    const filterOptions = { reuseRecentSeats: true };
+    const filtered = await searchCourses({ term, query: "biology", availability: "closed" }, new AbortController().signal, undefined, undefined, filterOptions);
+    assert.equal(filtered.length, 1);
+    assert.equal(filtered[0].open, false);
+    const browsed = await browseSections(term, new AbortController().signal, true, "open", undefined, undefined, filterOptions);
+    assert.equal(browsed.length, 1);
+    assert.equal(browsed[0].open, true);
+    assert.equal(seatReads, previousReads, "Rapid filter changes reuse a recent seat response");
+
     const detail = await getCourseSections("bio");
+    assert.equal(seatReads, previousReads + 1, "Course details still make a fresh seat request");
     assert.deepEqual(detail.map((s: Section) => s.section_number), ["01", "02"], "Course details retain normal section order");
     assert.equal(detail[1].courses.course_string, "11:119:101", "Cached detail uses the exact section listing");
     assert.deepEqual(detail.map((s: Section) => s.open), [true, false], "Cached metadata still receives a new live seat check");
+    const originalNow = Date.now;
+    try {
+      const future = originalNow() + 6_000;
+      Date.now = () => future;
+      await browseSections(term, new AbortController().signal, true, "closed", undefined, undefined, filterOptions);
+      assert.equal(seatReads, previousReads + 2, "Older checks cannot satisfy a filter change");
+    } finally { Date.now = originalNow; }
     const cancelled = new AbortController();
     cancelled.abort();
     let previews = 0;
