@@ -14,7 +14,7 @@ import {
 } from "../lib/schedule";
 import { maybePromptAfterAddingWatch } from "../lib/push";
 import { parseTimeToMilitary } from "../lib/time";
-import { SectionRow } from "../components/SectionRow";
+import { SectionPlaceholders, SectionRow } from "../components/SectionRow";
 import { NotificationPrompt } from "../components/NotificationPrompt";
 import { EmptyState } from "../components/EmptyState";
 import { PullToRefreshIndicator } from "../components/PullToRefreshIndicator";
@@ -395,11 +395,7 @@ export function SearchPage() {
       {snipesError && <p role="alert" className="error-text">Couldn't refresh your snipes. <button className="filter-reset" onClick={refreshWatches}>Retry</button></p>}
       <section ref={resultsRegion} className="search-results" tabIndex={-1} aria-label="Course results" aria-busy={loading}>
         {loading && (results.length === 0 ? (
-          <div role="status" aria-label="Loading courses">
-            <div className="skeleton-row" />
-            <div className="skeleton-row" />
-            <div className="skeleton-row" />
-          </div>
+          <SectionPlaceholders label="Loading courses" />
         ) : <div className="search-progress" role="status" aria-label="Searching" />)}
         {error && <p role="alert" className="error-text">{error} <button className="filter-reset" onClick={runSearch}>Retry search</button></p>}
         {results.length > 0 && (
