@@ -6,7 +6,7 @@ import {
   removeScheduleBlock, renameSchedule, restoreDeletedSchedule, restoreScheduleBlock,
   scheduleBlocksByDay, setActiveScheduleId, type ScheduleBlock, type ScheduleSet,
 } from "../lib/schedule";
-import { formatMilitaryTime } from "../lib/time";
+import { DAY_NAMES, formatMilitaryTime } from "../lib/time";
 import { CAMPUS_PICKER_OPTIONS, normalizeCampusName } from "../lib/campus";
 import { Sheet } from "../components/Sheet";
 import { haptic } from "../lib/haptics";
@@ -20,9 +20,7 @@ import "./schedule.css";
 const loadPlanner = ()=>import("../components/PlanSheet");
 const PlanSheet = lazy(loadPlanner);
 const ScreenshotImport = lazy(() => import("../components/ScreenshotImport").then(m => ({ default: m.ScreenshotImport })));
-const DAY_NAMES: Record<string, string> = {
-  M: "Monday", T: "Tuesday", W: "Wednesday", H: "Thursday", F: "Friday", S: "Saturday", U: "Sunday",
-};
+
 
 export function MySchedulePage() {
   const [planning,setPlanning] = useState(false);

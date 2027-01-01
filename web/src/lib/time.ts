@@ -60,3 +60,7 @@ export const DAY_LABELS: Record<string, string> = {
   S: "Sat",
   U: "Sun",
 };
+
+export const DAY_NAMES: Record<string, string> = {
+  M: "Monday", T: "Tuesday", W: "Wednesday", H: "Thursday", F: "Friday", S: "Saturday", U: "Sunday",
+};

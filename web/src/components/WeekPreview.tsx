@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { DAY_LABELS } from "../lib/time";
+import { DAY_LABELS, DAY_NAMES } from "../lib/time";
 import { weekPlan } from "../lib/week";
 import { getActiveScheduleId, listSchedules } from "../lib/schedule";
 import type { SectionWithCourse } from "../types/db";
@@ -13,6 +13,12 @@ function shortLabel(label: string, lanes: number) {
   if (label.length <= 6) return label;
   if (words.length > 1) return words.map(w => w.slice(0,1)).join("").slice(0,4).toUpperCase();
   return label.slice(0,4) + "…";
+}
+
+function duration(minutes: number) {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return [hours && hours + "h", rest && rest + "m"].filter(Boolean).join(" ");
 }
 
 function clock(minute: number) {
@@ -35,12 +41,12 @@ export default function WeekPreview({ section, buffer, draft }: { section?: Sect
   const { first, last, weekdays, days, alerts } = plan;
   const active = weekdays.includes(selected) ? selected :
     weekdays.find(day => days.get(day)?.some(r => r.proposed)) ?? weekdays.find(day => days.has(day)) ?? "M";
-  const events = days.get(active) ?? [];
+
   const campuses = new Set([...days.values()].flatMap(rows => rows.map(row => normalizeCampusName(row.campus))));
   const hours = last - first;
   return <div className="week-preview">
     <div className="week-legend">
-      {!draft && saved.sets.length > 1 ? <select className="input" value={id} onChange={e => setId(e.target.value)} aria-label="Preview against schedule">
+      {!draft && saved.sets.length > 1 ? <select className="input" value={id} onChange={e => { setId(e.target.value); setSelected(""); }} aria-label="Preview against schedule">
         {saved.sets.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
       </select> : <strong>{schedule.name}</strong>}
       {section && <span>Proposed section</span>}
@@ -61,7 +67,7 @@ export default function WeekPreview({ section, buffer, draft }: { section?: Sect
           {Array.from({length:hours},(_,i) => <span key={i} style={{top:(i/hours*100)+"%"}}>{(first+i)%12 || 12}{first+i < 12 ? "a" : "p"}</span>)}
         </div>
         {weekdays.map(day => <button type="button" key={day} className="week-day" aria-pressed={active === day}
-          onClick={() => setSelected(day)} aria-label={DAY_LABELS[day] + ", " + (days.get(day)?.length ?? 0) + (days.get(day)?.length === 1 ? " meeting" : " meetings")}>
+          onClick={() => setSelected(day)} aria-label={DAY_NAMES[day] + ", " + (days.get(day)?.length ?? 0) + (days.get(day)?.length === 1 ? " meeting" : " meetings")}>
           <strong>{DAY_LABELS[day]}</strong>
           <span className="day-track" style={{height:Math.max(284,hours*30), backgroundSize:"100% " + (100/hours) + "%"}}>
             {days.get(day)?.map((row,i) => <span key={i} className="week-block" data-new={row.proposed} data-campus={normalizeCampusName(row.campus)}
@@ -74,17 +80,28 @@ export default function WeekPreview({ section, buffer, draft }: { section?: Sect
           </span>
         </button>)}
       </div>
-      <div className="week-agenda" aria-live="polite">
-        <h3>{DAY_LABELS[active]} · {events.length === 1 ? "1 meeting" : events.length ? events.length + " meetings" : "No meetings"}</h3>
-        {events.map((row,i) => {
-          const campus = normalizeCampusName(row.campus);
-          const place = CAMPUS_PICKER_OPTIONS.find(c => c.value === campus)?.label ?? row.campus;
-          const gap = i ? row.start - Math.max(...events.slice(0,i).map(e => e.end)) : 0;
-          return <div key={i}>
-            {gap > 0 && <small>{gap} min gap</small>}
-            <div className="week-entry" data-new={row.proposed} data-campus={campus}><strong>{row.label}</strong>
-              <span>{clock(row.start)} – {clock(row.end)}{place && " · " + place}</span>
-            </div>
+      <div className="week-agendas" aria-live="polite">
+        {weekdays.map(day => {
+          const events = days.get(day) ?? [];
+          let latestEnd = 0;
+          return <div className="week-agenda" key={day} aria-hidden={day !== active}>
+            <h3>{DAY_NAMES[day]} <span>{events.length === 1 ? "1 meeting" : events.length ? events.length + " meetings" : "No meetings"}</span></h3>
+            {events.map((row, i) => {
+              const campus = normalizeCampusName(row.campus);
+              const place = CAMPUS_PICKER_OPTIONS.find(c => c.value === campus)?.label ?? row.campus;
+              const gap = i ? row.start - latestEnd : 0;
+              latestEnd = Math.max(latestEnd, row.end);
+              return <div key={i}>
+                {gap > 0 && <small className="week-gap">{duration(gap)} break</small>}
+                <div className="week-meeting" data-campus={campus}>
+                  <div className="week-times">{clock(row.start)}<span>{clock(row.end)}</span></div>
+                  <div className="week-entry" data-new={row.proposed}>
+                    <strong>{row.label}</strong>
+                    <span>{place && place + " · "}{duration(row.end - row.start)}</span>
+                  </div>
+                </div>
+              </div>;
+            })}
           </div>;
         })}
       </div>
