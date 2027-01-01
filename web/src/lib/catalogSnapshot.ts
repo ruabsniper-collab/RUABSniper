@@ -26,7 +26,11 @@ export function usingSavedCatalog(term: Term) {
 
 // Let a search join a catalog load that's almost done (especially a disk
 // restore). A slow catalog must never block the smaller database fallback.
-export async function joinCatalogLoad(term: Term, signal: AbortSignal) {
+export function catalogLoading(term: Term) {
+  return pending.has(termKey(term));
+}
+
+export async function joinCatalogLoad(term: Term, signal: AbortSignal, waitMs = 60) {
   const loading = pending.get(termKey(term));
   if (!loading || cachedSectionSnapshot(term)) return;
   signal.throwIfAborted();
@@ -38,7 +42,7 @@ export async function joinCatalogLoad(term: Term, signal: AbortSignal) {
       resolve();
     };
     const unsubscribe = onCatalogChange(term, finish);
-    const timer = setTimeout(finish, 60);
+    const timer = setTimeout(finish, waitMs);
     signal.addEventListener("abort", finish, { once: true });
     loading.then(finish, finish);
   });
