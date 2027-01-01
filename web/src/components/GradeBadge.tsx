@@ -20,7 +20,11 @@ export function GradeBadge({ section }: { section: SectionWithCourse }) {
     return () => { cancelled = true; };
   }, [code]);
   if (failed) return <span className="gpa-badge gpa-missing">GPA unavailable</span>;
-  if (summary === undefined) return <span className="gpa-badge gpa-missing">GPA …</span>;
+  if (summary === undefined) return <span className="gpa-badge gpa-loading" aria-busy="true">
+    <span className="section-score-label">Average GPA</span>
+    <span className="section-score" aria-hidden="true" />
+    <span>Loading grades…</span>
+  </span>;
   if (summary?.[0] == null || summary[1] === 0) return <Link className="gpa-badge gpa-missing"
     to={gradeLink} onClick={e => e.stopPropagation()}
     title={summary ? "This course's released records contain no GPA-bearing letter grades" : code && !GRADE_SOURCE.units.includes(code.slice(0, 2)) ? "This course's school is outside the grade releases used here. Tap for other grade records." : "No released grade records for this exact course. Tap for coverage details."}>

@@ -6,7 +6,7 @@ import { Link, useLocation, useParams } from "react-router-dom";
 import { getCourseSections } from "../lib/courses";
 import { addWatch, listWatches, removeWatch } from "../lib/watches";
 import { maybePromptAfterAddingWatch } from "../lib/push";
-import { SectionRow, creditsLabel } from "../components/SectionRow";
+import { SectionPlaceholders, SectionRow, creditsLabel } from "../components/SectionRow";
 import { EmptyState } from "../components/EmptyState";
 import { haptic } from "../lib/haptics";
 import { showToast } from "../lib/toast";
@@ -120,10 +120,7 @@ export function CourseDetailPage() {
       {error && <p className="error-text" role="alert">Couldn’t refresh sections. <button className="filter-reset" onClick={refresh}>Retry</button></p>}
 
       {loading && sections.length === 0 && (
-        <div>
-          <div className="skeleton-row" />
-          <div className="skeleton-row" />
-        </div>
+        <SectionPlaceholders label="Loading sections" />
       )}
 
       {sections[0] && (

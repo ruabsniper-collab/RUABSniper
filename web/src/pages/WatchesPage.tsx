@@ -6,7 +6,7 @@ import { Sheet } from "../components/Sheet";
 import { groupSnipes } from "../lib/snipeGroups";
 import { removeMatchingWatches, addWatch, removeWatch, onWatchChange } from "../lib/watches";
 import { termLabel } from "../lib/term";
-import { SectionRow } from "../components/SectionRow";
+import { SectionPlaceholders, SectionRow } from "../components/SectionRow";
 import { EmptyState } from "../components/EmptyState";
 import { PullToRefreshIndicator } from "../components/PullToRefreshIndicator";
 import { haptic } from "../lib/haptics";
@@ -209,9 +209,7 @@ export function WatchesPage() {
         </button>
       )} />
       {error && <p className="error-text" role="alert">Couldn’t refresh snipes. <button className="filter-reset" disabled={loading} onClick={refresh}>Retry</button></p>}
-      {initial && !canFilter && <div aria-label="Loading snipes" role="status">
-        <div className="skeleton-row" /><div className="skeleton-row" />
-      </div>}
+      {initial && !canFilter && <SectionPlaceholders label="Loading snipes" />}
       {canFilter && <>
         <div className="snipe-filters" role="group" aria-label="Filter your snipes">
           {filters.map(([value, label]) => (value !== "unknown" || counts.unknown > 0 || status === "unknown") &&

@@ -127,3 +127,11 @@ export function SectionRow({
     </div>
   );
 }
+
+export function SectionPlaceholders({ label }: { label: string }) {
+  return <div className="section-list section-placeholders" role="status" aria-label={label}>
+    {[0, 1].map(id => <div key={id} className="skeleton-row" aria-hidden="true">
+      <span /><span />
+    </div>)}
+  </div>;
+}

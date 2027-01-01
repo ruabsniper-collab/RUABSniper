@@ -1938,6 +1938,29 @@ button:focus-visible {
     linear-gradient(var(--border) 0 0) left 96px / 76% 10px;
   background-repeat: no-repeat;
 }
+.section-placeholders .skeleton-row {
+  display: grid;
+  grid-template-columns: .88fr 1.12fr;
+  gap: 8px;
+  height: 326px;
+  padding: 104px 16px 126px;
+  margin: 0;
+  border-radius: 18px;
+}
+.section-placeholders .skeleton-row > span {
+  background: var(--border);
+  opacity: .55;
+  border-radius: 12px;
+}
+.section-placeholders .skeleton-row::before {
+  background: linear-gradient(var(--border) 0 0) left top / 38% 10px,
+    linear-gradient(var(--border) 0 0) right top / 18% 22px,
+    linear-gradient(var(--border) 0 0) left 28px / 72% 17px,
+    linear-gradient(var(--border) 0 0) left 60px / 48% 10px,
+    linear-gradient(var(--border) 0 0) left 206px / 62% 12px,
+    linear-gradient(var(--border) 0 0) left bottom / 100% 42px;
+  background-repeat: no-repeat;
+}
 .search-progress {
   height: 2px;
   margin-bottom: -2px;
@@ -2404,4 +2427,11 @@ button:focus-visible {
 .tab-skeleton-card {
   height: 112px;
   border-radius: 16px;
+}
+
+.section-score-grid .gpa-loading .section-score {
+  width: 2.25em;
+  height: 1.04em;
+  border-radius: 6px;
+  background: var(--border);
 }
