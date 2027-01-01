@@ -22,7 +22,8 @@ function preloadTab(to: string) {
 }
 
 export function BottomNav() {
-  const { pathname } = useLocation();
+  const { pathname, state } = useLocation();
+  const courseParent = state?.fromSnipes ? "/watches" : "/";
   // Published by WatchesPage, which polls continuously once mounted
   // regardless of which tab is active -- see its own comment -- so this
   // dot stays live even while you're sitting on a different tab.
@@ -48,7 +49,7 @@ export function BottomNav() {
       }}>
       {TABS.map(({ to, end, label, Icon }) => (
         <NavLink key={to} to={to} end={end}
-          className={({ isActive }) => isActive || to === "/" && pathname.startsWith("/course/") || to === "/watches" && pathname === "/register" ? "active" : ""}
+          className={({ isActive }) => isActive || to === courseParent && pathname.startsWith("/course/") || to === "/watches" && pathname === "/register" ? "active" : ""}
           onPointerDown={() => preloadTab(to)} onFocus={() => preloadTab(to)}
           aria-label={to === "/watches" && openSnipeCount ? `Snipes, ${openSnipeCount} open` : label}
           onClick={(event) => {

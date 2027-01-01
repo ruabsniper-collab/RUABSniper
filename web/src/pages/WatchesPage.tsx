@@ -62,7 +62,7 @@ const filters = [["all", "All"], ["open", "Open"], ["closed", "Closed"], ["unkno
 const SnipeCard = memo(function SnipeCard({ row, opened }: { row: WatchedSection; opened: boolean }) {
   const { section, watch } = row;
   if (!section) return <MissingSection row={row} />;
-  return <SectionRow section={section} isWatched termName={termLabel(watchTerm(row))}
+  return <SectionRow section={section} fromSnipes isWatched termName={termLabel(watchTerm(row))}
     justOpened={opened} onToggleWatch={() => stopSniping(row)}
     courseHref={`/course/${section.course_id}?year=${watch.term_year}&code=${watch.term_code}`} />;
 });
@@ -277,7 +277,7 @@ export function WatchesPage() {
           </button>
           {shown && <>
             <div className="group-actions">
-              <Link to={`/course/${first.course_id}?year=${first.term_year}&code=${first.term_code}#section-heading`}>View all sections <ArrowRightIcon /></Link>
+              <Link state={{ fromSnipes: true }} to={`/course/${first.course_id}?year=${first.term_year}&code=${first.term_code}#section-heading`}>View all sections <ArrowRightIcon /></Link>
               <button className="stop-group" onClick={() => setRemoving(matches)}>Stop these {matches.length} snipes</button>
             </div>
             <div className="section-list">{matches.map(renderCard)}</div>

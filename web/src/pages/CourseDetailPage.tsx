@@ -16,18 +16,83 @@ import { byProfessor } from "../lib/courseDetail";
 import { GradeHistory } from "../components/GradeHistory";
 import { gradeCourseCode } from "../lib/gradeHistory";
 import { SeatHistory } from "../components/SeatHistory";
-import { ChevronLeftIcon } from "../components/icons";
+import { ArrowDownIcon, CheckIcon, ChevronLeftIcon } from "../components/icons";
+import "./course.css";
 import { usingSavedCatalog } from "../lib/catalogSnapshot";
 import { PageHeader } from "../components/PageHeader";
-import { ArrowDownIcon, CheckIcon } from "../components/icons";
 
 function sectionLabel(section: SectionWithCourse): string {
   return `${section.courses.subject_code}:${section.courses.course_number} sec ${section.section_number}`;
 }
 
+function CourseNavigation({ count, fromSnipes }: { count: number; fromSnipes: boolean }) {
+  const [inSections, setInSections] = useState(false);
+  const { hash } = useLocation();
+  useEffect(() => {
+    const grades = document.getElementById("grade-history");
+    const sections = document.getElementById("section-heading");
+    if (!count || !grades || !sections) return;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      // Short courses can reach the bottom before the heading reaches the toolbar.
+      const atEnd = window.scrollY > 0 && window.scrollY + innerHeight >= document.documentElement.scrollHeight - 2;
+      setInSections(atEnd || sections.getBoundingClientRect().top <= 160);
+    };
+    const schedule = () => { if (!frame) frame = requestAnimationFrame(update); };
+    const observer = new ResizeObserver(schedule);
+    observer.observe(grades);
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule);
+    schedule();
+    return () => {
+      cancelAnimationFrame(frame);
+      observer.disconnect();
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+    };
+  }, [count]);
+
+  // Grade and instructor data arrive independently. Keep direct section links
+  // aligned until the reader starts interacting with the page.
+  useEffect(() => {
+    const grades = document.getElementById("grade-history");
+    if (!count || !grades || hash !== "#section-heading") return;
+    const observer = new ResizeObserver(() => {
+      document.getElementById("section-heading")?.scrollIntoView({ block: "start" });
+    });
+    observer.observe(grades);
+    const stop = () => observer.disconnect();
+    const events = ["wheel", "pointerdown", "keydown", "touchstart"];
+    events.forEach(event => window.addEventListener(event, stop, { passive: true }));
+    return () => {
+      stop();
+      events.forEach(event => window.removeEventListener(event, stop));
+    };
+  }, [count, hash]);
+
+  function jump(id: string) {
+    const target = document.getElementById(id);
+    target?.focus({ preventScroll: true });
+    target?.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth" });
+  }
+
+  return <nav className="course-navigation" aria-label="Course navigation">
+    <Link className="back-link" to={fromSnipes ? "/watches" : "/"}>
+      <ChevronLeftIcon /> {fromSnipes ? "Snipes" : "Search"}
+    </Link>
+    {count > 0 && <div className="course-switch" data-sections={inSections}>
+      <button type="button" aria-current={!inSections ? "location" : undefined}
+        onClick={() => jump("grade-history")}>Grades</button>
+      <button type="button" aria-current={inSections ? "location" : undefined}
+        onClick={() => jump("section-heading")}>Sections <span>{count}</span></button>
+    </div>}
+  </nav>;
+}
+
 export function CourseDetailPage() {
   const { courseId = "" } = useParams();
-  const { hash, search } = useLocation();
+  const { hash, search, state } = useLocation();
   const listing = new URLSearchParams(search).get("listing");
   const [sections, setSections] = useState<SectionWithCourse[]>([]);
   const { visibleCount, more, showMore, resetWindow } = useSectionWindow(sections.length);
@@ -115,8 +180,8 @@ export function CourseDetailPage() {
   if (listing) gradeCodes.sort((a, b) => Number(b === listing) - Number(a === listing));
 
   return (
-    <div>
-      <Link className="back-link" to="/"><ChevronLeftIcon /> All courses</Link>
+    <div className="course-detail">
+      <CourseNavigation count={sections.length} fromSnipes={!!state?.fromSnipes} />
       {error && <p className="error-text" role="alert">Couldn’t refresh sections. <button className="filter-reset" onClick={refresh}>Retry</button></p>}
 
       {loading && sections.length === 0 && (
@@ -133,17 +198,12 @@ export function CourseDetailPage() {
           {!multipleListings && sections[0].courses.core_codes.length > 0 && (
             <span>Core: {sections[0].courses.core_codes.join(", ")}</span>
           )}
-          <button type="button" className="section-jump" onClick={() => {
-            const heading = document.getElementById("section-heading");
-            heading?.focus({ preventScroll: true });
-            heading?.scrollIntoView({ block: "start" });
-          }}>View {sections.length} {sections.length === 1 ? "section" : "sections"} ↓</button>
           </div>
         </div>
       )}
       {first && usingSavedCatalog({ year:first.term_year, code:first.term_code }) &&
         <p className="saved-catalog">Saved course details · Seats checked separately</p>}
-      <div id="grade-history">{gradeCodes.map(code => <GradeHistory key={code ?? "unknown-listing"} courseCode={code}
+      <div id="grade-history" tabIndex={-1}>{gradeCodes.map(code => <GradeHistory key={code ?? "unknown-listing"} courseCode={code}
         semester={semester} roster={sections.filter(s => gradeCourseCode(s.courses) === code).map(s => s.instructors)} />)}</div>
       {sections.length > 0 && <div id="section-heading" tabIndex={-1} className="content-heading section-heading">
         <h2>Sections <span>{sections.length}</span></h2>
@@ -160,6 +220,7 @@ export function CourseDetailPage() {
       <div className="section-list">{(highest ? [...sections].sort(byProfessor) : sections).slice(0, visibleCount).map((item) => (
         <SectionRow
           key={item.id}
+          fromSnipes={!!state?.fromSnipes}
           section={item}
           isWatched={watches ? watchIdByIndex.has(item.index_number) : undefined}
           checkingSeats={loading}
