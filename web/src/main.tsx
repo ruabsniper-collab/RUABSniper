@@ -6,6 +6,7 @@ import { applyTheme, getTheme } from "./lib/theme";
 import { restoreNotificationOnLaunch } from "./lib/notificationNavigation";
 import { traceNotification } from "./lib/notificationTrace";
 import { guessCurrentTerm, loadTermPreference } from "./lib/term";
+import { getSearchAvailability } from "./lib/availability";
 import "@fontsource-variable/space-grotesk/index.css";
 import "./styles.css";
 
@@ -34,8 +35,10 @@ void restoreNotificationOnLaunch().finally(() => {
   // Start the catalog alongside the search UI. Notification deep links
   // must get to WebReg without competing with a full semester download.
   if (window.location.pathname === "/" && !document.hidden) {
-    void import("./lib/catalogSnapshot").then(({ warmCatalogSnapshot }) =>
-      warmCatalogSnapshot(loadTermPreference() ?? guessCurrentTerm())).catch(() => {});
+    const term = loadTermPreference() ?? guessCurrentTerm();
+    void import("./lib/catalogSnapshot").then(({ warmCatalogSnapshot }) => warmCatalogSnapshot(term)).catch(() => {});
+    // Fetch seats while the lazy Search page and catalog are getting ready.
+    void getSearchAvailability(term).catch(() => {});
   }
   createRoot(document.getElementById("root")!).render(
     <StrictMode>

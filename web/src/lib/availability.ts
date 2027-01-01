@@ -45,11 +45,11 @@ export function recentFilterSeats(term: Term) {
 
 // Search and Snipes often refresh on the same focus event. Only join an
 // overlapping read, never serve a completed response to the next refresh.
-export async function getAvailability(term: Term, signal?: AbortSignal) {
+export async function getAvailability(term: Term, signal?: AbortSignal, options?: { joinPending?: boolean }) {
   signal?.throwIfAborted();
   const key = term.year + ":" + term.code;
   let current = pending.get(key);
-  if (!current || current.controller.signal.aborted || performance.now() - current.started > 150) {
+  if (!current || current.controller.signal.aborted || (!options?.joinPending && performance.now() - current.started > 150)) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 12_000);
     const response = readSeats(term, controller.signal).then(data => {
@@ -78,6 +78,12 @@ export async function getAvailability(term: Term, signal?: AbortSignal) {
     signal.addEventListener("abort", cancel, { once: true });
     entry.response.then(resolve, reject).finally(() => signal.removeEventListener("abort", cancel));
   });
+}
+
+export function getSearchAvailability(term: Term, signal?: AbortSignal) {
+  signal?.throwIfAborted();
+  const checked = recentFilterSeats(term);
+  return checked ? Promise.resolve(checked) : getAvailability(term, signal, { joinPending: true });
 }
 
 export function applyAvailability(sections: SectionWithCourse[], live: Awaited<ReturnType<typeof getAvailability>> | null): SectionWithCourse[] {
