@@ -17,6 +17,7 @@ export { creditsLabel } from "../lib/meetingDisplay";
 export function SectionRow({
   section,
   courseHref,
+  fromSnipes = false,
   onToggleWatch,
   isWatched,
   justOpened,
@@ -26,6 +27,7 @@ export function SectionRow({
 }: {
   section: SectionWithCourse;
   courseHref?: string;
+  fromSnipes?: boolean;
   onToggleWatch?: () => void | Promise<void>;
   termName?: string;
   // Unknown until the first watch list arrives. Reserve the button space.
@@ -50,7 +52,7 @@ export function SectionRow({
   return (
     <div
       className={`section-row ${open === true ? "section-row-open" : open === false ? "section-row-closed" : ""} ${justOpened ? "just-opened" : ""}`}
-      onClick={courseHref ? () => navigate(courseHref) : undefined}
+      onClick={courseHref ? () => navigate(courseHref, { state: { fromSnipes } }) : undefined}
     >
       <div className="section-row-header">
         <p className="section-code">
@@ -64,7 +66,7 @@ export function SectionRow({
       <div className="section-facts">
         <span className="section-identifiers">Index {section.index_number}{credits && ` · ${credits}`}</span>
         {courseHref && (
-          <Link className="section-details-link" to={courseHref}
+          <Link className="section-details-link" to={courseHref} state={{ fromSnipes }}
             aria-label={`Grades & sections for ${section.courses.title}, section ${section.section_number}`}
             onPointerDown={() => { void import("../pages/CourseDetailPage").catch(() => {}); }}
             onClick={event => event.stopPropagation()}>
@@ -78,7 +80,7 @@ export function SectionRow({
         </p>
       )}
       <div className="section-score-grid">
-        <GradeBadge section={section} />
+        <GradeBadge section={section} fromSnipes={fromSnipes} />
         <div className="section-rmp-grid">
           {professors.length ? professors.map(({ name, rating }) => (
             <RatingBadge key={name} tile unavailable={section.ratingsUnavailable}

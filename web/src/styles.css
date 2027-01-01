@@ -1728,30 +1728,8 @@ button:focus-visible {
 /* Secondary screens use the same surfaces, rhythm, and touch targets. */
 .course-overview .page-header { padding-bottom: 16px; }
 .course-overview-facts { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
-.section-jump {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 42px;
-  padding: 0 14px;
-  background: var(--accent-bg);
-  color: var(--accent-ink);
-  border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
-  border-radius: 999px;
-  font: inherit;
-  font-weight: 650;
-  font-size: 13px;
-  cursor: pointer;
-}
-.section-jump:hover { border-color: var(--accent); }
-#section-heading, #grade-history { scroll-margin-top: max(16px, env(safe-area-inset-top)); }
 .register-page .section-professor { display: flex; }
 .register-page .section-professor, .register-page .meeting-lines { margin-top: 12px; }
-@media (max-width: 370px) {
-  .course-overview-facts > span { padding-inline: 8px; }
-  .section-jump { padding-inline: 10px; flex: 1 0 auto; }
-}
-.course-overview-facts > span { padding: 7px 12px; border: 1px solid var(--border); border-radius: 999px; background: var(--card-bg); color: var(--muted); font-size: 12px; }
 .register-hero { padding: 24px; border: 1px solid var(--border); border-radius: 26px; background: linear-gradient(145deg, color-mix(in srgb, var(--accent-bg) 40%, var(--card-bg)), var(--card-bg) 70%); box-shadow: inset 0 1px 0 var(--glass-rim), var(--shadow-card); }
 .register-hero .page-header { padding: 0 0 12px; }
 .register-hero .page-header h1 { font-size: clamp(26px, 5vw, 34px); }
