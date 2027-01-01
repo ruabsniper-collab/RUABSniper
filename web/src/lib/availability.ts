@@ -32,6 +32,16 @@ type SeatRequest = {
   readers: number;
 };
 const pending = new Map<string, SeatRequest>();
+const recent = new Map<string, Awaited<ReturnType<typeof readSeats>>>();
+const MAX_FILTER_SEAT_AGE_MS = 5_000;
+
+// Only search criteria changes opt in. Preserve the original verification time.
+export function recentFilterSeats(term: Term) {
+  const data = recent.get(term.year + ":" + term.code);
+  if (!data) return null;
+  const age = Date.now() - Date.parse(data.checkedAt);
+  return age >= 0 && age <= MAX_FILTER_SEAT_AGE_MS ? data : null;
+}
 
 // Search and Snipes often refresh on the same focus event. Only join an
 // overlapping read, never serve a completed response to the next refresh.
@@ -42,7 +52,15 @@ export async function getAvailability(term: Term, signal?: AbortSignal) {
   if (!current || current.controller.signal.aborted || performance.now() - current.started > 150) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 12_000);
-    const response = readSeats(term, controller.signal).finally(() => {
+    const response = readSeats(term, controller.signal).then(data => {
+      const prior = recent.get(key);
+      if (!prior || Date.parse(data.checkedAt) >= Date.parse(prior.checkedAt)) {
+        recent.delete(key);
+        recent.set(key, data);
+        if (recent.size > 4) recent.delete(recent.keys().next().value!);
+      }
+      return data;
+    }).finally(() => {
       clearTimeout(timer);
       if (pending.get(key)?.controller === controller) pending.delete(key);
     });

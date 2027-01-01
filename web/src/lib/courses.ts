@@ -5,7 +5,7 @@ import type { Term } from "./term";
 import { checkConflict, type ScheduleBlock } from "./schedule";
 import { militaryToMinutes } from "./time";
 import { listWatches } from "./watches";
-import { applyAvailability, filterByAvailability, getAvailability, verifyAvailability, type AvailabilityFilter } from "./availability";
+import { applyAvailability, filterByAvailability, getAvailability, recentFilterSeats, verifyAvailability, type AvailabilityFilter } from "./availability";
 import { byCatalogOrder, courseSearchFilter, matchesCatalogFilters, filterCourseSearch, rankBySearchRelevance, canBroadenCourseSearch, matchesProfessorFilters, sortSectionsByRating, type SearchScope } from "./courseSearch";
 import { filterAndSortByGpa, loadGradeSummaries } from "./gradeSummaries";
 import { loadProfessorRatings } from "./professorRatings";
@@ -146,10 +146,11 @@ async function attachRatings(sections: SectionWithCourse[], signal?: AbortSignal
 // catalog gets a different key. Live seat values never enter this cache.
 const recentSearches = new WeakMap<SectionWithCourse[], Map<string, SectionWithCourse[]>>();
 
-export async function searchCourses(filters: SearchFilters, signal: AbortSignal, onPreview?: (sections: SectionWithCourse[]) => void, onUsedSnapshot?: () => void): Promise<SectionWithCourse[]> {
+export async function searchCourses(filters: SearchFilters, signal: AbortSignal, onPreview?: (sections: SectionWithCourse[]) => void, onUsedSnapshot?: () => void, options?: { reuseRecentSeats: boolean }): Promise<SectionWithCourse[]> {
   signal.throwIfAborted();
   const { term, availability, mySchedule, ...criteria } = filters;
-  const seats = getAvailability(term, signal).catch(() => null);
+  const recentSeats = options?.reuseRecentSeats ? recentFilterSeats(term) : null;
+  const seats = recentSeats ? Promise.resolve(recentSeats) : getAvailability(term, signal).catch(() => null);
   if (!cachedSectionSnapshot(term) && !/^\d{4,6}$/.test(filters.query?.trim() ?? "")) {
     await joinCatalogLoad(term, signal);
   }
@@ -173,9 +174,12 @@ export async function searchCourses(filters: SearchFilters, signal: AbortSignal,
     }
     recentSearches.set(snapshot, entries);
   }
-  if (!availability || availability === "all") onPreview?.(snapshot ? rows : applyAvailability(rows, null));
+  if (!recentSeats && (!availability || availability === "all")) onPreview?.(snapshot ? rows : applyAvailability(rows, null));
   const live = await seats;
   signal.throwIfAborted();
+  if (live && availability && availability !== "all") {
+    return applyAvailability(rows.filter(row => live.openIndexes.has(row.index_number) === (availability === "open")), live);
+  }
   return filterByAvailability(applyAvailability(rows, live), availability);
 }
 
@@ -329,8 +333,9 @@ const rankedCatalogs = new WeakMap<SectionWithCourse[], SectionWithCourse[]>();
  * advances through bounded pages until it has enough verified matches.
  * Rank the complete warm catalog before choosing the first 24 rows.
  */
-export async function browseSections(term: Term, signal: AbortSignal, sortByRating = false, availability: AvailabilityFilter = "all", onPreview?: (sections: SectionWithCourse[]) => void, onUsedSnapshot?: () => void): Promise<SectionWithCourse[]> {
-  const availabilityRequest = getAvailability(term, signal).catch(() => null);
+export async function browseSections(term: Term, signal: AbortSignal, sortByRating = false, availability: AvailabilityFilter = "all", onPreview?: (sections: SectionWithCourse[]) => void, onUsedSnapshot?: () => void, options?: { reuseRecentSeats: boolean }): Promise<SectionWithCourse[]> {
+  const recentSeats = options?.reuseRecentSeats ? recentFilterSeats(term) : null;
+  const availabilityRequest = recentSeats ? Promise.resolve(recentSeats) : getAvailability(term, signal).catch(() => null);
   if (!cachedSectionSnapshot(term)) await joinCatalogLoad(term, signal);
   // Break rating ties in catalog order without sorting the entire semester twice.
   const snapshot = sortByRating ? cachedSectionSnapshot(term) : cachedBrowseOrder(term);
@@ -353,7 +358,7 @@ export async function browseSections(term: Term, signal: AbortSignal, sortByRati
       const first = ordered.slice(0, 24);
       const sections = sortByRating ? first : await attachRatings(first, signal);
       signal.throwIfAborted();
-      onPreview?.(applyAvailability(sections, null));
+      if (!recentSeats) onPreview?.(applyAvailability(sections, null));
       const live = await availabilityRequest;
       signal.throwIfAborted();
       return applyAvailability(sections, live);
