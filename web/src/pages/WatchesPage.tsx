@@ -16,7 +16,7 @@ import { setOpenSnipeCount } from "../lib/watchStatus";
 import { PageHeader } from "../components/PageHeader";
 import { filterSnipes, indexSnipes, verifiedSnipes, watchTerm, type SnipeSort, type SnipeStatus } from "../lib/snipeList";
 import { usePushStatus } from "../lib/usePushStatus";
-import { ArrowRightIcon, ChevronDownIcon, CloseIcon } from "../components/icons";
+import { TargetIcon, ArrowRightIcon, ChevronDownIcon, CloseIcon } from "../components/icons";
 import "./snipes.css";
 
 function watchLabel({ watch, section }: WatchedSection): string {
@@ -201,7 +201,7 @@ export function WatchesPage() {
   return (
     <div className="snipes-page">
       <PullToRefreshIndicator pull={pull} refreshing={refreshing} threshold={threshold} />
-      <PageHeader title="Your snipes" action={canFilter && (
+      <PageHeader mark={<TargetIcon />} title="Your snipes" action={canFilter && (
         <button className="snipes-refresh" type="button" onClick={refresh} disabled={loading} aria-label="Refresh snipes">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
             <path d="M20 10a8 8 0 1 0-.6 6M20 4v6h-6" />
@@ -301,8 +301,9 @@ export function WatchesPage() {
         <div className="stop-list">{removing.map(row => <span key={row.watch.id}>Sec {row.section!.section_number} · {row.watch.index_number}</span>)}</div>
       </Sheet>}
       {!error && !initial && !canFilter && <div className="snipes-empty">
-        <EmptyState icon="target">No snipes yet. Tap “Notify me” on a section to track it here.</EmptyState>
-        <Link className="btn" to="/">Find a class</Link>
+        <EmptyState icon="target" action={<Link className="btn" to="/">Find a class <ArrowRightIcon /></Link>}>
+          <strong>No snipes yet</strong>Tap “Notify me” on a section to track it here.
+        </EmptyState>
       </div>}
     </div>
   );

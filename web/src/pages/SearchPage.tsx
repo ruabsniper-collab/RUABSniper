@@ -420,7 +420,8 @@ export function SearchPage() {
         )}
         {!loading && !error && hasAnyFilter && results.length === 0 && (
           <EmptyState icon="search">
-            No matching sections for {termLabel(term)}.
+            <strong>No matching sections</strong>
+            {filterCount > 0 ? "Try fewer filters" : "Try a different course, professor, or index"} for {termLabel(term)}.
             {filterCount > 0
               ? <button className="filter-reset empty-search-action" onClick={() => updateFilters(DEFAULT_COURSE_FILTERS)}>Clear filters</button>
               : <button className="filter-reset empty-search-action" onClick={() => { setQuery(""); input.current?.focus(); }}>Try another search</button>}
