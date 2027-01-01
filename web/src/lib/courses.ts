@@ -9,7 +9,7 @@ import { applyAvailability, filterByAvailability, getAvailability, getSearchAvai
 import { byCatalogOrder, courseSearchFilter, matchesCatalogFilters, filterCourseSearch, rankBySearchRelevance, canBroadenCourseSearch, matchesProfessorFilters, sortSectionsByRating, type SearchScope } from "./courseSearch";
 import { filterAndSortByGpa, loadGradeSummaries } from "./gradeSummaries";
 import { loadProfessorRatings } from "./professorRatings";
-import { cachedIndex, cachedBrowseOrder, cachedSectionSnapshot, cachedCourseSnapshot, warmCatalogSnapshot, joinCatalogLoad } from "./catalogSnapshot";
+import { cachedIndex, cachedBrowseOrder, cachedSectionSnapshot, cachedCourseSnapshot, warmCatalogSnapshot, joinCatalogLoad, catalogLoading } from "./catalogSnapshot";
 import { sectionWithCourse } from "./sectionListings";
 
 const COURSE_COLUMNS = "id,term_year,term_code,campus,subject_code,subject_description,course_number,title,credits,core_codes,updated_at,course_string:raw->>courseString,section_listings:raw->section_listings";
@@ -155,6 +155,28 @@ export async function searchCourses(filters: SearchFilters, signal: AbortSignal,
   if (!cachedSectionSnapshot(term) && !/^\d{4,6}$/.test(filters.query?.trim() ?? "")) {
     await joinCatalogLoad(term, signal);
   }
+  // Give literal title hits a head start without scanning large JSON listings.
+  // Never use a partial page for final counts, empty states or the shared cache.
+  const title = filters.query?.trim();
+  if (onPreview && !cachedSectionSnapshot(term) && catalogLoading(term) &&
+      title && /^[a-z][a-z ]{3,}$/i.test(title) && (!filters.searchScope || filters.searchScope === "all") &&
+      !filters.coreCodes?.length && !filters.sortByGpa && !filters.minGradeCount && filters.minGpa == null) {
+    const preview = await matchSections(filters, signal, null, true).catch(() => []);
+    signal.throwIfAborted();
+    if (preview.length && !cachedSectionSnapshot(term)) {
+      const live = await seats;
+      signal.throwIfAborted();
+      if (!cachedSectionSnapshot(term) && (live || !availability || availability === "all")) {
+        const visible = filterByAvailability(applyAvailability(preview, live), availability);
+        if (visible.length) {
+          onPreview(visible);
+          // Let the shared download finish instead of immediately repeating
+          // the search against Supabase. Fall back if it fails or hangs.
+          await joinCatalogLoad(term, signal, 4000);
+        }
+      }
+    }
+  }
   const snapshot = cachedSectionSnapshot(term);
   if (snapshot) onUsedSnapshot?.();
   const key = JSON.stringify([criteria, filters.hideScheduleConflicts ? mySchedule : undefined]);
@@ -184,7 +206,7 @@ export async function searchCourses(filters: SearchFilters, signal: AbortSignal,
   return filterByAvailability(applyAvailability(rows, live), availability);
 }
 
-async function matchSections(filters: SearchFilters, signal: AbortSignal, snapshot: SectionWithCourse[] | null): Promise<SectionWithCourse[]> {
+async function matchSections(filters: SearchFilters, signal: AbortSignal, snapshot: SectionWithCourse[] | null, titlePreview = false): Promise<SectionWithCourse[]> {
   const { term, query } = filters;
   const q = query?.trim();
   const gradeMode = !!filters.minGradeCount || filters.minGpa != null || filters.sortByGpa;
@@ -225,13 +247,13 @@ async function matchSections(filters: SearchFilters, signal: AbortSignal, snapsh
       if (filters.credits != null) courseQuery = courseQuery.or(`credits.eq.${filters.credits},raw->listing_credits.cs.[${filters.credits}]`);
       if (filters.subjectCode) courseQuery = courseQuery.eq("subject_code", filters.subjectCode);
       if (filters.coreCodes?.length) courseQuery = courseQuery.or(filters.coreCodes.map(code => courseSearchFilter(code, "core")).join(","));
-      if (q) courseQuery = courseQuery.or(courseSearchFilter(q, scope));
+      if (q) courseQuery = titlePreview ? courseQuery.ilike("title", `%${q}%`) : courseQuery.or(courseSearchFilter(q, scope));
       return courseQuery;
     };
 
     let courses: CourseWithSections[];
     const key = JSON.stringify([term, q, scope, filters.credits, filters.subjectCode, filters.coreCodes]);
-    const cached = catalogCache.get(key);
+    const cached = titlePreview ? undefined : catalogCache.get(key);
     if (cached && cached.expiresAt > Date.now() && (!gradeMode || cached.complete)) courses = cached.courses;
     else if (gradeMode) {
       // GPA filtering/ranking must include matching courses beyond the old
@@ -261,11 +283,11 @@ async function matchSections(filters: SearchFilters, signal: AbortSignal, snapsh
       }
       signal.throwIfAborted();
     } else {
-      const { data, error } = await buildCourseQuery().limit(200).abortSignal(signal);
+      const { data, error } = await buildCourseQuery().limit(titlePreview ? 12 : 200).abortSignal(signal);
       if (error) throw error;
       courses = (data ?? []) as CourseWithSections[];
     }
-    if (!signal.aborted && courses !== cached?.courses) {
+    if (!titlePreview && !signal.aborted && courses !== cached?.courses) {
       if (catalogCache.size >= 4) catalogCache.delete(catalogCache.keys().next().value!);
       catalogCache.set(key, { courses, complete: Boolean(gradeMode) || courses.length < 200, expiresAt: Date.now() + 5 * 60_000 });
     }
@@ -274,7 +296,7 @@ async function matchSections(filters: SearchFilters, signal: AbortSignal, snapsh
 
   // The database's literal search cannot recover a typo. Reuse the shared
   // compact catalog on a cold miss, rather than downloading it for every key.
-  if(!snapshot && sections.length===0 && q && canBroadenCourseSearch(q,scope)){
+  if(!titlePreview && !snapshot && sections.length===0 && q && canBroadenCourseSearch(q,scope)){
     await new Promise<void>((resolve,reject)=>{
       const cancel=()=>reject(signal.reason ?? new DOMException("Search cancelled","AbortError"));
       signal.addEventListener("abort",cancel,{once:true});
