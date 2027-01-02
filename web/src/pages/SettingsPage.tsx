@@ -41,7 +41,7 @@ const extraThemes: {
 }[] = [
   {
     value: "super-oled", label: "Super OLED", desc: "Pure black & scarlet glow",
-    sky: "#000000", card: "#000000", border: "#2e2e3b", accent: "#e00038",
+    sky: "#000000", card: "#000000", border: "#383845", accent: "#e00038",
     open: "#00f076", closed: "#ff3b66", ink: "#ffffff",
   },
   {
@@ -57,7 +57,7 @@ const extraThemes: {
   {
     value: "pink", label: "Pink", desc: "Sakura tree & blush",
     sky: "linear-gradient(160deg, #f6bfd6, #fdeaf2)", card: "rgb(255 247 251 / .86)", border: "#e8a2bf",
-    accent: "#d91f6c", open: "#146a31", closed: "#a81010", art: "/themes/pink-bg-thumb.jpg", ink: "#381024",
+    accent: "#c2185d", open: "#146a31", closed: "#a81010", art: "/themes/pink-bg-thumb.jpg", ink: "#381024",
   },
   {
     value: "winter", label: "Winter", desc: "Snowman & drifting snow",
@@ -67,15 +67,18 @@ const extraThemes: {
   {
     value: "spring", label: "Spring", desc: "Meadow & floral cards",
     sky: "linear-gradient(160deg, #cbe9d6, #f4fbf0)", card: "rgb(252 255 251 / .9)", border: "#99c9a8",
-    accent: "#1c7c42", open: "#146c38", closed: "#9f1b3a", art: "/themes/spring-bg-thumb.jpg", ink: "#12281b",
+    accent: "#17723c", open: "#146c38", closed: "#9f1b3a", art: "/themes/spring-bg-thumb.jpg", ink: "#12281b",
   },
 ];
 
-const themeHints: Partial<Record<ThemePref, string>> = {
+const themeHints: Record<ThemePref, string> = {
+  system: "Follows your device’s appearance, switching between Light and OLED.",
+  light: "White cards on a cool gray background.",
+  dark: "Charcoal cards with a soft scarlet and violet glow.",
   oled: "Black background with subtle color accents.",
   "super-oled": "Pure black cards and background with electric Rutgers Scarlet accents.",
   midnight: "Deep sapphire night sky with starlight sheen and scarlet accents.",
-  paper: "Warm textured stationery paper that’s easy on the eyes at night.",
+  paper: "Cream paper, fine ruling and serif headings.",
   pink: "Watercolor cherry blossom tree over a blush sakura sky with frosted cards.",
   winter: "Watercolor snowman & pines scene with drifting snow and frosted cards.",
   spring: "Watercolor cherry blossom branch and wildflower meadow with frosted cards.",
@@ -232,9 +235,9 @@ export function SettingsPage() {
             <span className="theme-gallery-chevron" aria-hidden="true"><ChevronRightIcon /></span>
           </span>
         </button>
-        <p className="hint">{themeHints[theme] ?? "System uses Light or OLED based on your device setting."}</p>
+        <p className="hint">{themeHints[theme]}</p>
         {themesOpen && (
-          <Sheet title="More themes" subtitle="Tap any theme to preview it live." onClose={() => setThemesOpen(false)}
+          <Sheet title="More themes" subtitle="Tap a theme to apply it." onClose={() => setThemesOpen(false)}
             actions={<button type="button" className="btn" onClick={() => setThemesOpen(false)}>Done</button>}>
             <div className="theme-gallery-grid" role="group" aria-label="Extra color themes">
               {extraThemes.map(opt => {
@@ -243,7 +246,7 @@ export function SettingsPage() {
                   <button key={opt.value} type="button" className="theme-preview-card"
                     aria-pressed={selected}
                     onClick={() => { setTheme(opt.value); setThemeState(opt.value); haptic("tap"); }}>
-                    <span className="theme-preview-stage" aria-hidden="true" style={{
+                    <span className="theme-preview-stage" data-preview={opt.value} aria-hidden="true" style={{
                       background: opt.art
                         ? `url(${opt.art}) center bottom / cover no-repeat, ${opt.sky}`
                         : opt.sky,
@@ -251,20 +254,21 @@ export function SettingsPage() {
                       <span className="theme-preview-mini" style={{
                         background: opt.card,
                         borderColor: opt.border,
+                        borderLeftColor: opt.open,
                         color: opt.ink,
                       }}>
-                        <span className="theme-preview-bars">
-                          <i style={{ background: opt.accent }} />
-                          <em style={{ background: opt.ink }} />
-                        </span>
+                        <strong>Biology</strong>
+                        <span className="theme-preview-line" />
                         <span className="theme-preview-pills">
                           <b style={{ background: opt.open }} />
                           <b style={{ background: opt.closed }} />
                         </span>
+                        <span className="theme-preview-action" style={{ background: opt.accent }} />
                       </span>
+                      {selected && <span className="theme-preview-check"><CheckIcon /></span>}
                     </span>
                     <span className="theme-preview-meta">
-                      <strong>{opt.label}{selected && <span className="theme-preview-check"> <CheckIcon /></span>}</strong>
+                      <strong>{opt.label}</strong>
                       <small>{opt.desc}</small>
                     </span>
                   </button>
