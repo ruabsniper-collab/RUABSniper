@@ -150,3 +150,15 @@
 .theme-preview-meta strong { font: 650 14px/1.2 var(--font-display); }
 .theme-preview-meta small { color: var(--muted); font-size: 11px; line-height: 1.3; }
 .settings-page .settings-title h2 { min-width: 0; }
+
+.settings-page .settings-grid .theme-options button { display:grid; justify-items:center; align-content:center; gap:7px; padding:10px 0; }
+.theme-window {
+  width:36px; height:26px; border-radius:6px; position:relative;
+  background:#fff; border:1px solid #86869677; color:#242431;
+}
+.theme-window[data-preview="dark"] { background:#282835; color:#ececf5; }
+.theme-window[data-preview="oled"] { background:#000; color:#fff; }
+.theme-window[data-preview="system"] { background:linear-gradient(115deg,#fff 49%,#111 50%); color:#888899; }
+.theme-window::before,.theme-window::after { content:""; position:absolute; left:5px; border-radius:2px; }
+.theme-window::before { top:5px; width:14px; height:3px; background:#d91444; }
+.theme-window::after { top:12px; width:23px; height:2px; background:currentColor; box-shadow:0 4px; opacity:.65; }

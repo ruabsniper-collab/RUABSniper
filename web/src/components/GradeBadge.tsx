@@ -38,6 +38,7 @@ export function GradeBadge({ section, fromSnipes = false }: { section: SectionWi
     aria-label={`Historical course GPA ${summary[0].toFixed(2)} out of 4, ${count} letter grades. View grade history.`}>
     <span className="section-score-label">Average GPA</span>
     <strong className="section-score">{summary[0].toFixed(2)}</strong>
-    <span>{compact} {summary[1] === 1 ? "grade" : "grades"}{summary[1] < 20 ? " · small sample" : ""}</span>
+    <span>{compact} {summary[1] === 1 ? "grade" : "grades"}</span>
+    {summary[1] < 20 && <span className="grade-sample-note">Small sample</span>}
   </Link>;
 }

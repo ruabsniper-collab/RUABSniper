@@ -1,0 +1,12 @@
+:is(.week-preview, .schedule-blocks, .course-discovery, .agenda-strip, .meeting-lines) [data-campus="BUSCH"] { --campus-fill: #bfefff; }
+:is(.week-preview, .schedule-blocks, .course-discovery, .agenda-strip, .meeting-lines) [data-campus="COLLEGE AVENUE"] { --campus-fill: #ffffbf; }
+:is(.week-preview, .schedule-blocks, .course-discovery, .agenda-strip, .meeting-lines) [data-campus="LIVINGSTON"] { --campus-fill: #ffcc99; }
+:is(.week-preview, .schedule-blocks, .course-discovery, .agenda-strip, .meeting-lines) [data-campus="DOUGLAS/COOK"] { --campus-fill: #ccffcc; }
+:is(.week-preview, .schedule-blocks, .course-discovery, .agenda-strip, .meeting-lines) [data-campus="ONLINE"] { --campus-fill: #ff8585; }
+:is(.week-preview, .schedule-blocks, .course-discovery, .agenda-strip, .meeting-lines) [data-campus="DOWNTOWN NB"] { --campus-fill: #ffd6e8; }
+:root[data-theme="super-oled"] :is(.week-preview, .schedule-blocks, .course-discovery, .agenda-strip, .meeting-lines) [data-campus="BUSCH"] { --campus-fill: #38e8ff; --campus-bg: #04151a; }
+:root[data-theme="super-oled"] :is(.week-preview, .schedule-blocks, .course-discovery, .agenda-strip, .meeting-lines) [data-campus="COLLEGE AVENUE"] { --campus-fill: #ffe04d; --campus-bg: #191503; }
+:root[data-theme="super-oled"] :is(.week-preview, .schedule-blocks, .course-discovery, .agenda-strip, .meeting-lines) [data-campus="LIVINGSTON"] { --campus-fill: #ff9b42; --campus-bg: #1a0e03; }
+:root[data-theme="super-oled"] :is(.week-preview, .schedule-blocks, .course-discovery, .agenda-strip, .meeting-lines) [data-campus="DOUGLAS/COOK"] { --campus-fill: #4dff88; --campus-bg: #031a0b; }
+:root[data-theme="super-oled"] :is(.week-preview, .schedule-blocks, .course-discovery, .agenda-strip, .meeting-lines) [data-campus="ONLINE"] { --campus-fill: #ff456e; --campus-bg: #1c040b; }
+:root[data-theme="super-oled"] :is(.week-preview, .schedule-blocks, .course-discovery, .agenda-strip, .meeting-lines) [data-campus="DOWNTOWN NB"] { --campus-fill: #ff6ec7; --campus-bg: #1a0413; }

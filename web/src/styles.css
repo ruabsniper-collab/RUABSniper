@@ -2462,3 +2462,22 @@ button:focus-visible {
   @keyframes draw-snipe { from { stroke-dashoffset: 26; } to { stroke-dashoffset: 0; } }
   @keyframes settle-detail { from { transform: translate(5px, -5px) scale(.85); } to { transform: none; } }
 }
+
+.section-row .meeting-lines small[data-campus] { display:flex; align-items:baseline; gap:6px; }
+.section-row .meeting-lines small[data-campus]::before {
+  content:""; flex:0 0 8px; height:8px; border-radius:3px;
+  background:var(--campus-fill,var(--muted)); box-shadow:inset 0 0 0 1px #0002;
+}
+.section-row .section-score-grid :is(.gpa-badge:not(.gpa-missing),.section-rmp-tile:only-child) {
+  padding:10px 12px; gap:4px; font-size:12px;
+}
+.section-row .section-score-grid .section-score-label { text-transform:none; font-size:12px; letter-spacing:0; }
+.section-row .section-score-grid :is(.gpa-badge,.section-rmp-tile:only-child) .section-score { font-size:26px; }
+.section-row .section-rmp-tile:only-child .section-professor-name { font-size:13px; text-wrap:pretty; }
+.grade-sample-note { font-size:11px; font-weight:550; line-height:1.35; }
+.section-row .meeting-lines { font-size:14px; }
+.section-row .meeting-lines > div { gap:3px; }
+.section-row .meeting-lines small { font-size:13px; }
+@media (hover:hover) {
+  .section-row .section-score-grid a:hover { border-color:var(--score-color,var(--border)); }
+}

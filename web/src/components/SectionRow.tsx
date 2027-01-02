@@ -11,6 +11,8 @@ import { creditsLabel, meetingLines } from "../lib/meetingDisplay";
 import { WebRegLink } from "./WebRegLink";
 import { buildWebRegUrl } from "../lib/webReg";
 import { GradeBadge } from "./GradeBadge";
+import { normalizeCampusName } from "../lib/campus";
+import "./campusColors.css";
 
 export { creditsLabel } from "../lib/meetingDisplay";
 
@@ -95,7 +97,7 @@ export function SectionRow({
         <div className="meeting-lines">{meetingLines(section.meeting_times).map(({ days, time, campus }, i) =>
           <div key={i}>
             <span className="meeting-time">{days && <strong>{days}</strong>}<span>{time}</span></span>
-            {campus && <small>{campus}</small>}
+            {campus && <small data-campus={normalizeCampusName(campus.split(" · ")[0])}>{campus}</small>}
           </div>)}</div>
         <button type="button" className="preview-week" aria-label={"Preview schedule for " + section.courses.title + " section " + section.section_number}
           onClick={e => { e.stopPropagation(); preview({ section, buffer: travelBuffer }); }}>
