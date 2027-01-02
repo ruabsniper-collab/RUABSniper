@@ -209,7 +209,10 @@ export function SettingsPage() {
           {themeOptions.map(opt => (
             <button key={opt.value} className={theme === opt.value ? "active" : ""}
               aria-pressed={theme === opt.value}
-              onClick={() => { setTheme(opt.value); setThemeState(opt.value); }}>{opt.label}</button>
+              onClick={() => { setTheme(opt.value); setThemeState(opt.value); }}>
+              <span aria-hidden="true" className="theme-window" data-preview={opt.value} />
+              {opt.label}
+            </button>
           ))}
         </div>
         <button type="button" className="theme-gallery-trigger" onClick={() => setThemesOpen(true)}

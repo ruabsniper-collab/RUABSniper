@@ -6,7 +6,7 @@ import {
   removeScheduleBlock, renameSchedule, restoreDeletedSchedule, restoreScheduleBlock,
   scheduleBlocksByDay, setActiveScheduleId, type ScheduleBlock, type ScheduleSet,
 } from "../lib/schedule";
-import { DAY_NAMES, formatMilitaryTime } from "../lib/time";
+import { DAY_LABELS, DAY_NAMES, formatMilitaryTime } from "../lib/time";
 import { CAMPUS_PICKER_OPTIONS, normalizeCampusName } from "../lib/campus";
 import { Sheet } from "../components/Sheet";
 import { haptic } from "../lib/haptics";
@@ -128,6 +128,21 @@ export function MySchedulePage() {
       </div>
       <section className="agenda-overview" aria-labelledby="active-schedule-name">
         <h2 id="active-schedule-name">{active.name}</h2>
+        {timedCount > 0 && !renaming && <div className="agenda-strip" role="group" aria-label="Jump to a day">
+          {Array.from(agenda.has("S") || agenda.has("U") ? "MTWHFSU" : "MTWHF", day => {
+            const meetings = agenda.get(day) ?? [];
+            return <button key={day} disabled={!meetings.length}
+              aria-label={`${DAY_NAMES[day]}, ${meetings.length} ${meetings.length === 1 ? "meeting" : "meetings"}`}
+              onClick={() => {
+                const heading = document.getElementById("agenda-" + day);
+                heading?.focus({ preventScroll: true });
+                heading?.scrollIntoView({ block: "start" });
+              }}>
+              {DAY_LABELS[day]}
+              <span aria-hidden="true">{meetings.map(m => <i key={m.id} data-campus={normalizeCampusName(m.campus)} />)}</span>
+            </button>;
+          })}
+        </div>}
         <div className="schedule-management">
           {renaming ? <form className="agenda-rename" onSubmit={e => {
             e.preventDefault();
@@ -169,7 +184,7 @@ export function MySchedulePage() {
         {count > 0 && <div className="schedule-blocks">
 
           {Array.from(agenda, ([day, meetings]) => <section key={day} className="agenda-day">
-            <h2>{DAY_NAMES[day]}</h2>
+            <h2 id={"agenda-" + day} tabIndex={-1}>{DAY_NAMES[day]}</h2>
             {meetings.map(item => {
               const location = normalizeCampusName(item.campus);
               const campus = CAMPUS_PICKER_OPTIONS.find(option => option.value === location)?.label ?? item.campus;

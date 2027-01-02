@@ -147,7 +147,7 @@ async function attachRatings(sections: SectionWithCourse[], signal?: AbortSignal
 // catalog gets a different key. Live seat values never enter this cache.
 const recentSearches = new WeakMap<SectionWithCourse[], Map<string, SectionWithCourse[]>>();
 
-export async function searchCourses(filters: SearchFilters, signal: AbortSignal, onPreview?: (sections: SectionWithCourse[]) => void, onUsedSnapshot?: () => void, options?: { reuseRecentSeats: boolean }): Promise<SectionWithCourse[]> {
+export async function searchCourses(filters: SearchFilters, signal: AbortSignal, onPreview?: (sections: SectionWithCourse[], incomplete?: boolean) => void, onUsedSnapshot?: () => void, options?: { reuseRecentSeats: boolean }): Promise<SectionWithCourse[]> {
   signal.throwIfAborted();
   const { term, availability, mySchedule, ...criteria } = filters;
   const recentSeats = options?.reuseRecentSeats ? recentFilterSeats(term) : null;
@@ -169,7 +169,7 @@ export async function searchCourses(filters: SearchFilters, signal: AbortSignal,
       if (!cachedSectionSnapshot(term) && (live || !availability || availability === "all")) {
         const visible = filterByAvailability(applyAvailability(preview, live), availability);
         if (visible.length) {
-          onPreview(visible);
+          onPreview(visible, true);
           // Let the shared download finish instead of immediately repeating
           // the search against Supabase. Fall back if it fails or hangs.
           await joinCatalogLoad(term, signal, 4000);

@@ -29,9 +29,10 @@ export function activeFilterCount(v: CourseFilterValues): number {
 }
 const toggle = (values: string[], value: string) => values.includes(value) ? values.filter(v => v !== value) : [...values, value];
 
-export function CourseFilters({ value: v, onChange, onDone, options, optionsLoading, optionsError, onRetryOptions,
+export function CourseFilters({ value: v, onChange, onDone, resultCount, options, optionsLoading, optionsError, onRetryOptions,
   schedules, activeScheduleId, onScheduleChange, scheduleName, scheduleBlocks }: {
   value: CourseFilterValues; onChange: (patch: Partial<CourseFilterValues>) => void; onDone: () => void;
+  resultCount?: number;
   options: CatalogOptions; optionsLoading: boolean; optionsError: boolean; onRetryOptions: () => void;
   schedules: ScheduleSet[]; activeScheduleId: string; onScheduleChange: (id: string) => void; scheduleName: string; scheduleBlocks: number;
 }) {
@@ -45,14 +46,14 @@ export function CourseFilters({ value: v, onChange, onDone, options, optionsLoad
     if (v[field] !== value) onChange({ [field]: value });
   };
   const invalidTimes = Boolean(v.earliestStartText && v.latestEndText && v.earliestStartText >= v.latestEndText);
-  const selected: { label: string; remove: Partial<CourseFilterValues> }[] = [];
+  const selected: { label: string; campus?: string; remove: Partial<CourseFilterValues> }[] = [];
   if (v.subjectCode) selected.push({ label: options.subjects.find(o => o.code === v.subjectCode)?.name || v.subjectCode, remove: { subjectCode: "" } });
   for (const code of v.coreCodes) selected.push({ label: code, remove: { coreCodes: toggle(v.coreCodes, code) } });
   if (v.minRatingCount) selected.push({ label: `${v.minRatingCount}+ rating${v.minRatingCount === 1 ? "" : "s"}`, remove: { minRatingCount: 0 } });
   if (v.minGpa != null) selected.push({ label: `GPA ${v.minGpa.toFixed(1)}+`, remove: { minGpa: null } });
   if (v.minGradeCount) selected.push({ label: `${v.minGradeCount}+ grades`, remove: { minGradeCount: 0 } });
   if (v.creditsFilter != null) selected.push({ label: `${v.creditsFilter} credit${v.creditsFilter === 1 ? "" : "s"}`, remove: { creditsFilter: null } });
-  for (const location of LOCATION_OPTIONS) if (v.locations.includes(location.value)) selected.push({ label: location.label, remove: { locations: toggle(v.locations, location.value) } });
+  for (const location of LOCATION_OPTIONS) if (v.locations.includes(location.value)) selected.push({ label: location.label, campus: location.value === "ASYNCHRONOUS" ? "ONLINE" : location.value, remove: { locations: toggle(v.locations, location.value) } });
   if (v.filterDays.length) selected.push({ label: Object.keys(DAY_LABELS).filter(day => v.filterDays.includes(day)).map(day => DAY_LABELS[day]).join("/"), remove: { filterDays: [] } });
   if (v.earliestStartText || v.latestEndText) {
     const start = formatMilitaryTime(parseTimeToMilitary(v.earliestStartText));
@@ -89,7 +90,7 @@ export function CourseFilters({ value: v, onChange, onDone, options, optionsLoad
     </fieldset>
     </div>
     {collapsed && selected.length > 0 && <div className="applied-filters" role="group" aria-label="Applied filters">
-      {selected.map(({ label, remove }) => <button key={label} aria-label={`Remove ${label} filter`} onClick={() => onChange(remove)}><span>{label}</span> <CloseIcon /></button>)}
+      {selected.map(({ label, remove, campus }) => <button key={label} data-campus={campus} aria-label={`Remove ${label} filter`} onClick={() => onChange(remove)}><span>{label}</span> <CloseIcon /></button>)}
     </div>}
     <div id="search-refinements" hidden={collapsed}>
     <div className="discovery-refinements">
@@ -142,7 +143,7 @@ export function CourseFilters({ value: v, onChange, onDone, options, optionsLoad
       <fieldset className="filter-section"><legend>Where & when</legend>
         <p className="filter-field-label">Campus / format</p><div className="filter-choice-wrap">
           <button className={`filter-choice ${!v.locations.length ? "selected" : ""}`} aria-pressed={!v.locations.length} onClick={() => onChange({ locations: [] })}>Anywhere</button>
-          {LOCATION_OPTIONS.map(option => <button key={option.value} className={`filter-choice ${v.locations.includes(option.value) ? "selected" : ""}`} aria-pressed={v.locations.includes(option.value)} onClick={() => onChange({ locations: toggle(v.locations, option.value) })}>{option.label}</button>)}
+          {LOCATION_OPTIONS.map(option => <button key={option.value} data-campus={option.value === "ASYNCHRONOUS" ? "ONLINE" : option.value} className={`filter-choice ${v.locations.includes(option.value) ? "selected" : ""}`} aria-pressed={v.locations.includes(option.value)} onClick={() => onChange({ locations: toggle(v.locations, option.value) })}>{option.label}</button>)}
         </div>
         <p className="filter-field-label">Allowed days</p><div className="filter-days" role="group" aria-label="Allowed days">
           {["M", "T", "W", "H", "F", "S", "U"].map(day => <button key={day} aria-pressed={v.filterDays.includes(day)} className={v.filterDays.includes(day) ? "selected" : ""} onClick={() => onChange({ filterDays: toggle(v.filterDays, day) })}>{DAY_LABELS[day]}</button>)}
@@ -166,7 +167,10 @@ export function CourseFilters({ value: v, onChange, onDone, options, optionsLoad
         </div>}
       </fieldset>
     </section>}
-    <button className="btn filter-done" disabled={invalidTimes} onClick={() => { setCollapsed(true); onDone(); }}>Show results</button>
+    <button className="btn filter-done" disabled={invalidTimes} onClick={() => { setCollapsed(true); onDone(); }}>
+      {resultCount === undefined ? "Show results" : resultCount === 0 ? "No matches · View options" :
+        `Show ${resultCount.toLocaleString("en-US")} ${resultCount === 1 ? "section" : "sections"}`}
+    </button>
     </div>
     {invalidTimes && <p role="alert" className="error-text">Choose an end time after your start time. <button className="filter-reset" onClick={() => onChange({ earliestStartText: "", latestEndText: "" })}>Clear time window</button></p>}
   </div>;

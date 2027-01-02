@@ -1,3 +1,4 @@
+@import "../components/campusColors.css";
 /* Keep the frequent choices in reach even on small phones. */
 .course-search .page-header { gap: 10px; padding: 0 0 16px; }
 .course-search .page-header-copy { flex: 1 1 auto; }
@@ -110,7 +111,16 @@
 .course-search .search-results-header { flex-wrap: wrap; margin-bottom: 12px; }
 .course-search .search-results-header h2 { font-size: 18px; }
 .course-search .search-result-count { font-size: 12px; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.course-search .empty-search-action { display: block; margin: 8px auto 0; min-height: 44px; font-size: 14px; }
+.course-search .empty-query { overflow-wrap: anywhere; }
+.course-search .search-recovery {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+.course-search .search-recovery button { min-height: 44px; padding-inline: 14px; font-size: 14px; }
+.course-search .filter-done { font-variant-numeric: tabular-nums; }
 .course-search .discovery-search .input:focus-visible, .course-search .course-discovery :is(select,button):focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -205,3 +215,25 @@
 
 .course-search :is(.refinement-fold[aria-expanded="true"], .applied-filters button, .seat-prompt .btn:first-child) { color: var(--accent-ink); }
 .course-search .search-results-header { flex-wrap: wrap; }
+.course-search .search-result-count { display: inline-flex; align-items: center; min-height: 28px; }
+.course-search .result-availability {
+  margin-inline-start: 8px;
+  padding-inline-start: 8px;
+  border-inline-start: 1px solid var(--border);
+  color: var(--muted);
+}
+.course-search .result-availability[data-open="true"] { color: var(--green); }
+
+.course-search :is(.filter-choice, .applied-filters button)[data-campus] {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.course-search :is(.filter-choice, .applied-filters button)[data-campus]::before {
+  content: "";
+  flex: 0 0 9px;
+  height: 9px;
+  border-radius: 3px;
+  background: var(--campus-fill, var(--muted));
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 14%);
+}

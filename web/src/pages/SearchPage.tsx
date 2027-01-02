@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSeatRefresh } from "../lib/useSeatRefresh";
 import { useLocation } from "react-router-dom";
 import { useSectionWindow } from "../lib/useSectionWindow";
@@ -141,6 +141,15 @@ export function SearchPage() {
   const [scheduleError, setScheduleError] = useState(false);
   const [scheduleName, setScheduleName] = useState("");
   const [results, setResults] = useState<SectionWithCourse[]>([]);
+  const openCount = useMemo(() => {
+    let count = 0;
+    for (const row of results) {
+      if (row.open == null) return null;
+      if (row.open) count++;
+    }
+    return count;
+  }, [results]);
+  const [partial, setPartial] = useState(false);
   const { visibleCount, more, showMore, resetWindow } = useSectionWindow(results.length, activeTab);
   const [watchIdByIndex, setWatchIdByIndex] = useState<Map<string, string> | null>(null);
   const [loading, setLoading] = useState(true);
@@ -157,6 +166,8 @@ export function SearchPage() {
   const hasSearchConstraints = sortByGpa || query !== "" || filterCount > Number(availability !== "all");
   const conflicts = hideConflicts ? mySchedule : undefined;
   const lastQuery = useRef({ filters, query, term, conflicts });
+  const resultsCurrent = lastQuery.current.query === query && lastQuery.current.filters === filters &&
+    lastQuery.current.term === term && lastQuery.current.conflicts === conflicts;
 
   const latestWatchRead = useRef(0);
   const watchTotal = useRef(0);
@@ -234,10 +245,16 @@ export function SearchPage() {
     if (availability !== "all" && changed()) {
       setResults([]);
     }
+    // Avoid flashing placeholders on quick edits, but don't leave unrelated
+    // courses under the new search heading during a slow first lookup.
+    const delayed = changed() ? setTimeout(() => {
+      if (!request.signal.aborted && changed()) setResults([]);
+    }, 250) : undefined;
     searchCatalog.current = cachedCatalogSnapshot(term);
     try {
-      const preview = (sections: SectionWithCourse[]) => {
+      const preview = (sections: SectionWithCourse[], incomplete = false) => {
         if (request.signal.aborted) return;
+        setPartial(incomplete);
         lastQuery.current = { query, filters, term, conflicts };
         setResults(previous => {
           // A background refresh of the same rows should not hide an active
@@ -278,6 +295,7 @@ export function SearchPage() {
       if (!request.signal.aborted) {
         lastQuery.current = { query, filters, term, conflicts };
         setResults(data);
+        setPartial(false);
       }
     } catch (e) {
       if (!request.signal.aborted) {
@@ -285,6 +303,7 @@ export function SearchPage() {
         setError(e instanceof Error ? e.message : "Search failed");
       }
     } finally {
+      clearTimeout(delayed);
       if (!request.signal.aborted) setLoading(false);
     }
   }, [hasSearchConstraints, term, query, filters, conflicts]);
@@ -387,6 +406,7 @@ export function SearchPage() {
         {rawQuery && <button type="button" className="search-clear" aria-label="Clear search" onClick={() => { setQuery(""); input.current?.focus(); }}><CloseIcon /></button>}
       </form>
       <SearchControls value={filters} onChange={updateFilters} onDone={showResults}
+        resultCount={hasSearchConstraints && resultsCurrent && !loading && !partial && !error ? results.length : undefined}
         options={catalogOptions} optionsLoading={optionsLoading} optionsError={optionsError} onRetryOptions={retryOptions}
         schedules={schedules} activeScheduleId={activeScheduleId} onScheduleChange={handleScheduleChange}
         scheduleName={scheduleName} scheduleBlocks={mySchedule.length} />
@@ -395,19 +415,22 @@ export function SearchPage() {
       {scheduleError && <p role="alert" className="error-text">Schedule unavailable. Conflicts aren’t filtered. <button className="filter-reset" onClick={refreshSchedules}>Retry</button></p>}
       {snipesError && <p role="alert" className="error-text">Couldn't refresh your snipes. <button className="filter-reset" onClick={refreshWatches}>Retry</button></p>}
       <section ref={resultsRegion} className="search-results" tabIndex={-1} aria-label="Course results" aria-busy={loading}>
-        {loading && (results.length === 0 ? (
-          <SectionPlaceholders label="Loading courses" />
-        ) : <div className="search-progress" role="status" aria-label="Searching" />)}
+        {loading && results.length > 0 && <div className="search-progress" role="status" aria-label="Searching" />}
         {error && <p role="alert" className="error-text">{error} <button className="filter-reset" onClick={refreshSearch}>Retry search</button></p>}
-        {results.length > 0 && (
+        {(results.length > 0 || loading) && (
           <div className="search-results-header">
             <h2>{hasSearchConstraints ? "Search results" : availability === "open" ? "Open sections" : availability === "closed" ? "Closed sections" : "Browse sections"}</h2>
             <span className="pill search-result-count" role="status" aria-atomic="true">
-              {!hasSearchConstraints && "Preview · "}
-              {results.length.toLocaleString("en-US")} {results.length === 1 ? "section" : "sections"}
+              {!results.length ? "Searching…" : <>
+                {(!hasSearchConstraints || partial) && "Preview · "}
+                {results.length.toLocaleString("en-US")} {results.length === 1 ? "section" : "sections"}
+                {resultsCurrent && hasSearchConstraints && !partial && availability === "all" && openCount !== null &&
+                  <span className="result-availability" data-open={openCount > 0}>{openCount.toLocaleString("en-US")} open</span>}
+              </>}
             </span>
           </div>
         )}
+        {loading && !results.length && <SectionPlaceholders label="Loading courses" />}
         <SearchRows travelBuffer={travelBuffer} results={results} visibleCount={visibleCount} watches={watchIdByIndex} checking={loading && results[0]?.open === null} toggleWatch={snipesError ? undefined : toggleWatch} />
         {results.length > visibleCount && (
           <button ref={more} className="btn btn-secondary search-more" onClick={showMore}>
@@ -420,12 +443,23 @@ export function SearchPage() {
           </EmptyState>
         )}
         {!loading && !error && hasAnyFilter && results.length === 0 && (
-          <EmptyState icon="search">
-            <strong>No matching sections</strong>
-            {filterCount > 0 ? "Try fewer filters" : "Try a different course, professor, or index"} for {termLabel(term)}.
-            {filterCount > 0
-              ? <button className="filter-reset empty-search-action" onClick={() => updateFilters(DEFAULT_COURSE_FILTERS)}>Clear filters</button>
-              : <button className="filter-reset empty-search-action" onClick={() => { setQuery(""); input.current?.focus(); }}>Try another search</button>}
+          <EmptyState icon="search" action={<div className="search-recovery">
+            {availability !== "all" &&
+              <button className="btn btn-secondary" onClick={() => updateFilters({ availability: "all" })}>
+                Include {availability === "open" ? "closed" : "open"} sections
+              </button>}
+            {filterCount > Number(availability !== "all") &&
+              <button className="btn btn-secondary" onClick={() => updateFilters({ ...DEFAULT_COURSE_FILTERS, sortByGpa, sortByRating })}>
+                Clear filters
+              </button>}
+            {query && <button className="filter-reset" onClick={() => {
+              input.current?.focus();
+              input.current?.select();
+              input.current?.scrollIntoView({ block: "center" });
+            }}>Edit search</button>}
+          </div>}>
+            <strong>{availability === "all" ? "No matching sections" : `No matching ${availability} sections`}</strong>
+            {query ? <span className="empty-query">“{query}” · </span> : null}{termLabel(term)}
           </EmptyState>
         )}
       </section>
